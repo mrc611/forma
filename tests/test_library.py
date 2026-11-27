@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+import asyncio
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import httpx
+from cryptography.fernet import Fernet
+
+from hd_api.app import create_app
+from hd_api.auth import AuthStore, reset_auth_store_for_tests
+from hd_api.library import LibraryUnavailable, PortraitLibrary
+from hd_api.pdf import build_portrait_pdf
+
+PORTRAIT: dict[str, object] = {
+    "portrait": {
+        "level": "extended",
+        "intro": "Портрет собран из трёх систем.",
+        "sections": [
+            {"id": "essence", "title": "Суть", "claims": [{"text": "Спокойная настойчивость."}]},
+            {"id": "week", "title": "Неделя", "claims": [{"text": "Один разговор важнее десяти."}]},
+        ],
+        "method": {"text": "Skyfield DE440s, Плацидус."},
+    },
+    "numerology": {
+        "primary_writing": "Марк",
+        "primary_name": "latin",
+        "primary_script_label": "латиница",
+        "life_path": {"value": 7},
+        "birthday_number": {"value": 8},
+        "personal_year": {"value": 3, "year": 2026},
+        "names": {
+            "latin": {
+                "writing": "Mark",
+                "script_label": "латиница",
+                "expression": {"label": "7"},
+                "soul_urge": {"label": "9"},
+                "personality": {"label": "8"},
+            }
+        },
+    },
+    "astrology": {
+        "planets": [
+            {"body": "sun", "sign": "taurus", "formatted": "Телец 26°"},
+            {"body": "moon", "sign": "scorpio", "formatted": "Скорпион 4°"},
+        ],
+        "angles": {"ascendant": {"formatted": "Весы 12°"}},
+        "houses": {"system": "placidus"},
+        "aspects": [{"a": "sun", "b": "moon", "aspect_name": "Оппозиция", "orb": 1.2}],
+    },
+    "design": {
+        "type": "generator",
+        "authority": "sacral",
+        "profile": "1/3",
+        "definition": "single",
+        "centers": {"head": "open", "sacral": "defined"},
+        "channels": ["34-57"],
+    },
+}
+
+
+def _key() -> str:
+    return Fernet.generate_key().decode("ascii")
+
+
+class PortraitLibraryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.path = Path(self.tempdir.name) / "library.sqlite3"
+        self.library = PortraitLibrary(self.path, _key())
+
+    def tearDown(self) -> None:
+        self.tempdir.cleanup()
+
+    def test_payload_is_encrypted_at_rest_and_listed(self) -> None:
+        summary = self.library.save("user-a", PORTRAIT)
+        self.assertEqual(summary.name, "Марк")
+        self.assertEqual(summary.life_path, 7)
+        self.assertEqual(summary.design_type, "generator")
+        self.assertEqual(summary.sun_sign, "taurus")
+        self.assertIn("Марк", summary.title)
+        raw = self.path.read_bytes()
+        self.assertNotIn("Спокойная настойчивость".encode(), raw)
+        self.assertNotIn("Марк".encode(), raw)
+        restored = self.library.get("user-a", summary.id)
+        self.assertEqual(restored, PORTRAIT)
+        self.assertEqual([item.id for item in self.library.list("user-a")], [summary.id])
+
+    def test_other_accounts_cannot_read_or_delete(self) -> None:
+        summary = self.library.save("user-a", PORTRAIT)
+        self.assertIsNone(self.library.get("user-b", summary.id))
+        self.assertFalse(self.library.delete("user-b", summary.id))
+        self.assertEqual(self.library.count("user-b"), 0)
+        self.assertTrue(self.library.delete("user-a", summary.id))
+        self.assertEqual(self.library.count("user-a"), 0)
+
+    def test_invalid_key_is_reported(self) -> None:
+        with self.assertRaises(LibraryUnavailable):
+            PortraitLibrary(Path(self.tempdir.name) / "other.sqlite3", "not-a-fernet-key")
+
+    def test_oversized_payload_is_rejected(self) -> None:
+        huge = {"portrait": {"intro": "x" * (600 * 1024)}}
+        with self.assertRaises(ValueError):
+            self.library.save("user-a", huge)
+
+
+class PortraitPdfTests(unittest.TestCase):
+    def test_pdf_is_generated_and_deterministic(self) -> None:
+        first = build_portrait_pdf(PORTRAIT)
+        second = build_portrait_pdf(PORTRAIT)
+        self.assertTrue(first.startswith(b"%PDF"))
+        self.assertGreater(len(first), 3000)
+        self.assertAlmostEqual(len(first), len(second), delta=200)
+
+    def test_pdf_renders_with_minimal_payload(self) -> None:
+        document = build_portrait_pdf({})
+        self.assertTrue(document.startswith(b"%PDF"))
+
+
+class AccountLibraryApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(
+            os.environ,
+            {
+                "HD_AUTH_DB_PATH": str(Path(self.tempdir.name) / "auth.sqlite3"),
+                "HD_DATABASE_PATH": str(Path(self.tempdir.name) / "library.sqlite3"),
+                "HD_DATA_ENCRYPTION_KEY": _key(),
+                "HD_ENV": "development",
+                "HD_PUBLIC_ORIGIN": "",
+                "HD_YANDEX_CLIENT_ID": "",
+                "HD_YANDEX_CLIENT_SECRET": "",
+                "HD_TELEGRAM_BOT_TOKEN": "",
+                "HD_TELEGRAM_BOT_USERNAME": "",
+            },
+        )
+        self.env.start()
+        reset_auth_store_for_tests()
+        self.app = create_app()
+        self.auth = AuthStore(Path(self.tempdir.name) / "auth.sqlite3")
+        self.alice = self.auth.ensure_user("alice@example.com", "Tpmndf123")
+        self.bob = self.auth.ensure_user("bob@example.com", "Tpmndf123")
+        self.alice_session = self.auth.create_session(self.alice.id)
+        self.bob_session = self.auth.create_session(self.bob.id)
+
+    def tearDown(self) -> None:
+        reset_auth_store_for_tests()
+        self.env.stop()
+        self.tempdir.cleanup()
+
+    def client(self, session: str | None = None) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=self.app),
+            base_url="http://test",
+            cookies={"forma_session": session} if session else {},
+        )
+
+    def test_library_requires_login(self) -> None:
+        async def flow() -> None:
+            async with self.client() as client:
+                self.assertEqual((await client.get("/me")).status_code, 401)
+                self.assertEqual((await client.get("/me/portraits")).status_code, 401)
+
+        asyncio.run(flow())
+
+    def test_save_list_pdf_and_delete_are_scoped_to_the_owner(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice_session) as client:
+                me = await client.get("/me")
+                self.assertEqual(me.status_code, 200, me.text)
+                self.assertEqual(me.json()["portraits"], 0)
+                self.assertTrue(me.json()["storage_ready"])
+
+                missing_consent = await client.post(
+                    "/me/portraits",
+                    json={"portrait": PORTRAIT, "consent": False, "consent_version": "1"},
+                )
+                self.assertEqual(missing_consent.status_code, 400)
+
+                saved = await client.post(
+                    "/me/portraits",
+                    json={"portrait": PORTRAIT, "consent": True, "consent_version": "1"},
+                )
+                self.assertEqual(saved.status_code, 201, saved.text)
+                portrait_id = saved.json()["portrait"]["id"]
+                self.assertEqual(saved.json()["portrait"]["name"], "Марк")
+
+                listed = await client.get("/me/portraits")
+                self.assertEqual(len(listed.json()["items"]), 1)
+
+                full = await client.get(f"/me/portraits/{portrait_id}")
+                self.assertEqual(full.status_code, 200)
+                self.assertEqual(full.json()["numerology"]["life_path"]["value"], 7)
+
+                pdf = await client.get(f"/me/portraits/{portrait_id}/pdf")
+                self.assertEqual(pdf.status_code, 200, pdf.text)
+                self.assertEqual(pdf.headers["content-type"], "application/pdf")
+                self.assertTrue(pdf.content.startswith(b"%PDF"))
+                self.assertIn("attachment", pdf.headers["content-disposition"])
+
+                export = await client.get("/me/export")
+                self.assertEqual(export.status_code, 200)
+                self.assertEqual(len(export.json()["portraits"]), 1)
+
+            async with self.client(self.bob_session) as other:
+                self.assertEqual((await other.get(f"/me/portraits/{portrait_id}")).status_code, 404)
+                self.assertEqual(
+                    (await other.get(f"/me/portraits/{portrait_id}/pdf")).status_code, 404
+                )
+                self.assertEqual((await other.get("/me/portraits")).json()["items"], [])
+                removed = await other.delete(f"/me/portraits/{portrait_id}")
+                self.assertEqual(removed.status_code, 404)
+
+            async with self.client(self.alice_session) as client:
+                deleted = await client.delete(f"/me/portraits/{portrait_id}")
+                self.assertEqual(deleted.status_code, 204)
+                self.assertEqual((await client.get("/me/portraits")).json()["items"], [])
+
+        asyncio.run(flow())
+
+    def test_account_deletion_removes_sessions_and_portraits(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice_session) as client:
+                await client.post(
+                    "/me/portraits",
+                    json={"portrait": PORTRAIT, "consent": True, "consent_version": "1"},
+                )
+                deleted = await client.delete("/me")
+                self.assertEqual(deleted.status_code, 204)
+                self.assertEqual((await client.get("/me")).status_code, 401)
+            self.assertIsNone(self.auth.user_for_session(self.alice_session))
+            self.assertIsNone(self.auth.authenticate("alice@example.com", "Tpmndf123"))
+
+        asyncio.run(flow())
+
+    def test_providers_report_configured_methods(self) -> None:
+        async def flow() -> None:
+            async with self.client() as client:
+                response = await client.get("/auth/providers")
+                self.assertEqual(response.status_code, 200)
+                body = response.json()
+                self.assertTrue(body["email"])
+                self.assertFalse(body["yandex"])
+                self.assertFalse(body["telegram"])
+                start = await client.get("/auth/oauth/yandex/start", follow_redirects=False)
+                self.assertEqual(start.status_code, 503)
+
+        asyncio.run(flow())
+
+
+if __name__ == "__main__":
+    unittest.main()

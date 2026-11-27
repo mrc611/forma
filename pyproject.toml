@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "human-design-core"
+version = "0.2.0"
+description = "Deterministic Human Design chart calculation core"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary — source available in this project" }
+dependencies = []
+
+[project.optional-dependencies]
+api = [
+  "cryptography>=44,<47",
+  "fastapi>=0.115,<1",
+  "reportlab>=4,<6",
+]
+astronomy = [
+  "skyfield>=1.49,<2",
+]
+dev = [
+  "cryptography>=44,<47",
+  "fastapi>=0.115,<1",
+  "httpx>=0.28.1,<1",
+  "pytest>=8.3,<9",
+  "reportlab>=4,<6",
+  "ruff>=0.11,<1",
+  "uvicorn[standard]>=0.34,<1",
+]
+dev-astronomy = [
+  "cryptography>=44,<47",
+  "fastapi>=0.115,<1",
+  "httpx>=0.28.1,<1",
+  "numpy>=2,<3",
+  "pytest>=8.3,<9",
+  "ruff>=0.11,<1",
+  "skyfield>=1.49,<2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["hd_core", "hd_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

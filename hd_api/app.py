@@ -1,0 +1,837 @@
+"""Minimal stateless FastAPI application for Human Design chart calculations."""
+
+from __future__ import annotations
+
+import os
+from collections import deque
+from datetime import date, datetime, time
+from functools import lru_cache
+from pathlib import Path
+from threading import Lock
+from time import monotonic
+from typing import Any, Literal
+from zoneinfo import ZoneInfoNotFoundError
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from hd_core import (
+    BirthData,
+    ChartInputError,
+    EphemerisError,
+    LocalTimeError,
+    SkyfieldEphemeris,
+    TimeAccuracy,
+    calculate_chart,
+)
+from hd_core.interpretation import build_interpretation
+from hd_core.natal import natal_chart
+from hd_core.numerology import NameSet, NameVariant, NumerologyError, full_numerology
+from hd_core.portrait import build_portrait
+from hd_core.range import range_analysis
+
+
+def _ephemeris_path() -> Path:
+    configured = os.getenv("HD_EPHEMERIS_PATH")
+    if configured:
+        return Path(configured).expanduser()
+    return Path(__file__).resolve().parents[1] / "ephemeris" / "de440s.bsp"
+
+
+@lru_cache(maxsize=1)
+def _get_ephemeris(path: str | None = None) -> SkyfieldEphemeris:
+    """Load the configured local ephemeris once; never download it implicitly."""
+    return SkyfieldEphemeris(path or _ephemeris_path())
+
+
+class ChartRequest(BaseModel):
+    """Validated request for an anonymous single Human Design chart."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    birth_date: date
+    birth_time: time | None
+    consent: bool
+    tz_id: str = Field(min_length=1, max_length=128)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    place_label: str | None = Field(default=None, max_length=256)
+    time_accuracy: TimeAccuracy = TimeAccuracy.EXACT
+    fold: int | None = Field(default=None, ge=0, le=1)
+
+    @field_validator("birth_time", mode="before")
+    @classmethod
+    def parse_birth_time(cls, value: object) -> object:
+        if value is None or isinstance(value, time):
+            return value
+        if not isinstance(value, str):
+            raise ValueError("birth_time must use ISO 8601 local time, e.g. 13:45")
+        try:
+            return time.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("birth_time must use ISO 8601 local time, e.g. 13:45") from exc
+
+
+class PortraitRequest(BaseModel):
+    """Validated request for the unified portrait of three systems."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    name_short: str | None = Field(default=None, max_length=120)
+    name_latin: str | None = Field(default=None, max_length=120)
+    name_primary: Literal["full", "short", "latin"] = "full"
+    birth_date: date
+    birth_time: time | None = None
+    tz_id: str | None = Field(default=None, max_length=128)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    place_label: str | None = Field(default=None, max_length=256)
+    time_accuracy: TimeAccuracy = TimeAccuracy.UNKNOWN
+    fold: int | None = Field(default=None, ge=0, le=1)
+    house_system: Literal["whole_sign", "placidus"] = "whole_sign"
+    approximate_hours: float = Field(default=1.0, gt=0, le=6)
+    consent: bool
+
+    @field_validator("birth_time", mode="before")
+    @classmethod
+    def parse_birth_time(cls, value: object) -> object:
+        if value is None or isinstance(value, time):
+            return value
+        if not isinstance(value, str):
+            raise ValueError("birth_time must use ISO 8601 local time, e.g. 13:45")
+        try:
+            return time.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("birth_time must use ISO 8601 local time, e.g. 13:45") from exc
+
+
+class SavedChartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chart: dict[str, object]
+    consent: bool
+    consent_version: str = Field(min_length=1, max_length=40)
+
+
+class SavePortraitRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    portrait: dict[str, object]
+    consent: bool
+    consent_version: str = Field(min_length=1, max_length=40)
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
+def _request_birth(body: ChartRequest) -> BirthData:
+    try:
+        return BirthData(
+            birth_date=body.birth_date,
+            birth_time=body.birth_time,
+            tz_id=body.tz_id,
+            latitude=body.latitude,
+            longitude=body.longitude,
+            place_label=body.place_label,
+            time_accuracy=body.time_accuracy,
+            fold=body.fold,
+        )
+    except (ChartInputError, ZoneInfoNotFoundError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def create_app() -> FastAPI:
+    """Create the API app; injectable factory allows deterministic tests."""
+    production = os.getenv("HD_ENV", "development").lower() == "production"
+    configured_hosts = os.getenv("HD_ALLOWED_HOSTS", "").strip()
+    if production and not configured_hosts:
+        raise RuntimeError("HD_ALLOWED_HOSTS must be set to public hostnames in production")
+    trusted_hosts = [
+        host.strip()
+        for host in (configured_hosts or "localhost,127.0.0.1,testserver,test").split(",")
+        if host.strip()
+    ]
+    app = FastAPI(
+        title="Human Design Chart API",
+        description=(
+            "Human Design chart calculation with optional local accounts and saved charts."
+        ),
+        version="1.0.0",
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+        max_body_size=524_288,
+    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=trusted_hosts)
+    app.state.ephemeris = None
+    app.state.ephemeris_path = str(_ephemeris_path())
+    allowed_origins = [
+        origin.strip()
+        for origin in os.getenv("HD_ALLOWED_ORIGINS", "").split(",")
+        if origin.strip()
+    ]
+    if allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=allowed_origins,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Content-Type", "Authorization"],
+            allow_credentials=True,
+        )
+
+    request_buckets: dict[str, deque[float]] = {}
+    rate_lock = Lock()
+    rate_limits = {
+        "/places": (20, 60.0),
+        "/charts": (12, 60.0),
+        "/portraits": (8, 60.0),
+        "/charts/saved": (8, 60.0),
+        "/auth/login": (10, 60.0),
+        "/auth": (60, 60.0),
+        "/me": (120, 60.0),
+    }
+
+    @app.middleware("http")
+    async def security_and_rate_limit(request: Request, call_next):
+        path = request.url.path
+        bucket_prefix = max(
+            (key for key in rate_limits if path == key or path.startswith(key + "/")),
+            key=len,
+            default=None,
+        )
+        if bucket_prefix:
+            client_ip = request.client.host if request.client else "unknown"
+            key = f"{bucket_prefix}:{client_ip}"
+            limit, window = rate_limits[bucket_prefix]
+            now = monotonic()
+            with rate_lock:
+                if key not in request_buckets and len(request_buckets) >= 4096:
+                    request_buckets.pop(next(iter(request_buckets)))
+                events = request_buckets.setdefault(key, deque())
+                while events and now - events[0] >= window:
+                    events.popleft()
+                if len(events) >= limit:
+                    response = JSONResponse(
+                        {"detail": "Слишком много запросов. Попробуйте позже."}, status_code=429
+                    )
+                    response.headers["Retry-After"] = str(max(1, int(window - (now - events[0]))))
+                    response.headers["Cache-Control"] = "no-store"
+                    response.headers["X-Content-Type-Options"] = "nosniff"
+                    response.headers["Referrer-Policy"] = "no-referrer"
+                    response.headers["X-Frame-Options"] = "DENY"
+                    if production:
+                        response.headers["Strict-Transport-Security"] = (
+                            "max-age=63072000; includeSubDomains"
+                        )
+                    return response
+                events.append(now)
+        response = await call_next(request)
+        if path.startswith(("/charts", "/auth", "/me", "/portraits")) or path == "/places":
+            response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
+        if production:
+            response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+        return response
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    def _store():
+        from .auth import get_auth_store
+
+        return get_auth_store()
+
+    def _session_days() -> int:
+        try:
+            value = int(os.getenv("HD_SESSION_DAYS", "30"))
+        except ValueError:
+            value = 30
+        return max(1, min(value, 90))
+
+    def _set_session_cookie(response: Response, token: str) -> None:
+        response.set_cookie(
+            key="forma_session",
+            value=token,
+            max_age=_session_days() * 86_400,
+            httponly=True,
+            secure=production,
+            samesite="lax",
+            path="/",
+        )
+
+    @app.post("/auth/login")
+    def login(body: LoginRequest, response: Response) -> dict[str, object]:
+        """Open a persistent cookie session for an existing local account."""
+        from .auth import AuthError, AuthUnavailable
+
+        try:
+            user = _store().authenticate(body.email, body.password)
+            if user is None:
+                raise HTTPException(status_code=401, detail="Неверный email или пароль.")
+            token = _store().create_session(user.id)
+        except HTTPException:
+            raise
+        except AuthError as exc:
+            raise HTTPException(status_code=401, detail="Неверный email или пароль.") from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _set_session_cookie(response, token)
+        response.headers["Cache-Control"] = "no-store"
+        return {"user": user.as_dict()}
+
+    @app.get("/auth/me")
+    def me(request: Request) -> dict[str, object]:
+        """Return the account attached to the current HttpOnly session cookie."""
+        from .auth import AuthUnavailable
+
+        try:
+            user = _store().user_for_session(request.cookies.get("forma_session"))
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if user is None:
+            raise HTTPException(status_code=401, detail="Сессия не найдена.")
+        return {"user": user.as_dict()}
+
+    @app.post("/auth/logout")
+    def logout(request: Request, response: Response) -> dict[str, bool]:
+        """Close the server-side session and expire the browser cookie."""
+        from .auth import AuthUnavailable
+
+        try:
+            _store().delete_session(request.cookies.get("forma_session"))
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        response.delete_cookie(
+            key="forma_session",
+            path="/",
+            secure=production,
+            httponly=True,
+            samesite="lax",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return {"ok": True}
+
+    @app.post("/charts")
+    def create_chart(body: ChartRequest, request: Request) -> dict[str, object]:
+        """Calculate a chart without persisting request or response data."""
+        if not body.consent:
+            raise HTTPException(
+                status_code=400, detail="Для расчёта нужно согласие на обработку данных."
+            )
+        birth = _request_birth(body)
+        if body.time_accuracy is TimeAccuracy.UNKNOWN:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "Укажите время рождения для расчёта точечной карты. "
+                    "Расчёт диапазона возможных вариантов времени пока не реализован."
+                ),
+            )
+        path = request.app.state.ephemeris_path
+        try:
+            ephemeris = request.app.state.ephemeris or _get_ephemeris(path)
+            chart = calculate_chart(birth, ephemeris)
+        except LocalTimeError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ChartInputError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except EphemerisError as exc:
+            # Do not expose local filesystem paths or ephemeris internals to API clients.
+            raise HTTPException(
+                status_code=503,
+                detail="Расчёт временно недоступен. Проверьте конфигурацию эфемериды.",
+            ) from exc
+
+        natal = None
+        if body.latitude is not None and body.longitude is not None:
+            utc_birth = datetime.fromisoformat(str(chart["utc_birth"]).replace("Z", "+00:00"))
+            natal = natal_chart(
+                utc_birth,
+                ephemeris,
+                latitude=body.latitude,
+                longitude=body.longitude,
+                house_system="whole_sign",
+            )
+        return {"chart": chart, "reading": build_interpretation(chart), "natal": natal}
+
+    @app.post("/portraits")
+    def create_portrait(body: PortraitRequest, request: Request) -> dict[str, object]:
+        """Build the unified portrait of numerology, natal chart and Human Design."""
+        if not body.consent:
+            raise HTTPException(
+                status_code=400, detail="Для расчёта нужно согласие на обработку данных."
+            )
+
+        variants = {"full": NameVariant("full", body.name, "полное")}
+        if body.name_short:
+            variants["short"] = NameVariant("short", body.name_short, "короткое")
+        if body.name_latin:
+            variants["latin"] = NameVariant("latin", body.name_latin, "латиница")
+        try:
+            numerology = full_numerology(
+                body.birth_date,
+                NameSet(variants=variants, primary=body.name_primary),
+                current_year=date.today().year,
+            )
+        except NumerologyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        path = request.app.state.ephemeris_path
+        ephemeris = request.app.state.ephemeris or _get_ephemeris(path)
+        try:
+            analysis = range_analysis(
+                body.birth_date,
+                ephemeris,
+                birth_time=body.birth_time,
+                tz_id=body.tz_id,
+                time_accuracy=body.time_accuracy,
+                latitude=body.latitude,
+                longitude=body.longitude,
+                approximate_hours=body.approximate_hours,
+            )
+        except LocalTimeError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ChartInputError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except EphemerisError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Расчёт временно недоступен. Проверьте конфигурацию эфемериды.",
+            ) from exc
+
+        design: dict[str, object] | None = None
+        natal: dict[str, object] | None = None
+        if body.time_accuracy is TimeAccuracy.EXACT:
+            try:
+                birth = BirthData(
+                    birth_date=body.birth_date,
+                    birth_time=body.birth_time,
+                    tz_id=body.tz_id or "UTC",
+                    latitude=body.latitude,
+                    longitude=body.longitude,
+                    place_label=body.place_label,
+                    time_accuracy=TimeAccuracy.EXACT,
+                    fold=body.fold,
+                )
+                design = calculate_chart(birth, ephemeris)
+                utc_birth_text = str(design["utc_birth"]).replace("Z", "+00:00")
+                utc_birth = datetime.fromisoformat(utc_birth_text)
+                natal = natal_chart(
+                    utc_birth,
+                    ephemeris,
+                    latitude=body.latitude,
+                    longitude=body.longitude,
+                    house_system=body.house_system,
+                )
+            except LocalTimeError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except ChartInputError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except EphemerisError as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Расчёт временно недоступен. Проверьте конфигурацию эфемериды.",
+                ) from exc
+        else:
+            stable = analysis["stable"]
+            planets: list[dict[str, object]] = []
+            if "sun_sign" in stable:
+                planets.append({"body": "sun", "sign": stable["sun_sign"]})
+            if "moon_sign" in stable:
+                planets.append({"body": "moon", "sign": stable["moon_sign"]})
+            if planets:
+                natal = {
+                    "system": "astrology",
+                    "zodiac": "tropical",
+                    "planets": planets,
+                    "angles": None,
+                    "houses": None,
+                    "aspects": [],
+                    "partial": True,
+                    "warnings": [
+                        {
+                            "code": "no_exact_time",
+                            "body": (
+                                "Без точного времени показаны только знаки, одинаковые для всего "
+                                "окна времени; асцендент и дома не считаются."
+                            ),
+                        }
+                    ],
+                }
+            if "type" in stable:
+                design = {
+                    "type": stable.get("type"),
+                    "authority": stable.get("authority"),
+                    "profile": stable.get("profile"),
+                    "definition": stable.get("definition"),
+                    "centers": stable.get("centers", {}),
+                    "channels": list(stable.get("channels", [])),
+                    "cross": stable.get("cross"),
+                    "partial": True,
+                    "warnings": [
+                        {
+                            "code": "no_exact_time",
+                            "body": (
+                                "Время рождения неизвестно: показаны только элементы, одинаковые "
+                                "для всего окна времени."
+                            ),
+                        }
+                    ],
+                }
+
+        portrait = build_portrait(
+            numerology=numerology,
+            natal=natal,
+            chart=design,
+            level=str(analysis["level"]),
+            missing=list(analysis["missing"]),
+        )
+        return {
+            "portrait": portrait,
+            "numerology": numerology,
+            "astrology": natal,
+            "design": design,
+            "range": analysis,
+        }
+
+    def _current_user(request: Request):
+        from .auth import AuthUnavailable
+
+        try:
+            user = _store().user_for_session(request.cookies.get("forma_session"))
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if user is None:
+            raise HTTPException(status_code=401, detail="Войдите в аккаунт, чтобы открыть кабинет.")
+        return user
+
+    def _library():
+        from .library import LibraryUnavailable, get_library
+
+        try:
+            return get_library()
+        except LibraryUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.get("/auth/providers")
+    def auth_providers() -> dict[str, object]:
+        """Какие способы входа настроены на сервере."""
+        from .oauth import provider_status
+
+        return provider_status()
+
+    @app.get("/auth/oauth/{provider}/start")
+    def oauth_start(provider: str):
+        """Начать вход через Яндекс или VK."""
+        from fastapi.responses import RedirectResponse
+
+        from .oauth import OAuthError, build_authorize_url, public_origin
+
+        origin = public_origin()
+        if not origin:
+            raise HTTPException(
+                status_code=503, detail="Внешний вход не настроен: задайте HD_PUBLIC_ORIGIN."
+            )
+        try:
+            target = build_authorize_url(provider, f"{origin}/auth/oauth/{provider}/callback")
+        except OAuthError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return RedirectResponse(target, status_code=302)
+
+    @app.get("/auth/oauth/{provider}/callback")
+    def oauth_callback(
+        provider: str, code: str = Query(default=""), state: str = Query(default="")
+    ):
+        """Завершить вход через провайдера и открыть сессию."""
+        from fastapi.responses import RedirectResponse
+
+        from .auth import AuthUnavailable
+        from .oauth import (
+            OAuthError,
+            exchange_code,
+            fetch_identity,
+            public_origin,
+            state_secret,
+            verify_state,
+        )
+
+        origin = public_origin()
+        if not origin:
+            raise HTTPException(status_code=503, detail="Внешний вход не настроен.")
+        try:
+            verify_state(state_secret(), state)
+            if not code:
+                raise OAuthError("Провайдер не вернул код авторизации.")
+            access_token = exchange_code(provider, code, f"{origin}/auth/oauth/{provider}/callback")
+            email, _display_name = fetch_identity(provider, access_token)
+            user = _store().find_or_create_oauth_user(provider, email, email)
+            token = _store().create_session(user.id)
+        except OAuthError:
+            return RedirectResponse(f"{origin}/#/vhod?error=provider", status_code=303)
+        except AuthUnavailable:
+            return RedirectResponse(f"{origin}/#/vhod?error=storage", status_code=303)
+        response = RedirectResponse(f"{origin}/#/kabinet", status_code=303)
+        _set_session_cookie(response, token)
+        return response
+
+    @app.post("/auth/telegram")
+    def telegram_login(request: Request, body: dict[str, Any] | None = None) -> dict[str, object]:
+        """Проверить подпись Telegram Login Widget и открыть сессию."""
+        from .auth import AuthUnavailable
+        from .oauth import OAuthError, telegram_identity
+
+        data = {key: value for key, value in request.query_params.items()}
+        if body:
+            data.update({str(key): str(value) for key, value in body.items()})
+        try:
+            email, _display_name = telegram_identity(data)
+            user = _store().find_or_create_oauth_user("telegram", email, email)
+            token = _store().create_session(user.id)
+        except OAuthError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        response = JSONResponse({"user": user.as_dict()})
+        _set_session_cookie(response, token)
+        return response
+
+    @app.get("/auth/telegram")
+    def telegram_login_redirect(request: Request):
+        """Вход через Telegram Login Widget: браузер возвращается на фронтенд."""
+        from fastapi.responses import RedirectResponse
+
+        from .auth import AuthUnavailable
+        from .oauth import OAuthError, public_origin, telegram_identity
+
+        origin = public_origin() or str(request.base_url).rstrip("/")
+        try:
+            email, _display_name = telegram_identity(dict(request.query_params))
+            user = _store().find_or_create_oauth_user("telegram", email, email)
+            token = _store().create_session(user.id)
+        except (OAuthError, AuthUnavailable):
+            return RedirectResponse(f"{origin}/#/vhod?error=telegram", status_code=303)
+        response = RedirectResponse(f"{origin}/#/kabinet", status_code=303)
+        _set_session_cookie(response, token)
+        return response
+
+    @app.get("/me")
+    def account(request: Request) -> dict[str, object]:
+        """Профиль и объём личной библиотеки."""
+        user = _current_user(request)
+        from .library import LibraryUnavailable, get_library
+
+        portraits = 0
+        storage_ready = True
+        try:
+            portraits = get_library().count(user.id)
+        except LibraryUnavailable:
+            storage_ready = False
+        return {
+            "user": user.as_dict(),
+            "portraits": portraits,
+            "storage_ready": storage_ready,
+            "session_days": _session_days(),
+        }
+
+    @app.get("/me/portraits")
+    def list_portraits(request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        return {"items": [summary.as_dict() for summary in _library().list(user.id)]}
+
+    @app.post("/me/portraits", status_code=201)
+    def save_portrait(body: SavePortraitRequest, request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        if not body.consent:
+            raise HTTPException(
+                status_code=400, detail="Для хранения портрета в кабинете нужно согласие."
+            )
+        try:
+            summary = _library().save(user.id, body.portrait)
+        except ValueError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        return {"portrait": summary.as_dict()}
+
+    @app.get("/me/portraits/{portrait_id}")
+    def read_portrait(portrait_id: str, request: Request) -> JSONResponse:
+        user = _current_user(request)
+        payload = _library().get(user.id, portrait_id)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Портрет не найден.")
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+    @app.get("/me/portraits/{portrait_id}/pdf")
+    def portrait_pdf(portrait_id: str, request: Request) -> Response:
+        user = _current_user(request)
+        payload = _library().get(user.id, portrait_id)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Портрет не найден.")
+        from .pdf import build_portrait_pdf
+
+        try:
+            document = build_portrait_pdf(payload)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(
+            content=document,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="forma-portrait-{portrait_id}.pdf"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.delete("/me/portraits/{portrait_id}", status_code=204)
+    def delete_portrait(portrait_id: str, request: Request) -> Response:
+        user = _current_user(request)
+        if not _library().delete(user.id, portrait_id):
+            raise HTTPException(status_code=404, detail="Портрет не найден.")
+        return Response(status_code=204)
+
+    @app.get("/me/export")
+    def export_account(request: Request) -> JSONResponse:
+        """Выгрузить все данные пользователя одним JSON."""
+        user = _current_user(request)
+        store = _library()
+        items = []
+        for summary in store.list(user.id):
+            items.append({"meta": summary.as_dict(), "portrait": store.get(user.id, summary.id)})
+        return JSONResponse(
+            {"user": user.as_dict(), "portraits": items},
+            headers={
+                "Content-Disposition": 'attachment; filename="forma-data.json"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.delete("/me", status_code=204)
+    def delete_account(request: Request) -> Response:
+        """Удалить аккаунт, сессии и все сохранённые портреты."""
+        user = _current_user(request)
+        from .library import LibraryUnavailable, get_library
+
+        try:
+            get_library().delete_all(user.id)
+        except LibraryUnavailable:
+            pass
+        _store().delete_user(user.id)
+        response = Response(status_code=204)
+        response.delete_cookie(
+            key="forma_session",
+            path="/",
+            secure=production,
+            httponly=True,
+            samesite="lax",
+        )
+        return response
+
+    @app.get("/places")
+    def places(q: str = Query(default="", max_length=120)) -> list[dict[str, str | float]]:
+        """Search places using a server-side geocoder; never expose its API key."""
+        if len(q.strip()) < 3:
+            return []
+        from .geocoding import GeocodingUnavailable, get_geocoder
+
+        try:
+            return [
+                {
+                    "label": place.label,
+                    "lat": place.lat,
+                    "lon": place.lon,
+                    "tz_id": place.tz_id,
+                    "place_id": place.place_id,
+                }
+                for place in get_geocoder().search(q)
+            ]
+        except GeocodingUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.post("/charts/saved", status_code=201)
+    def save_chart(body: SavedChartRequest) -> dict[str, str]:
+        """Persist an encrypted result only after the user's explicit consent."""
+        if not body.consent:
+            raise HTTPException(status_code=400, detail="Для сохранения нужно отдельное согласие.")
+        if len(body.chart) > 32 or not 1 <= len(body.consent_version) <= 40:
+            raise HTTPException(status_code=422, detail="Некорректный результат карты.")
+        from .storage import StorageUnavailable, get_store
+
+        try:
+            return get_store().create({"chart": body.chart}, body.consent_version)
+        except StorageUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    def authorize_saved_chart(chart_id: str, request: Request) -> str:
+        from .storage import StorageUnavailable, get_store
+
+        header = request.headers.get("authorization", "")
+        scheme, _, token = header.partition(" ")
+        if scheme.lower() != "bearer" or not token or len(token) > 128:
+            raise HTTPException(status_code=401, detail="Нужен access token карты.")
+        try:
+            saved = get_store().get(chart_id, token)
+        except StorageUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if saved is None:
+            raise HTTPException(status_code=404, detail="Карта не найдена или срок доступа истёк.")
+        return token
+
+    @app.get("/charts/saved/{chart_id}/export")
+    def export_saved_chart(chart_id: str, request: Request) -> JSONResponse:
+        """Export a user's saved chart as a downloadable JSON file."""
+        token = authorize_saved_chart(chart_id, request)
+        from .storage import get_store
+
+        payload = get_store().get(chart_id, token)
+        assert payload is not None
+        return JSONResponse(
+            payload,
+            headers={
+                "Content-Disposition": f'attachment; filename="human-design-{chart_id}.json"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/charts/saved/{chart_id}/interpretation")
+    def saved_chart_interpretation(chart_id: str, request: Request) -> JSONResponse:
+        """Rebuild the full reading for a saved chart; the chart itself is unchanged."""
+        token = authorize_saved_chart(chart_id, request)
+        from .storage import get_store
+
+        payload = get_store().get(chart_id, token)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="Карта не найдена или срок доступа истёк.")
+        chart = payload.get("chart") if isinstance(payload, dict) else None
+        if not isinstance(chart, dict):
+            raise HTTPException(status_code=404, detail="Карта не найдена.")
+        return JSONResponse(
+            {"reading": build_interpretation(chart)},
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.delete("/charts/saved/{chart_id}", status_code=204)
+    def delete_saved_chart(chart_id: str, request: Request) -> Response:
+        """Permanently delete one saved chart using its private access token."""
+        token = authorize_saved_chart(chart_id, request)
+        from .storage import StorageUnavailable, get_store
+
+        try:
+            if not get_store().delete(chart_id, token):
+                raise HTTPException(status_code=404, detail="Карта не найдена.")
+        except StorageUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(status_code=204)
+
+    return app
+
+
+app = create_app()

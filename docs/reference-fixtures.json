@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "provenance_note": "Public Human Design chart pages are used only for the listed frozen fields. Birth moments are normalized to UTC from the cited local source times; historical local-mean-time cases use the source's stated UT conversion, not a modern civil offset. These are independent public comparisons, not a certification of Human Design as a scientific system.",
+  "charts": [
+    {
+      "id": "einstein-1879-ulm",
+      "name": "Albert Einstein",
+      "birth_utc": "1879-03-14T10:50:00Z",
+      "time_provenance": "Astro-Databank Rodden AA; birth certificate, 11:30 local mean time in Ulm, with the published UT conversion 10:50. LMT cannot be represented by the modern Europe/Berlin offset.",
+      "sources": [
+        "https://www.astro.com/astro-databank/Einstein,_Albert",
+        "https://omnicharts.app/albert-einstein-human-design",
+        "https://cartaora.com/celebrities/albert-einstein/",
+        "https://openhumandesign.com/celebrity/albert-einstein"
+      ],
+      "expected": {
+        "type": "generator",
+        "profile": "1/4",
+        "authority": "emotional",
+        "definition": "split",
+        "personality_sun": "36.1",
+        "personality_earth": "6.1",
+        "design_sun": "11.4",
+        "design_earth": "12.4",
+        "channels": ["6-59", "25-51", "30-41"],
+        "defined_centers": ["g", "heart", "sacral", "solar_plexus", "root"]
+      }
+    },
+    {
+      "id": "obama-1961-honolulu",
+      "name": "Barack Obama",
+      "birth_utc": "1961-08-05T05:24:00Z",
+      "time_provenance": "Astro-Databank Rodden AA; 19:24 local time on 1961-08-04 in Honolulu, Hawaii (UTC−10).",
+      "sources": [
+        "https://www.astro.com/astro-databank/Obama,_Barack",
+        "https://omnicharts.app/barack-obama-human-design",
+        "https://cartaora.com/celebrities/barack-obama/",
+        "https://openhumandesign.com/celebrity/barack-obama"
+      ],
+      "expected": {
+        "type": "projector",
+        "profile": "6/2",
+        "authority": "emotional",
+        "definition": "single",
+        "personality_sun": "33.6",
+        "personality_earth": "19.6",
+        "design_sun": "2.2",
+        "design_earth": "1.2",
+        "channels": ["30-41"],
+        "defined_centers": ["solar_plexus", "root"]
+      }
+    },
+    {
+      "id": "jobs-1955-san-francisco",
+      "name": "Steve Jobs",
+      "birth_utc": "1955-02-25T03:15:00Z",
+      "time_provenance": "Astro-Databank Rodden AA; 19:15 PST on 1955-02-24 in San Francisco, sourced to the California birth certificate received by Astro-Databank in 2006.",
+      "sources": [
+        "https://www.astro.com/astro-databank/Jobs,_Steve",
+        "https://humancharts.com/charts/steve-jobs/full-chart/",
+        "https://omnicharts.app/steve-jobs-human-design",
+        "https://openhumandesign.com/celebrity/steve-jobs"
+      ],
+      "expected": {
+        "type": "generator",
+        "profile": "6/3",
+        "authority": "emotional",
+        "definition": "split",
+        "personality_sun": "55.6",
+        "personality_earth": "59.6",
+        "design_sun": "9.3",
+        "design_earth": "16.3",
+        "channels": ["9-52", "17-62", "30-41"],
+        "defined_centers": ["ajna", "throat", "sacral", "solar_plexus", "root"]
+      }
+    }
+  ]
+}

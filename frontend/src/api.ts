@@ -1,0 +1,243 @@
+import type {
+  BirthInput,
+  Chart,
+  ChartResult,
+  Place,
+  PortraitResult,
+  PortraitSummary,
+  Providers,
+  Reading,
+  SessionUser,
+} from './types'
+
+export class ApiError extends Error {
+  status: number
+  detail: string
+
+  constructor(status: number, detail: string) {
+    super(detail)
+    this.status = status
+    this.detail = detail
+  }
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  let detail = 'Не удалось выполнить запрос. Проверьте соединение и попробуйте ещё раз.'
+  try {
+    const payload = await response.json()
+    if (typeof payload.detail === 'string') detail = payload.detail
+  } catch {
+    // Keep the safe generic message for non-JSON proxy/server errors.
+  }
+  return new ApiError(response.status, detail)
+}
+
+export async function searchPlaces(query: string, signal?: AbortSignal): Promise<Place[]> {
+  const params = new URLSearchParams({ q: query })
+  const response = await fetch(`/api/places?${params}`, { signal, headers: { Accept: 'application/json' } })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<Place[]>
+}
+
+export async function fetchSession(): Promise<SessionUser | null> {
+  const response = await fetch('/api/auth/me', {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (response.status === 401) return null
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function login(email: string, password: string): Promise<SessionUser> {
+  const response = await fetch('/api/auth/login', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function logout(): Promise<void> {
+  const response = await fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+}
+
+export async function createChart(payload: {
+  birth_date: string
+  birth_time: string
+  consent: true
+  tz_id: string
+  latitude: number
+  longitude: number
+  place_label: string
+  time_accuracy: 'exact' | 'approximate'
+  fold?: 0 | 1
+}): Promise<ChartResult> {
+  const response = await fetch('/api/charts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw await readError(response)
+  const result = (await response.json()) as { chart: Chart; reading?: Reading }
+  return { chart: result.chart, reading: result.reading ?? null }
+}
+
+export async function fetchInterpretation(id: string, token: string): Promise<Reading> {
+  const response = await fetch('/api/charts/saved/' + encodeURIComponent(id) + '/interpretation', {
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  const result = (await response.json()) as { reading: Reading }
+  return result.reading
+}
+
+export async function saveChart(chart: Chart, consent: boolean): Promise<{ id: string; access_token: string; expires_at: string }> {
+  const response = await fetch('/api/charts/saved', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ chart, consent, consent_version: '2026-11-25-v1' }),
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<{ id: string; access_token: string; expires_at: string }>
+}
+
+export async function exportChart(id: string, token: string): Promise<Blob> {
+  const response = await fetch(`/api/charts/saved/${encodeURIComponent(id)}/export`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return response.blob()
+}
+
+export async function deleteChart(id: string, token: string): Promise<void> {
+  const response = await fetch(`/api/charts/saved/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!response.ok) throw await readError(response)
+}
+
+export async function createPortrait(input: BirthInput): Promise<PortraitResult> {
+  const response = await fetch('/api/portraits', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<PortraitResult>
+}
+
+export async function fetchProviders(): Promise<Providers> {
+  const response = await fetch('/api/auth/providers', { headers: { Accept: 'application/json' } })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<Providers>
+}
+
+export async function loginWithTelegram(data: Record<string, string>): Promise<SessionUser> {
+  const response = await fetch('/api/auth/telegram', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(data),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function fetchAccount(): Promise<{
+  user: SessionUser
+  portraits: number
+  storage_ready: boolean
+  session_days: number
+}> {
+  const response = await fetch('/api/me', { credentials: 'include', headers: { Accept: 'application/json' } })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<{
+    user: SessionUser
+    portraits: number
+    storage_ready: boolean
+    session_days: number
+  }>
+}
+
+export async function listPortraits(): Promise<PortraitSummary[]> {
+  const response = await fetch('/api/me/portraits', {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { items: PortraitSummary[] }
+  return payload.items
+}
+
+export async function savePortrait(portrait: PortraitResult): Promise<PortraitSummary> {
+  const response = await fetch('/api/me/portraits', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ portrait, consent: true, consent_version: '2026-11-27-v1' }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { portrait: PortraitSummary }
+  return payload.portrait
+}
+
+export async function fetchPortrait(id: string): Promise<PortraitResult> {
+  const response = await fetch(`/api/me/portraits/${encodeURIComponent(id)}`, {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<PortraitResult>
+}
+
+export async function downloadPortraitPdf(id: string): Promise<Blob> {
+  const response = await fetch(`/api/me/portraits/${encodeURIComponent(id)}/pdf`, {
+    credentials: 'include',
+    headers: { Accept: 'application/pdf' },
+  })
+  if (!response.ok) throw await readError(response)
+  return response.blob()
+}
+
+export async function deletePortrait(id: string): Promise<void> {
+  const response = await fetch(`/api/me/portraits/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+}
+
+export async function exportAccount(): Promise<Blob> {
+  const response = await fetch('/api/me/export', {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return response.blob()
+}
+
+export async function deleteAccount(): Promise<void> {
+  const response = await fetch('/api/me', {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+}
+
+export function oauthStartUrl(provider: 'yandex' | 'vk'): string {
+  return `/api/auth/oauth/${provider}/start`
+}
