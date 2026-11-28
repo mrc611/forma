@@ -16,6 +16,7 @@ import type {
   Design,
   PortraitClaim,
   PortraitResult,
+  PortraitTheme,
   Reading,
   ReadingBlock,
   SessionUser,
@@ -125,6 +126,111 @@ function ClaimList({ claims }: { claims: PortraitClaim[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+type PassportRow = { label: string; value: string; system?: string }
+
+function passportRows(result: PortraitResult): PassportRow[] {
+  const rows: PassportRow[] = []
+  const { numerology, astrology, design, subject } = result
+  if (subject?.name || numerology.primary_writing) {
+    rows.push({
+      label: 'Имя',
+      value: subject?.name || numerology.primary_writing,
+      system: 'numerology',
+    })
+  }
+  rows.push({ label: 'Путь', value: String(numerology.life_path.value ?? '—'), system: 'numerology' })
+  rows.push({ label: 'День', value: String(numerology.birthday_number.value ?? '—'), system: 'numerology' })
+  if (numerology.personal_year.value) {
+    rows.push({
+      label: 'Личный год',
+      value:
+        String(numerology.personal_year.value) +
+        (numerology.personal_year.year ? ` · ${numerology.personal_year.year}` : ''),
+      system: 'numerology',
+    })
+  }
+  const primary = numerology.names[numerology.primary_name]
+  if (primary) {
+    const values: [string, number | undefined][] = [
+      ['Выражение', primary.expression.value],
+      ['Стремление души', primary.soul_urge.value],
+      ['Личность', primary.personality.value],
+    ]
+    for (const [label, value] of values) {
+      if (value != null) rows.push({ label, value: String(value), system: 'numerology' })
+    }
+  }
+  const planet = (body: string) =>
+    astrology?.planets?.find((item) => item.body.toLowerCase() === body)
+  for (const [label, body] of [
+    ['Солнце', 'sun'],
+    ['Луна', 'moon'],
+    ['Меркурий', 'mercury'],
+    ['Венера', 'venus'],
+    ['Марс', 'mars'],
+  ] as const) {
+    const found = planet(body)
+    if (found) rows.push({ label, value: found.sign_name || found.sign, system: 'astrology' })
+  }
+  const ascendant = astrology?.angles?.ascendant
+  if (ascendant?.formatted || ascendant?.sign_name) {
+    rows.push({
+      label: 'Асцендент',
+      value: ascendant.formatted || ascendant.sign_name || '—',
+      system: 'astrology',
+    })
+  }
+  if (design?.type) {
+    rows.push({ label: 'Тип', value: TYPE_LABELS[design.type] ?? design.type, system: 'design' })
+  }
+  if (design?.authority_label_ru || design?.authority) {
+    rows.push({
+      label: 'Авторитет',
+      value:
+        design.authority_label_ru ||
+        AUTHORITY_LABELS[design.authority ?? ''] ||
+        design.authority ||
+        '—',
+      system: 'design',
+    })
+  }
+  if (design?.profile) {
+    rows.push({ label: 'Профиль', value: design.profile, system: 'design' })
+  }
+  if (design?.definition) {
+    rows.push({
+      label: 'Определённость',
+      value: DEFINITION_LABELS[design.definition] ?? design.definition,
+      system: 'design',
+    })
+  }
+  return rows
+}
+
+function Sphere({ theme, defaultOpen = false }: { theme: PortraitTheme; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <details
+      className="sphere-item"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{theme.title}</summary>
+      <ul className="sphere-claims">
+        {theme.blocks.map((block) => (
+          <li className="sphere-claim" key={block.key}>
+            <p>{block.text}</p>
+            <SourceTag system={block.system} />
+          </li>
+        ))}
+      </ul>
+      {theme.connection && (
+        <p className="sphere-connection"><strong>Связь.</strong> {theme.connection}</p>
+      )}
+    </details>
   )
 }
 
@@ -379,6 +485,47 @@ export function PortraitDocument({
   const missingLabels = (portrait.method.missing ?? portrait.missing).map((item) =>
     item === 'birth_time' ? 'время рождения' : item === 'birth_place' ? 'город рождения' : item,
   )
+  const systems = [
+    {
+      id: 'numerology',
+      label: 'Числа',
+      title: 'Нумерология',
+      source: 'numerology',
+      node: <NumerologySystem numerology={numerology} reading={portrait.numerology_reading} />,
+    },
+    ...(astrology
+      ? [
+          {
+            id: 'astrology',
+            label: 'Небо',
+            title: 'Натальная карта',
+            source: 'astrology',
+            node: <AstrologySystem astrology={astrology} reading={portrait.natal_reading} />,
+          },
+        ]
+      : []),
+    ...(design
+      ? [
+          {
+            id: 'design',
+            label: 'Дизайн',
+            title: 'Human Design',
+            source: 'design',
+            node: (
+              <DesignSystem
+                design={design}
+                reading={reading}
+                details={portrait.details}
+                plan={plan}
+              />
+            ),
+          },
+        ]
+      : []),
+  ]
+  const [activeSystem, setActiveSystem] = useState(systems[0].id)
+  const currentSystem = systems.find((item) => item.id === activeSystem) ?? systems[0]
+  const passport = passportRows(result)
   return (
     <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
       <header className="portrait-identity">
@@ -409,76 +556,114 @@ export function PortraitDocument({
         )}
       </header>
 
-      <section className="portrait-synthesis" aria-labelledby="synthesis-title">
-        <ChapterTag id="synthesis-title">Один портрет</ChapterTag>
-        <p className="portrait-intro">{portrait.intro}</p>
-        <div className="source-legend" aria-label="Источники портрета">
-          <span>Источники</span>
-          {activeSources.map((system) => <SourceTag system={system} key={system} />)}
-        </div>
-        {sections.map((section) => (
-          <section className="reading-block" key={section.id}>
-            <SubTag>{section.title}</SubTag>
-            <ClaimList claims={section.claims} />
-            {(section as { connection?: string }).connection && (
-              <p className="claim-connection">{(section as { connection?: string }).connection}</p>
+      <div className="portrait-layout">
+        <aside className="portrait-passport" aria-labelledby="passport-title">
+          <ChapterTag id="passport-title">Паспорт</ChapterTag>
+          <div className="passport-rows">
+            {passport.map((row) => (
+              <div className="passport-row" key={row.label}>
+                <span>{row.label}</span>
+                <b>{row.value}</b>
+                {row.system && <SourceTag system={row.system} />}
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        <div className="portrait-body">
+          <section className="portrait-synthesis" aria-labelledby="synthesis-title">
+            <ChapterTag id="synthesis-title">Один портрет</ChapterTag>
+            <p className="portrait-intro">{portrait.intro}</p>
+            <div className="source-legend" aria-label="Источники портрета">
+              <span>Источники</span>
+              {activeSources.map((system) => <SourceTag system={system} key={system} />)}
+            </div>
+            {sections.map((section) => (
+              <section className="reading-block" key={section.id}>
+                <SubTag>{section.title}</SubTag>
+                <ClaimList claims={section.claims} />
+                {(section as { connection?: string }).connection && (
+                  <p className="claim-connection">{(section as { connection?: string }).connection}</p>
+                )}
+              </section>
+            ))}
+            {isFree && (
+              <aside className="portrait-locked">
+                <LockKeyhole size={20} aria-hidden="true" />
+                <div>
+                  <h3>В полном портрете больше</h3>
+                  <p>
+                    Добавятся все сильные стороны, зоны роста, напряжения, темы и
+                    рекомендации, а также разборы по трём системам и PDF.
+                  </p>
+                </div>
+                {onUpgrade && (
+                  <button className="btn btn-outline" type="button" onClick={onUpgrade}>
+                    Выбрать формат <ArrowUpRight size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </aside>
             )}
           </section>
-        ))}
-        {isFree && (
-          <aside className="portrait-locked">
-            <LockKeyhole size={20} aria-hidden="true" />
-            <div>
-              <h3>В полном портрете больше</h3>
-              <p>
-                Добавятся все сильные стороны, зоны роста, напряжения, темы и
-                рекомендации, а также разборы по трём системам и PDF.
-              </p>
-            </div>
-            {onUpgrade && (
-              <button className="btn btn-outline" type="button" onClick={onUpgrade}>
-                Выбрать формат <ArrowUpRight size={16} aria-hidden="true" />
-              </button>
-            )}
-          </aside>
-        )}
-      </section>
 
-      <section className="portrait-systems" aria-labelledby="systems-title">
-        <ChapterTag id="systems-title">По системам</ChapterTag>
-        <p className="portrait-section-lead">
-          Разверните систему, чтобы увидеть расчёт и источники каждого утверждения.
-        </p>
-        {isFree ? (
-          <div className="portrait-systems-locked">
-            <p>
-              Подробные блоки по нумерологии, натальной карте и Human Design открываются
-              в полном и расширенном портрете.
-            </p>
-            {onUpgrade && (
-              <button className="btn btn-outline" type="button" onClick={onUpgrade}>
-                Посмотреть форматы <ArrowUpRight size={16} aria-hidden="true" />
-              </button>
+          <section className="portrait-spheres" aria-labelledby="spheres-title">
+            <ChapterTag id="spheres-title">Сферы жизни</ChapterTag>
+            {isFree ? (
+              <p className="portrait-note">Сферы жизни откроются в полном портрете.</p>
+            ) : (
+              <div className="sphere-list">
+                {portrait.themes.map((theme, index) => (
+                  <Sphere theme={theme} defaultOpen={index === 0} key={theme.id} />
+                ))}
+              </div>
             )}
-          </div>
-        ) : (
-          <div className="fold-stack">
-            <Fold title="Нумерология" kicker="Числа" source="numerology">
-              <NumerologySystem numerology={numerology} reading={portrait.numerology_reading} />
-            </Fold>
-            {astrology && (
-              <Fold title="Натальная карта" kicker="Небо" source="astrology">
-                <AstrologySystem astrology={astrology} reading={portrait.natal_reading} />
-              </Fold>
+          </section>
+
+          <section className="portrait-systems" aria-labelledby="systems-title">
+            <ChapterTag id="systems-title">По системам</ChapterTag>
+            {isFree ? (
+              <div className="portrait-systems-locked">
+                <p>
+                  Подробные блоки по нумерологии, натальной карте и Human Design открываются
+                  в полном и расширенном портрете.
+                </p>
+                {onUpgrade && (
+                  <button className="btn btn-outline" type="button" onClick={onUpgrade}>
+                    Посмотреть форматы <ArrowUpRight size={16} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="portrait-segmented" role="tablist" aria-label="Системы портрета">
+                  {systems.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      id={`system-tab-${item.id}`}
+                      aria-selected={currentSystem.id === item.id}
+                      aria-controls={`system-panel-${item.id}`}
+                      onClick={() => setActiveSystem(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  className="portrait-panel"
+                  role="tabpanel"
+                  id={`system-panel-${currentSystem.id}`}
+                  aria-labelledby={`system-tab-${currentSystem.id}`}
+                  key={currentSystem.id}
+                >
+                  {currentSystem.node}
+                </div>
+              </>
             )}
-            {design && (
-              <Fold title="Human Design" kicker="Тело" source="design">
-                <DesignSystem design={design} reading={reading} details={portrait.details} plan={plan} />
-              </Fold>
-            )}
-          </div>
-        )}
-      </section>
+          </section>
+        </div>
+      </div>
 
       <section className="portrait-method" aria-labelledby="method-title">
         <Fold title="Как посчитано" kicker="Метод и ограничения" defaultOpen={false}>
