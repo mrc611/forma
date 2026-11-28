@@ -6,6 +6,7 @@ import { Kabinet } from './kabinet'
 import { Landing } from './landing'
 import { Payment } from './payment'
 import { PortraitView } from './portrait-screen'
+import { Staff } from './staff'
 import { clearPendingOrder, readPendingOrder, type PendingOrder } from './order-storage'
 import { goBack, navigate, useRoute } from './router'
 import type { PortraitDraft, PortraitResult, SessionUser } from './types'
@@ -15,7 +16,7 @@ const SAVED_KEY = 'forma.portrait.saved.v2'
 const DRAFT_KEY = 'forma.request.v2'
 const LEGACY_DRAFT_KEY = 'forma.request.v1'
 
-type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'payment'
+type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'payment' | 'staff'
 type AuthIntent = 'login' | 'register'
 
 type OAuthCallback =
@@ -384,6 +385,15 @@ export default function App() {
         onExplore={goExplore}
       />
     )
+  } else if (viewRoute === 'staff') {
+    page = (
+      <Staff
+        user={user}
+        onUserChange={setUser}
+        onLogin={openLogin}
+        onBack={goCabinet}
+      />
+    )
   } else if (viewRoute === 'kabinet') {
     page = user ? (
       <Kabinet
@@ -460,6 +470,7 @@ export default function App() {
             <button type="button" onClick={() => goSection('plans')}>Форматы</button>
             <button type="button" onClick={() => goSection('method')}>Метод</button>
             <button type="button" onClick={goExplore}>Исследовать</button>
+            {user?.role === 'staff' && <button type="button" onClick={() => navigate('staff')}>Админка</button>}
             {user && result && <button type="button" onClick={() => navigate('portraits')}>Мой портрет</button>}
           </nav>
           <div className="topbar-actions">

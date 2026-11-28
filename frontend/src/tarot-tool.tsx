@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import { RotateCcw, Shuffle, Sparkles, Trash2 } from 'lucide-react'
 import { fetchTarotReading } from './api'
 import {
@@ -31,7 +40,8 @@ type JournalEntry = {
 
 const JOURNAL_KEY = 'forma.tarot.journal.v1'
 const JOURNAL_LIMIT = 20
-const SHUFFLE_MS = 620
+const SHUFFLE_MS = 1000
+const DECK_CARDS = 6
 
 function journalKey(userId: string) {
   return `${JOURNAL_KEY}.${userId}`
@@ -65,6 +75,39 @@ function writeJournal(userId: string, entries: JournalEntry[]) {
 function newId() {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function tiltFromPointer(event: PointerEvent<HTMLButtonElement>) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const rect = event.currentTarget.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+  const y = ((event.clientY - rect.top) / rect.height) * 2 - 1
+  event.currentTarget.style.setProperty('--tilt-x', `${(-y * 11).toFixed(2)}deg`)
+  event.currentTarget.style.setProperty('--tilt-y', `${(x * 13).toFixed(2)}deg`)
+  event.currentTarget.style.setProperty('--lift', '8px')
+}
+
+function resetTilt(event: PointerEvent<HTMLButtonElement>) {
+  event.currentTarget.style.setProperty('--tilt-x', '0deg')
+  event.currentTarget.style.setProperty('--tilt-y', '0deg')
+  event.currentTarget.style.setProperty('--lift', '0px')
+}
+
+function deckCardStyle(index: number): CSSProperties {
+  const side = index % 2 === 0 ? -1 : 1
+  return {
+    '--stack-index': index,
+    '--rest-x': `${index * 1.5}px`,
+    '--rest-y': `${index * -1.5}px`,
+    '--rest-z': `${index * 2}px`,
+    '--rest-rotate': `${(index - (DECK_CARDS - 1) / 2) * 0.8}deg`,
+    '--shuffle-x': `${side * (34 + index * 8)}px`,
+    '--shuffle-x-back': `${-side * (26 + index * 7)}px`,
+    '--shuffle-rot': `${side * (8 + index * 2)}deg`,
+    '--shuffle-rot-back': `${-side * (6 + index * 1.5)}deg`,
+    '--delay': `${index * 14}ms`,
+  } as CSSProperties
 }
 
 function formatSaved(value: string) {
@@ -319,13 +362,17 @@ export function TarotTool({ user }: { user: SessionUser }) {
           </span>
         )}
       </div>
-      {shuffling && (
-        <div className="tarot-shuffle" key={shuffleRun} aria-hidden="true">
-          <img className="tarot-shuffle-card tarot-shuffle-card-0" src={TAROT_CARD_BACK_IMAGE} alt="" />
-          <img className="tarot-shuffle-card tarot-shuffle-card-1" src={TAROT_CARD_BACK_IMAGE} alt="" />
-          <img className="tarot-shuffle-card tarot-shuffle-card-2" src={TAROT_CARD_BACK_IMAGE} alt="" />
-        </div>
-      )}
+      <div
+        className={`tarot-deck-stack${shuffling ? ' is-shuffling' : ''}${deck.length ? '' : ' is-idle'}`}
+        key={shuffleRun}
+        aria-hidden="true"
+      >
+        {Array.from({ length: DECK_CARDS }, (_, index) => (
+          <span className="tarot-deck-card" key={index} style={deckCardStyle(index)}>
+            <img src={TAROT_CARD_BACK_IMAGE} alt="" draggable={false} decoding="async" />
+          </span>
+        ))}
+      </div>
       {notice && (
         <p className="tarot-notice" role="status">
           {notice}
@@ -343,8 +390,13 @@ export function TarotTool({ user }: { user: SessionUser }) {
               key={`${spreadId}-${index}`}
               type="button"
               className={`tarot-card${item ? ' is-revealed' : ''}${reversed ? ' is-reversed' : ''}`}
-              disabled={Boolean(item) || deck.length === 0}
-              onClick={() => drawNext(index)}
+              aria-disabled={Boolean(item) || deck.length === 0}
+              onPointerMove={tiltFromPointer}
+              onPointerLeave={resetTilt}
+              onPointerCancel={resetTilt}
+              onClick={() => {
+                if (!item && deck.length > 0) drawNext(index)
+              }}
               aria-label={
                 item
                   ? `${position.label}: ${item.card.name}, ${orientation}. ${meaning}`
@@ -375,12 +427,6 @@ export function TarotTool({ user }: { user: SessionUser }) {
                         decoding="async"
                         draggable={false}
                       />
-                      <span className="tarot-card-overlay tarot-card-overlay-front">
-                        <span className="tarot-card-position">{position.label}</span>
-                        <strong>{item?.card.name ?? ''}</strong>
-                        <span className="tarot-card-orientation">{orientation}</span>
-                        <span className="tarot-card-meaning">{meaning}</span>
-                      </span>
                     </span>
                   </span>
                 </span>

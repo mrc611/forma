@@ -26,6 +26,10 @@ class LibraryUnavailable(RuntimeError):
     """Raised when the encrypted library is not configured or unreadable."""
 
 
+class PortraitLimitError(RuntimeError):
+    """Raised when an account already has its single allowed portrait."""
+
+
 @dataclass(frozen=True)
 class PortraitSummary:
     id: str
@@ -127,16 +131,34 @@ class PortraitLibrary:
         connection.execute("PRAGMA secure_delete=ON")
         return connection
 
-    def save(self, user_id: str, payload: dict[str, Any]) -> PortraitSummary:
-        if not user_id:
-            raise LibraryUnavailable("Портрет можно сохранить только в аккаунт.")
+    def _encode(self, payload: dict[str, Any]) -> bytes:
         encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         if len(encoded) > MAX_PAYLOAD_BYTES:
             raise ValueError("Портрет слишком большой для сохранения.")
+        return self._cipher.encrypt(encoded)
+
+    def save(
+        self, user_id: str, payload: dict[str, Any], *, allow_multiple: bool = False
+    ) -> PortraitSummary:
+        if not user_id:
+            raise LibraryUnavailable("Портрет можно сохранить только в аккаунт.")
+        encrypted = self._encode(payload)
         created = datetime.now(UTC).replace(microsecond=0)
         portrait_id = secrets.token_urlsafe(12)
         try:
             with self._connect() as connection:
+                # Count and insert share one write transaction: two parallel
+                # requests cannot both slip past the single-portrait limit.
+                connection.execute("BEGIN IMMEDIATE")
+                if not allow_multiple:
+                    row = connection.execute(
+                        "SELECT COUNT(*) FROM portraits WHERE user_id = ?", (user_id,)
+                    ).fetchone()
+                    if row is not None and int(row[0]) >= 1:
+                        raise PortraitLimitError(
+                            "В аккаунте может быть только один портрет. "
+                            "Пересчитайте существующий, чтобы изменить данные."
+                        )
                 connection.execute(
                     "INSERT INTO portraits (id, user_id, created_at, encrypted_payload) "
                     "VALUES (?, ?, ?, ?)",
@@ -144,13 +166,44 @@ class PortraitLibrary:
                         portrait_id,
                         user_id,
                         created.isoformat(),
-                        self._cipher.encrypt(encoded),
+                        encrypted,
                     ),
                 )
         except sqlite3.Error as exc:
             raise LibraryUnavailable("Не удалось сохранить портрет.") from exc
         return PortraitSummary(
             id=portrait_id, created_at=created.isoformat(), **_summary_fields(payload, created)
+        )
+
+    def replace(
+        self, user_id: str, portrait_id: str, payload: dict[str, Any]
+    ) -> PortraitSummary | None:
+        """Recalculate an existing portrait in place, keeping its id and date."""
+        if not user_id or not portrait_id:
+            raise LibraryUnavailable("Портрет можно сохранить только в аккаунт.")
+        encrypted = self._encode(payload)
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT created_at FROM portraits WHERE id = ? AND user_id = ?",
+                    (portrait_id, user_id),
+                ).fetchone()
+                if row is None:
+                    return None
+                connection.execute(
+                    "UPDATE portraits SET encrypted_payload = ? WHERE id = ? AND user_id = ?",
+                    (encrypted, portrait_id, user_id),
+                )
+                created_at = str(row[0])
+        except sqlite3.Error as exc:
+            raise LibraryUnavailable("Не удалось пересчитать портрет.") from exc
+        try:
+            created = datetime.fromisoformat(created_at)
+        except ValueError:
+            created = datetime.now(UTC).replace(microsecond=0)
+        return PortraitSummary(
+            id=portrait_id, created_at=created_at, **_summary_fields(payload, created)
         )
 
     def list(self, user_id: str) -> list[PortraitSummary]:

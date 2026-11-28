@@ -127,6 +127,17 @@ class SavePortraitRequest(BaseModel):
     portrait: dict[str, object]
     consent: bool
     consent_version: str = Field(min_length=1, max_length=40)
+    # Recalculation of an existing portrait must overwrite it, never add a row.
+    replace_id: str | None = Field(default=None, max_length=128)
+
+
+class StaffActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    identifier: str | None = Field(default=None, max_length=254)
+    target: str | None = Field(default=None, max_length=254)
+    email: str | None = Field(default=None, max_length=254)
+    code: str | None = Field(default=None, max_length=128)
 
 
 class AiSummaryRequest(BaseModel):
@@ -261,6 +272,7 @@ def create_app() -> FastAPI:
         "/auth/login": (10, 60.0),
         "/auth": (60, 60.0),
         "/me": (120, 60.0),
+        "/staff": (60, 60.0),
     }
 
     @app.middleware("http")
@@ -303,7 +315,8 @@ def create_app() -> FastAPI:
                     return response
                 events.append(now)
         response = await call_next(request)
-        if path.startswith(("/charts", "/auth", "/me", "/portraits")) or path == "/places":
+        private_path = path.startswith(("/charts", "/auth", "/me", "/portraits", "/staff"))
+        if private_path or path == "/places":
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -730,6 +743,17 @@ def create_app() -> FastAPI:
         except LibraryUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    def _require_staff(request: Request):
+        from .auth import AuthUnavailable, is_staff
+
+        user = _current_user(request)
+        try:
+            if not is_staff(_store().get_user_by_id(user.id) or user):
+                raise HTTPException(status_code=403, detail="Доступ только для сотрудников.")
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return user
+
     @app.get("/auth/providers")
     def auth_providers() -> dict[str, object]:
         """Какие способы входа настроены на сервере."""
@@ -1101,8 +1125,21 @@ def create_app() -> FastAPI:
         order = dict(stored.get("order") or {})
         order.setdefault("created_at", datetime.now(UTC).isoformat())
         stored["order"] = order
+        library = _library()
+        from .auth import user_entitlement
+        from .library import PortraitLimitError
+
         try:
-            summary = _library().save(user.id, stored)
+            if body.replace_id:
+                summary = library.replace(user.id, body.replace_id, stored)
+                if summary is None:
+                    raise HTTPException(status_code=404, detail="Портрет не найден.")
+            else:
+                summary = library.save(
+                    user.id, stored, allow_multiple=user_entitlement(user) == "extended"
+                )
+        except PortraitLimitError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
         return {"portrait": summary.as_dict()}
@@ -1186,6 +1223,131 @@ def create_app() -> FastAPI:
             samesite="lax",
         )
         return response
+
+    @app.get("/staff/me")
+    def staff_me(request: Request) -> dict[str, object]:
+        """Role for the current session; accessible to everyone for invite redemption."""
+        from .auth import is_staff
+
+        user = _current_user(request)
+        current = _store().get_user_by_id(user.id) or user
+        return {"user": current.as_dict(), "is_staff": is_staff(current)}
+
+    @app.post("/staff/invites/redeem")
+    def redeem_staff_invite(body: StaffActionRequest, request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+
+        user = _current_user(request)
+        try:
+            updated = _store().redeem_invite(body.code or "", user.id)
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        payload = updated.as_dict()
+        payload["linked_providers"] = _store().list_identities(updated.id)
+        return {"user": payload}
+
+    @app.get("/staff/overview")
+    def staff_overview(request: Request) -> dict[str, object]:
+        from .auth import AuthUnavailable
+
+        _require_staff(request)
+        store = _store()
+        try:
+            return {
+                "unlimited": store.list_unlimited(),
+                "staff": [item.as_dict() for item in store.list_staff()],
+                "invites": store.list_invites(),
+                "users": [item.as_dict() for item in store.list_users()],
+            }
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.post("/staff/unlimited")
+    def add_unlimited(body: StaffActionRequest, request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+
+        actor = _require_staff(request)
+        try:
+            identifier = _store().add_unlimited(body.identifier or "", actor.id)
+            items = _store().list_unlimited()
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"identifier": identifier, "items": items}
+
+    @app.post("/staff/unlimited/remove")
+    def remove_unlimited(body: StaffActionRequest, request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+
+        _require_staff(request)
+        try:
+            removed = _store().remove_unlimited(body.identifier or "")
+            items = _store().list_unlimited()
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"removed": removed, "items": items}
+
+    @app.post("/staff/roles")
+    def grant_staff_role(body: StaffActionRequest, request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+
+        _require_staff(request)
+        try:
+            target = _store().find_user(body.identifier or "")
+            if target is None:
+                raise HTTPException(status_code=404, detail="Аккаунт не найден.")
+            updated = _store().set_role(target.id, "staff")
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"user": updated.as_dict()}
+
+    @app.post("/staff/invites")
+    def create_staff_invite(body: StaffActionRequest, request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+        from .email import invite_url
+
+        actor = _require_staff(request)
+        try:
+            code, invite = _store().create_invite(
+                body.target or body.email or body.identifier or "", actor.id
+            )
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"code": code, "url": invite_url(code), "invite": invite}
+
+    @app.post("/staff/invites/send")
+    def send_staff_invite(body: StaffActionRequest, request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+        from .email import EmailUnavailable, invite_url
+        from .email import send_staff_invite as deliver
+
+        actor = _require_staff(request)
+        try:
+            code, invite = _store().create_invite(
+                body.email or body.target or body.identifier or "", actor.id
+            )
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        url = invite_url(code)
+        sent = True
+        detail = ""
+        try:
+            deliver(str(invite["target"]), code)
+        except EmailUnavailable as exc:
+            sent = False
+            detail = str(exc)
+        return {"code": code, "url": url, "sent": sent, "detail": detail, "invite": invite}
 
     @app.get("/places")
     def places(q: str = Query(default="", max_length=120)) -> list[dict[str, str | float]]:

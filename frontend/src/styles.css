@@ -2780,15 +2780,18 @@ body.picker-open {
 .tarot-card {
   position: relative;
   min-width: 0;
-  aspect-ratio: 2 / 3.1;
+  aspect-ratio: 700 / 1200;
   padding: 0;
   border: 0;
   background: transparent;
   perspective: 1100px;
   cursor: pointer;
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --lift: 0px;
 }
 
-.tarot-card:disabled {
+.tarot-card[aria-disabled='true'] {
   cursor: default;
 }
 
@@ -2806,7 +2809,9 @@ body.picker-open {
 }
 
 .tarot-card-tilt {
+  transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translateZ(var(--lift));
   transition: transform 180ms var(--ease);
+  will-change: transform;
 }
 
 .tarot-card-inner {
@@ -2841,7 +2846,7 @@ body.picker-open {
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  object-fit: cover;
+  object-fit: contain;
   user-select: none;
 }
 
@@ -2861,11 +2866,6 @@ body.picker-open {
   text-align: center;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-}
-
-.tarot-card-overlay-front {
-  background: rgba(243, 235, 221, 0.92);
-  color: var(--pine);
 }
 
 .tarot-back-label {
@@ -2908,39 +2908,46 @@ body.picker-open {
   -webkit-line-clamp: 2;
 }
 
-.tarot-shuffle {
+.tarot-deck-stack {
   position: relative;
-  height: 104px;
-  margin-top: 14px;
+  height: 118px;
+  margin: 14px 0 18px;
+  perspective: 950px;
   pointer-events: none;
 }
 
-.tarot-shuffle-card {
+.tarot-deck-card {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 62px;
-  aspect-ratio: 2 / 3.1;
-  margin: -48px 0 0 -31px;
+  z-index: var(--stack-index);
+  width: 64px;
+  aspect-ratio: 700 / 1200;
+  margin: -55px 0 0 -32px;
+  overflow: hidden;
+  border: 1px solid rgba(243, 235, 221, 0.45);
   border-radius: var(--radius-sm);
-  object-fit: cover;
-  box-shadow: var(--shadow-soft);
-  opacity: 0;
-  animation-duration: 620ms;
-  animation-timing-function: var(--ease-in-out);
-  animation-fill-mode: both;
+  background: var(--pine);
+  box-shadow: 0 16px 26px -18px rgba(1, 50, 48, 0.9);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transform: translate3d(var(--rest-x), var(--rest-y), var(--rest-z))
+    rotate(var(--rest-rotate));
+  opacity: 1;
 }
 
-.tarot-shuffle-card-0 {
-  animation-name: tarot-shuffle-left;
+.tarot-deck-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
 }
 
-.tarot-shuffle-card-1 {
-  animation-name: tarot-shuffle-right;
-}
-
-.tarot-shuffle-card-2 {
-  animation-name: tarot-shuffle-center;
+.tarot-deck-stack.is-shuffling .tarot-deck-card {
+  animation: tarot-deck-shuffle 900ms var(--ease-in-out) var(--delay) both;
 }
 
 @keyframes tarot-deal {
@@ -2954,72 +2961,44 @@ body.picker-open {
   }
 }
 
-@keyframes tarot-shuffle-left {
-  0% {
-    opacity: 0;
-    transform: translate3d(-64px, 14px, 0) rotate(-14deg);
-  }
-  24% {
-    opacity: 1;
-  }
-  52% {
-    transform: translate3d(12px, -6px, 0) rotate(6deg);
-  }
-  78% {
-    transform: translate3d(-14px, 5px, 0) rotate(-4deg);
-  }
+@keyframes tarot-deck-shuffle {
+  0%,
   100% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(0);
+    transform: translate3d(var(--rest-x), var(--rest-y), var(--rest-z))
+      rotate(var(--rest-rotate));
+  }
+  16% {
+    transform: translate3d(calc(var(--rest-x) + var(--shuffle-x)), -7px, 72px)
+      rotate(var(--shuffle-rot));
+  }
+  32% {
+    transform: translate3d(var(--rest-x), var(--rest-y), var(--rest-z))
+      rotate(var(--rest-rotate));
+  }
+  50% {
+    transform: translate3d(calc(var(--rest-x) + var(--shuffle-x-back)), 8px, 94px)
+      rotate(var(--shuffle-rot-back));
+  }
+  68% {
+    transform: translate3d(var(--rest-x), var(--rest-y), var(--rest-z))
+      rotate(var(--rest-rotate));
+  }
+  84% {
+    transform: translate3d(calc(var(--rest-x) + var(--shuffle-x)), 3px, 56px)
+      rotate(var(--shuffle-rot));
   }
 }
 
-@keyframes tarot-shuffle-right {
-  0% {
-    opacity: 0;
-    transform: translate3d(64px, 14px, 0) rotate(14deg);
+@keyframes tarot-deck-fade {
+  from {
+    opacity: 0.6;
   }
-  24% {
+  to {
     opacity: 1;
-  }
-  52% {
-    transform: translate3d(-12px, -6px, 0) rotate(-6deg);
-  }
-  78% {
-    transform: translate3d(14px, 5px, 0) rotate(4deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(0);
-  }
-}
-
-@keyframes tarot-shuffle-center {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0) rotate(3deg);
-  }
-  30% {
-    opacity: 1;
-  }
-  70% {
-    transform: translate3d(0, -4px, 0) rotate(-2deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) rotate(0);
   }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .tarot-card:hover .tarot-card-tilt {
-    transform: rotateX(3deg) rotateY(-5deg) translateZ(6px);
-  }
-
-  .tarot-card:nth-child(even):hover .tarot-card-tilt {
-    transform: rotateX(3deg) rotateY(5deg) translateZ(6px);
-  }
-
   .tarot-card:active .tarot-card-tilt {
     transform: rotateX(0) rotateY(0) translateZ(0) scale(0.985);
   }
@@ -3217,9 +3196,10 @@ body.picker-open {
     animation: tarot-fade-in 160ms var(--ease-out) both !important;
   }
 
-  .tarot-shuffle-card {
-    animation-name: tarot-shuffle-fade !important;
+  .tarot-deck-stack.is-shuffling .tarot-deck-card {
+    animation-name: tarot-deck-fade !important;
     animation-duration: 160ms !important;
+    animation-delay: 0ms !important;
   }
 }
 
@@ -3228,16 +3208,6 @@ body.picker-open {
     opacity: 0;
   }
   to {
-    opacity: 1;
-  }
-}
-
-@keyframes tarot-shuffle-fade {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
     opacity: 1;
   }
 }
@@ -7348,6 +7318,179 @@ body.picker-open {
   font-size: 14px;
   line-height: 1.6;
   color: var(--pine-72);
+}
+
+#order-progress {
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+.single-portrait-panel {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 22px;
+  padding: 24px;
+  border: 1px solid var(--pine-12);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+}
+
+.single-portrait-panel h2 {
+  margin: 0;
+}
+
+.single-portrait-panel p:not(.eyebrow) {
+  max-width: 62ch;
+  color: var(--pine-72);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.staff-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 24px 0 20px;
+}
+
+.staff-head h1 {
+  margin: 6px 0 8px;
+}
+
+.staff-head p:last-child {
+  max-width: 62ch;
+  color: var(--pine-72);
+}
+
+.staff-grid {
+  display: grid;
+  gap: 18px;
+}
+
+.staff-card {
+  padding: 22px;
+  border: 1px solid var(--pine-12);
+  border-radius: var(--radius-lg);
+  background: var(--paper-raised);
+}
+
+.staff-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.staff-card-head svg {
+  color: var(--signal);
+}
+
+.staff-card-head h2 {
+  margin: 0;
+}
+
+.staff-card-lede {
+  max-width: 62ch;
+  margin-top: 10px;
+  color: var(--pine-72);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.staff-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.staff-form .field-group {
+  flex: 1;
+  min-width: 0;
+}
+
+.staff-form .btn {
+  flex: 0 0 auto;
+}
+
+.staff-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  margin: 18px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.staff-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--pine-06);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.staff-list small {
+  display: block;
+  margin-top: 2px;
+  color: var(--pine-56);
+}
+
+.staff-invite-link {
+  margin-top: 12px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.staff-footnote {
+  margin-top: 12px;
+  color: var(--pine-56);
+  font-size: 12px;
+}
+
+.staff-guest {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  max-width: 560px;
+  margin: 64px auto;
+  text-align: center;
+}
+
+.staff-guest h1 {
+  margin: 0;
+}
+
+.staff-guest p {
+  max-width: 52ch;
+  color: var(--pine-72);
+  line-height: 1.6;
+}
+
+@media (min-width: 900px) {
+  .staff-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .staff-card:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .staff-head,
+  .staff-form {
+    display: grid;
+  }
+
+  .staff-card {
+    padding: 18px;
+  }
 }
 
 @media (min-width: 760px) {

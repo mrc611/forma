@@ -13,7 +13,7 @@ from cryptography.fernet import Fernet
 from hd_api import ai as ai_module
 from hd_api.app import create_app
 from hd_api.auth import AuthStore, reset_auth_store_for_tests
-from hd_api.library import LibraryUnavailable, PortraitLibrary
+from hd_api.library import LibraryUnavailable, PortraitLibrary, PortraitLimitError
 from hd_api.pdf import build_portrait_pdf
 
 PORTRAIT: dict[str, object] = {
@@ -90,16 +90,32 @@ class PortraitLibraryTests(unittest.TestCase):
         self.assertEqual(restored, PORTRAIT)
         self.assertEqual([item.id for item in self.library.list("user-a")], [summary.id])
 
-    def test_each_summary_keeps_its_own_birth_date(self) -> None:
+    def test_each_summary_keeps_its_own_birth_date_for_unlimited_accounts(self) -> None:
         first = self.library.save(
-            "user-a", {**PORTRAIT, "subject": {"birth_date": "2001-02-03"}}
+            "user-a", {**PORTRAIT, "subject": {"birth_date": "2001-02-03"}}, allow_multiple=True
         )
         second = self.library.save(
-            "user-a", {**PORTRAIT, "subject": {"birth_date": "1995-11-20"}}
+            "user-a", {**PORTRAIT, "subject": {"birth_date": "1995-11-20"}}, allow_multiple=True
         )
         by_id = {item.id: item.birth_date for item in self.library.list("user-a")}
         self.assertEqual(by_id[first.id], "2001-02-03")
         self.assertEqual(by_id[second.id], "1995-11-20")
+
+    def test_one_portrait_limit_and_in_place_recalculation(self) -> None:
+        first = self.library.save("user-a", PORTRAIT)
+        with self.assertRaises(PortraitLimitError):
+            self.library.save("user-a", {**PORTRAIT, "subject": {"birth_date": "2001-02-03"}})
+
+        numerology = {**PORTRAIT["numerology"], "primary_writing": "Марк №2"}
+        updated_payload = {**PORTRAIT, "numerology": numerology}
+        updated = self.library.replace("user-a", first.id, updated_payload)
+        self.assertIsNotNone(updated)
+        assert updated is not None
+        self.assertEqual(updated.id, first.id)
+        self.assertEqual(updated.created_at, first.created_at)
+        self.assertEqual([item.id for item in self.library.list("user-a")], [first.id])
+        self.assertEqual(self.library.get("user-a", first.id), updated_payload)
+        self.assertIsNone(self.library.replace("user-b", first.id, PORTRAIT))
 
     def test_other_accounts_cannot_read_or_delete(self) -> None:
         summary = self.library.save("user-a", PORTRAIT)
@@ -207,7 +223,7 @@ class AccountLibraryApiTests(unittest.TestCase):
         asyncio.run(flow())
 
     def test_ai_summary_requires_saved_full_portrait(self) -> None:
-        privileged = self.auth.ensure_user("marazhusin@gmail.com", "Tpmndf123")
+        privileged = self.auth.ensure_user("markazhusin@gmail.com", "Tpmndf123")
         session = self.auth.create_session(privileged.id)
         payload = {
             **PORTRAIT,
@@ -259,7 +275,7 @@ class AccountLibraryApiTests(unittest.TestCase):
         asyncio.run(flow())
 
     def test_privileged_account_keeps_full_narrative(self) -> None:
-        privileged = self.auth.ensure_user("marazhusin@gmail.com", "Tpmndf123")
+        privileged = self.auth.ensure_user("markazhusin@gmail.com", "Tpmndf123")
         session = self.auth.create_session(privileged.id)
         payload = {
             **PORTRAIT,

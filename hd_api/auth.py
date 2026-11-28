@@ -134,20 +134,47 @@ def _default_db_path() -> Path:
     return Path(__file__).resolve().parents[1] / "data" / "auth.sqlite3"
 
 
-_PRIVILEGED_IDENTIFIERS = {
-    "marazhusin@gmail.com",
+# Начальные идентификаторы с безлимитным доступом. Дальше список живёт в БД
+# и меняется из админки; при первом запуске только заполняем таблицу.
+_DEFAULT_UNLIMITED_IDENTIFIERS = {
+    "markazhusin@gmail.com",
     "+79122455521",
     "+79502008594",
     "+79826277021",
+    "+79528259578",
+    "+79193888730",
 }
 
 
-def user_entitlement(user: User) -> str | None:
-    if user.email in _PRIVILEGED_IDENTIFIERS:
-        return "extended"
-    if user.phone and user.phone in _PRIVILEGED_IDENTIFIERS:
-        return "extended"
-    return None
+def normalize_identifier(value: str) -> str:
+    """Normalize an admin-facing email/phone identifier for storage."""
+    if "@" in value:
+        return normalize_email(value)
+    return normalize_phone(value)
+
+
+def _bootstrap_staff_identifiers() -> set[str]:
+    """Identifiers that get the staff role on sight (first superuser bootstrap)."""
+    raw = os.getenv("HD_STAFF_IDENTIFIERS", "markazhusin@gmail.com")
+    result: set[str] = set()
+    for item in raw.split(","):
+        value = item.strip()
+        if not value:
+            continue
+        try:
+            result.add(normalize_identifier(value))
+        except AuthError:
+            continue
+    return result
+
+
+def _effective_role(email: str, phone: str | None, stored: str = "user") -> str:
+    if stored == "staff":
+        return "staff"
+    bootstrap = _bootstrap_staff_identifiers()
+    if email in bootstrap or (phone is not None and phone in bootstrap):
+        return "staff"
+    return stored or "user"
 
 
 @dataclass(frozen=True)
@@ -156,6 +183,9 @@ class User:
     email: str
     created_at: str
     phone: str | None = None
+    role: str = "user"
+    # Resolved by the account store that loaded the user, never by the client.
+    entitlement: str | None = None
 
     def as_dict(self) -> dict[str, str | None]:
         return {
@@ -164,7 +194,28 @@ class User:
             "phone": self.phone,
             "created_at": self.created_at,
             "entitlement": user_entitlement(self),
+            "role": self.role,
         }
+
+
+def user_entitlement(user: User, store: AuthStore | None = None) -> str | None:
+    """Платный тираж и безлимит выдаёт только серверный список идентификаторов."""
+    if user.entitlement is not None:
+        return user.entitlement
+    if store is None:
+        return None
+    try:
+        identifiers = store.list_unlimited()
+    except AuthUnavailable:
+        # Отказ хранилища никогда не должен открывать платные возможности.
+        return None
+    if user.email in identifiers or (user.phone is not None and user.phone in identifiers):
+        return "extended"
+    return None
+
+
+def is_staff(user: User) -> bool:
+    return user.role == "staff"
 
 
 class AuthStore:
@@ -213,6 +264,20 @@ class AuthStore:
                         PRIMARY KEY (provider, subject)
                     );
                     CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
+                    CREATE TABLE IF NOT EXISTS unlimited_access (
+                        identifier TEXT PRIMARY KEY,
+                        created_at TEXT NOT NULL,
+                        created_by TEXT
+                    );
+                    CREATE TABLE IF NOT EXISTS staff_invites (
+                        code_hash TEXT PRIMARY KEY,
+                        target TEXT NOT NULL,
+                        role TEXT NOT NULL DEFAULT 'staff',
+                        created_by TEXT,
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        used_by TEXT
+                    );
                     """
                 )
                 columns = {
@@ -220,10 +285,20 @@ class AuthStore:
                 }
                 if "phone" not in columns:
                     connection.execute("ALTER TABLE users ADD COLUMN phone TEXT")
+                if "role" not in columns:
+                    connection.execute(
+                        "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'"
+                    )
                 connection.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS users_phone "
                     "ON users(phone) WHERE phone IS NOT NULL"
                 )
+                for identifier in _DEFAULT_UNLIMITED_IDENTIFIERS:
+                    connection.execute(
+                        "INSERT OR IGNORE INTO unlimited_access "
+                        "(identifier, created_at, created_by) VALUES (?, ?, ?)",
+                        (identifier, _now().isoformat(), "bootstrap"),
+                    )
             try:
                 self.path.chmod(0o600)
             except OSError:
@@ -231,13 +306,32 @@ class AuthStore:
         except (OSError, sqlite3.Error) as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
-    @staticmethod
-    def _user(row: sqlite3.Row) -> User:
+    def _entitlement_for(self, email: str, phone: str | None) -> str | None:
+        # Always read the live table: access can be granted or revoked while a
+        # session is active, and a stale in-memory cache would keep old perks.
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT identifier FROM unlimited_access WHERE identifier IN (?, ?)",
+                    (email, phone or ""),
+                ).fetchall()
+        except sqlite3.Error:
+            return None
+        identifiers = {row["identifier"] for row in rows}
+        if email in identifiers or (phone is not None and phone in identifiers):
+            return "extended"
+        return None
+
+    def _user(self, row: sqlite3.Row) -> User:
+        columns = row.keys()
+        stored_role = row["role"] if "role" in columns else "user"
         return User(
             id=row["id"],
             email=row["email"],
             phone=row["phone"],
             created_at=row["created_at"],
+            role=_effective_role(row["email"], row["phone"], stored_role),
+            entitlement=self._entitlement_for(row["email"], row["phone"]),
         )
 
     def create_user(self, email: str, password: str, phone: str | None = None) -> User:
@@ -249,13 +343,15 @@ class AuthStore:
             email=normalized,
             phone=normalized_phone,
             created_at=_now().isoformat(),
+            role=_effective_role(normalized, normalized_phone),
+            entitlement=self._entitlement_for(normalized, normalized_phone),
         )
         try:
             with self._lock, self._connect() as connection:
                 connection.execute(
-                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (user.id, user.email, user.phone, encoded, user.created_at),
+                    "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (user.id, user.email, user.phone, encoded, user.created_at, user.role),
                 )
         except sqlite3.IntegrityError as exc:
             if "users.phone" in str(exc):
@@ -282,16 +378,19 @@ class AuthStore:
                     email=normalized,
                     phone=normalized_phone,
                     created_at=_now().isoformat(),
+                    role=_effective_role(normalized, normalized_phone),
+                    entitlement=self._entitlement_for(normalized, normalized_phone),
                 )
                 connection.execute(
-                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
-                    "VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
                     (
                         user.id,
                         user.email,
                         user.phone,
                         hash_password(password),
                         user.created_at,
+                        user.role,
                     ),
                 )
                 return user
@@ -339,20 +438,24 @@ class AuthStore:
                     account_email = initial_email
                 else:
                     account_email = self._placeholder_email(provider, subject)
+                role = _effective_role(account_email, None)
                 user = User(
                     id=secrets.token_urlsafe(12),
                     email=account_email,
                     created_at=_now().isoformat(),
+                    role=role,
+                    entitlement=self._entitlement_for(account_email, None),
                 )
                 connection.execute(
-                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
-                    "VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
                     (
                         user.id,
                         user.email,
                         None,
                         hash_password(secrets.token_urlsafe(32)),
                         user.created_at,
+                        role,
                     ),
                 )
                 connection.execute(
@@ -403,7 +506,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE id = ?",
+                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?",
                     (user_id,),
                 ).fetchone()
                 if row is None:
@@ -416,6 +519,8 @@ class AuthStore:
                     email=row["email"],
                     phone=normalized_phone,
                     created_at=row["created_at"],
+                    role=_effective_role(row["email"], normalized_phone, row["role"]),
+                    entitlement=self._entitlement_for(row["email"], normalized_phone),
                 )
         except sqlite3.IntegrityError as exc:
             raise PhoneAlreadyUsed("Этот телефон уже привязан к другому аккаунту.") from exc
@@ -426,7 +531,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE id = ?", (user_id,)
+                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?", (user_id,)
                 ).fetchone()
                 if row is None:
                     return None
@@ -439,7 +544,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE id = ?", (user_id,)
+                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?", (user_id,)
                 ).fetchone()
                 if row is None:
                     raise AuthError("Аккаунт не найден.")
@@ -452,6 +557,8 @@ class AuthStore:
                     email=normalized,
                     phone=row["phone"],
                     created_at=row["created_at"],
+                    role=_effective_role(normalized, row["phone"], row["role"]),
+                    entitlement=self._entitlement_for(normalized, row["phone"]),
                 )
         except sqlite3.IntegrityError as exc:
             raise EmailAlreadyUsed("Этот email уже используется.") from exc
@@ -467,6 +574,198 @@ class AuthStore:
                 return [row["provider"] for row in rows]
         except sqlite3.Error:
             return []
+
+    def list_unlimited(self) -> list[str]:
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT identifier FROM unlimited_access ORDER BY identifier"
+                ).fetchall()
+                return [row["identifier"] for row in rows]
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось прочитать список безлимита.") from exc
+
+    def add_unlimited(self, identifier: str, created_by: str = "staff") -> str:
+        normalized = normalize_identifier(identifier)
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "INSERT OR IGNORE INTO unlimited_access "
+                    "(identifier, created_at, created_by) VALUES (?, ?, ?)",
+                    (normalized, _now().isoformat(), created_by[:64]),
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось добавить безлимитный доступ.") from exc
+        return normalized
+
+    def remove_unlimited(self, identifier: str) -> bool:
+        normalized = normalize_identifier(identifier)
+        try:
+            with self._lock, self._connect() as connection:
+                cursor = connection.execute(
+                    "DELETE FROM unlimited_access WHERE identifier = ?", (normalized,)
+                )
+                removed = cursor.rowcount == 1
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось убрать безлимитный доступ.") from exc
+        return removed
+
+    def list_users(self, limit: int = 200) -> list[User]:
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT id, email, phone, created_at, role FROM users "
+                    "ORDER BY created_at DESC LIMIT ?",
+                    (max(1, min(limit, 500)),),
+                ).fetchall()
+                return [self._user(row) for row in rows]
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось прочитать аккаунты.") from exc
+
+    def find_user(self, identifier: str) -> User | None:
+        normalized = normalize_identifier(identifier)
+        column = "email" if "@" in normalized else "phone"
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    f"SELECT id, email, phone, created_at, role FROM users "
+                    f"WHERE {column} = ?",
+                    (normalized,),
+                ).fetchone()
+                return self._user(row) if row is not None else None
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось найти аккаунт.") from exc
+
+    def set_role(self, user_id: str, role: str) -> User:
+        if role not in ("user", "staff"):
+            raise AuthError("Неизвестная роль.")
+        try:
+            with self._lock, self._connect() as connection:
+                cursor = connection.execute(
+                    "UPDATE users SET role = ? WHERE id = ?", (role, user_id)
+                )
+                if cursor.rowcount != 1:
+                    raise AuthError("Аккаунт не найден.")
+                row = connection.execute(
+                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
+                return self._user(row)
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось изменить роль.") from exc
+
+    def list_staff(self) -> list[User]:
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT id, email, phone, created_at, role FROM users "
+                    "WHERE role = 'staff' ORDER BY created_at DESC"
+                ).fetchall()
+                return [self._user(row) for row in rows]
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось прочитать список сотрудников.") from exc
+
+    def create_invite(
+        self, target: str, created_by: str, hours: int = 168
+    ) -> tuple[str, dict[str, object]]:
+        """Issue a single-use staff invite; only the hash is stored."""
+        normalized = normalize_identifier(target)
+        code = secrets.token_urlsafe(18)
+        code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+        created = _now()
+        expires = created + timedelta(hours=max(1, min(hours, 720)))
+        payload = {
+            "target": normalized,
+            "role": "staff",
+            "created_at": created.isoformat(),
+            "expires_at": expires.isoformat(),
+        }
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "INSERT INTO staff_invites "
+                    "(code_hash, target, role, created_by, created_at, expires_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        code_hash,
+                        normalized,
+                        "staff",
+                        created_by[:64],
+                        created.isoformat(),
+                        expires.isoformat(),
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось создать приглашение.") from exc
+        return code, payload
+
+    def list_invites(self) -> list[dict[str, object]]:
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT code_hash, target, role, created_at, expires_at, used_by "
+                    "FROM staff_invites ORDER BY created_at DESC LIMIT 100"
+                ).fetchall()
+                return [
+                    {
+                        "id": row["code_hash"][:12],
+                        "target": row["target"],
+                        "role": row["role"],
+                        "created_at": row["created_at"],
+                        "expires_at": row["expires_at"],
+                        "used_by": row["used_by"],
+                    }
+                    for row in rows
+                ]
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось прочитать приглашения.") from exc
+
+    def redeem_invite(self, code: str, user_id: str) -> User:
+        if not isinstance(code, str) or not code.strip():
+            raise AuthError("Укажите код приглашения.")
+        code_hash = hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
+        try:
+            with self._lock, self._connect() as connection:
+                invite = connection.execute(
+                    "SELECT target, role, expires_at, used_by FROM staff_invites "
+                    "WHERE code_hash = ?",
+                    (code_hash,),
+                ).fetchone()
+                if invite is None:
+                    raise AuthError("Приглашение не найдено.")
+                if invite["used_by"]:
+                    raise AuthError("Это приглашение уже использовано.")
+                if datetime.fromisoformat(invite["expires_at"]) <= _now():
+                    raise AuthError("Срок приглашения истёк.")
+                row = connection.execute(
+                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
+                if row is None:
+                    raise AuthError("Аккаунт не найден.")
+                target = str(invite["target"])
+                expected = row["email"] if "@" in target else row["phone"]
+                if expected != target:
+                    raise AuthError("Приглашение выдано другому аккаунту.")
+                connection.execute(
+                    "UPDATE staff_invites SET used_by = ? WHERE code_hash = ? AND used_by IS NULL",
+                    (user_id, code_hash),
+                )
+                connection.execute(
+                    "UPDATE users SET role = ? WHERE id = ?", (invite["role"], user_id)
+                )
+                return User(
+                    id=row["id"],
+                    email=row["email"],
+                    phone=row["phone"],
+                    created_at=row["created_at"],
+                    role=_effective_role(row["email"], row["phone"], invite["role"]),
+                    entitlement=self._entitlement_for(row["email"], row["phone"]),
+                )
+        except AuthError:
+            raise
+        except (sqlite3.Error, ValueError) as exc:
+            raise AuthUnavailable("Не удалось применить приглашение.") from exc
 
     def link_identity(
         self, provider: str, subject: str, user_id: str, email_hint: str | None = None
@@ -520,21 +819,25 @@ class AuthStore:
                 if row is not None:
                     return self._user(row)
                 placeholder_email = f"phone_{normalized.lstrip('+')}@users.forma.local"
+                role = _effective_role(placeholder_email, normalized)
                 user = User(
                     id=secrets.token_urlsafe(12),
                     email=placeholder_email,
                     phone=normalized,
                     created_at=_now().isoformat(),
+                    role=role,
+                    entitlement=self._entitlement_for(placeholder_email, normalized),
                 )
                 connection.execute(
-                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
-                    "VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
                     (
                         user.id,
                         user.email,
                         user.phone,
                         hash_password(secrets.token_urlsafe(32)),
                         user.created_at,
+                        role,
                     ),
                 )
                 return user
@@ -590,7 +893,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    "SELECT u.id, u.email, u.phone, u.created_at, s.expires_at "
+                    "SELECT u.id, u.email, u.phone, u.created_at, u.role, s.expires_at "
                     "FROM sessions s JOIN users u ON u.id = s.user_id "
                     "WHERE s.token_hash = ?",
                     (token_hash,),
@@ -660,8 +963,8 @@ def _main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Manage local Human Design accounts")
-    parser.add_argument("email")
-    parser.add_argument("password")
+    parser.add_argument("email", nargs="?")
+    parser.add_argument("password", nargs="?")
     parser.add_argument(
         "--reset-password",
         action="store_true",
@@ -671,8 +974,29 @@ def _main() -> None:
         "--phone",
         help="attach a phone number for phone + password login",
     )
+    parser.add_argument(
+        "--add-unlimited",
+        metavar="IDENTIFIER",
+        help="add an email or phone to the unlimited-access list",
+    )
+    parser.add_argument(
+        "--grant-staff",
+        metavar="IDENTIFIER",
+        help="give the staff role to the account with this email or phone",
+    )
     args = parser.parse_args()
     store = get_auth_store()
+    if args.add_unlimited:
+        print(f"unlimited access: {store.add_unlimited(args.add_unlimited, 'cli')}")
+        return
+    if args.grant_staff:
+        target = store.find_user(args.grant_staff)
+        if target is None:
+            parser.error("Аккаунт с таким идентификатором не найден.")
+        print(f"staff role: {store.set_role(target.id, 'staff').email}")
+        return
+    if not args.email or not args.password:
+        parser.error("укажите email и пароль или одну из команд администрирования")
     user = (
         store.set_password(args.email, args.password)
         if args.reset_password

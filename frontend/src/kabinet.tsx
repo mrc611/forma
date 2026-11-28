@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { ArrowUpRight, Check, Compass, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, Compass, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -178,24 +178,40 @@ export function Kabinet({
     void load()
   }, [load, refreshKey])
 
-  const calculate = async (next: PortraitDraft, plan: PortraitPlan) => {
+  const calculate = async (
+    next: PortraitDraft,
+    plan: PortraitPlan,
+    replaceId?: string | null,
+  ) => {
     setCreating(true)
     setError('')
     setMessage('')
     try {
+      // One portrait per account: unless the account is explicitly exempt,
+      // every recalculation overwrites the existing row instead of adding one.
+      const targetId =
+        replaceId ?? (user?.entitlement === 'extended' ? undefined : latestId ?? undefined)
+      const createdAt =
+        targetId && latest?.order?.created_at
+          ? latest.order.created_at
+          : new Date().toISOString()
       const result = await createPortrait(toBirthInput(next))
       const withOrder: PortraitResult = {
         ...result,
-        order: { plan, created_at: new Date().toISOString() },
+        order: { plan, created_at: createdAt },
       }
-      const saved = await savePortrait(withOrder)
+      const saved = await savePortrait(withOrder, targetId)
       onDraftClear()
       setUpgradeDraft(null)
       onCreated(withOrder, saved.id)
       setLatest(withOrder)
       setLatestId(saved.id)
       setFlowKey((current) => current + 1)
-      setMessage('Портрет готов и сохранён в кабинете.')
+      setMessage(
+        targetId
+          ? 'Портрет пересчитан и сохранён в кабинете.'
+          : 'Портрет готов и сохранён в кабинете.',
+      )
       try {
         setItems(await listPortraits())
       } catch {
@@ -244,7 +260,7 @@ export function Kabinet({
     setPrimaryBusy(true)
     setError('')
     try {
-      await calculate(draft, result.order?.plan ?? 'free')
+      await calculate(draft, result.order?.plan ?? 'free', latestId)
       setMessage('Основное написание имени изменено. Портрет пересчитан и сохранён.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось сменить написание имени.')
@@ -356,26 +372,52 @@ export function Kabinet({
     }
   }
 
-  const renderPortraitSection = () => (
+  const renderPortraitSection = () => {
+    const unlimitedAccount = user?.entitlement === 'extended'
+    const showOrderFlow =
+      !loading && (!latestId || unlimitedAccount || Boolean(upgradeDraft) || Boolean(draft))
+
+    return (
     <section className="kabinet-section" id="kabinet-panel-portrait" role="tabpanel" aria-labelledby="kabinet-tab-portrait" hidden={activeSidebar !== 'portrait'}>
-      <OrderFlow
-        key={flowKey}
-        initialDraft={upgradeDraft ?? draft}
-        namePlaceholder={upgradeDraft?.name || 'Ваше имя'}
-        entitlement={user?.entitlement}
-        busy={creating}
-        error={error}
-        onSubmit={calculate}
-        onCheckout={checkout}
-      />
+      <div id="order-progress">
+        {loading ? (
+          <p className="kabinet-loading">Загружаем сохранённые портреты…</p>
+        ) : showOrderFlow ? (
+          <OrderFlow
+            key={flowKey}
+            initialDraft={upgradeDraft ?? draft}
+            namePlaceholder="Ваше имя"
+            entitlement={user?.entitlement}
+            busy={creating}
+            error={error}
+            onSubmit={calculate}
+            onCheckout={checkout}
+          />
+        ) : (
+          <div className="single-portrait-panel">
+            <p className="eyebrow">Один портрет на аккаунт</p>
+            <h2>Создать ещё портрет</h2>
+            <p>
+              В аккаунте уже сохранён один портрет. Кнопка откроет те же данные для пересчёта —
+              второй портрет не создаётся.
+            </p>
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={!latestDraft}
+              onClick={startUpgrade}
+            >
+              Создать ещё портрет <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
 
       {message && (
         <p className="inline-alert is-success kabinet-message" role="status">
           <ShieldCheck size={16} aria-hidden="true" /> {message}
         </p>
       )}
-      {loading && <p className="kabinet-loading">Загружаем сохранённые портреты…</p>}
-
       {latest && (
         <section className="kabinet-portrait" id="kabinet-portrait" aria-labelledby="saved-portrait-title">
           <div className="kabinet-portrait-head">
@@ -448,7 +490,8 @@ export function Kabinet({
         </section>
       )}
     </section>
-  )
+    )
+  }
 
   // Матрица работает только с датой: подставляем её из уже сохранённых данных
   // кабинета, не отправляя профиль в расчёт и ничего не перезаписывая.

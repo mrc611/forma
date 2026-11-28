@@ -10,6 +10,7 @@ import type {
   Providers,
   Reading,
   SessionUser,
+  StaffOverview,
 } from './types'
 
 export class ApiError extends Error {
@@ -223,16 +224,115 @@ export async function listPortraits(): Promise<PortraitSummary[]> {
   return payload.items
 }
 
-export async function savePortrait(portrait: PortraitResult): Promise<PortraitSummary> {
+export async function savePortrait(
+  portrait: PortraitResult,
+  replaceId?: string | null,
+): Promise<PortraitSummary> {
+  const body: Record<string, unknown> = {
+    portrait,
+    consent: true,
+    consent_version: '2026-11-27-v1',
+  }
+  if (replaceId) body.replace_id = replaceId
   const response = await fetch('/api/me/portraits', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ portrait, consent: true, consent_version: '2026-11-27-v1' }),
+    body: JSON.stringify(body),
   })
   if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as { portrait: PortraitSummary }
   return payload.portrait
+}
+
+export async function fetchStaffMe(): Promise<{ user: SessionUser; is_staff: boolean }> {
+  const response = await fetch('/api/staff/me', {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<{ user: SessionUser; is_staff: boolean }>
+}
+
+export async function redeemStaffInvite(code: string): Promise<SessionUser> {
+  const response = await fetch('/api/staff/invites/redeem', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ code }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function fetchStaffOverview(): Promise<StaffOverview> {
+  const response = await fetch('/api/staff/overview', {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<StaffOverview>
+}
+
+export async function staffAddUnlimited(identifier: string): Promise<string[]> {
+  const response = await fetch('/api/staff/unlimited', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ identifier }),
+  })
+  if (!response.ok) throw await readError(response)
+  return ((await response.json()) as { items: string[] }).items
+}
+
+export async function staffRemoveUnlimited(identifier: string): Promise<string[]> {
+  const response = await fetch('/api/staff/unlimited/remove', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ identifier }),
+  })
+  if (!response.ok) throw await readError(response)
+  return ((await response.json()) as { items: string[] }).items
+}
+
+export async function staffGrantRole(identifier: string): Promise<SessionUser> {
+  const response = await fetch('/api/staff/roles', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ identifier }),
+  })
+  if (!response.ok) throw await readError(response)
+  return ((await response.json()) as { user: SessionUser }).user
+}
+
+export async function staffCreateInvite(target: string): Promise<{ code: string; url: string }> {
+  const response = await fetch('/api/staff/invites', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ target }),
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<{ code: string; url: string }>
+}
+
+export async function staffSendInvite(email: string): Promise<{
+  code: string
+  url: string
+  sent: boolean
+  detail: string
+}> {
+  const response = await fetch('/api/staff/invites/send', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<{ code: string; url: string; sent: boolean; detail: string }>
 }
 
 export async function fetchPortrait(id: string): Promise<PortraitResult> {

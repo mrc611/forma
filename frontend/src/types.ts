@@ -4,7 +4,24 @@ export type SessionUser = {
   phone: string | null
   created_at: string
   entitlement?: string | null
+  role?: string | null
   linked_providers?: string[] | null
+}
+
+export type StaffInvite = {
+  id: string
+  target: string
+  role: string
+  created_at: string
+  expires_at: string
+  used_by: string | null
+}
+
+export type StaffOverview = {
+  unlimited: string[]
+  staff: SessionUser[]
+  invites: StaffInvite[]
+  users: SessionUser[]
 }
 
 export type Activation = {

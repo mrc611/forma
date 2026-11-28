@@ -187,13 +187,21 @@ chart = calculate_chart(birth, ephemeris)
 шифртекст Fernet, имя и тип восстанавливаются расшифровкой при выдаче списка. Доступ всегда
 ограничен `user_id` из cookie-сессии, поэтому чужой идентификатор портрета ничего не открывает.
 
+Обычный аккаунт хранит ровно один портрет: повторный расчёт перезаписывает уже сохранённую
+запись (`replace_id`), а не создаёт копию. Исключения живут в таблице `unlimited_access` и
+получают полный тираж вместе с правом на несколько портретов. Суперпользователь управляет
+списком и ролями через `/staff` на `611.su`; отдельный хост `staff.611.su` потребует DNS, vhost
+и TLS вне этого репозитория.
+
 | Переменная | Назначение |
 | --- | --- |
 | `HD_DATA_ENCRYPTION_KEY` | ключ Fernet для портретов и запасной секрет OAuth-state |
 | `HD_DATABASE_PATH` | файл библиотеки портретов (`./data/library.sqlite3`) |
 | `HD_AUTH_DB_PATH` | файл аккаунтов и сессий (`./data/auth.sqlite3`) |
 | `HD_SESSION_DAYS` | срок cookie-сессии, 1–90 дней |
-| `HD_PUBLIC_ORIGIN` | публичный origin фронтенда для OAuth-callback |
+| `HD_PUBLIC_ORIGIN` | публичный origin фронтенда для OAuth-callback и ссылок-приглашений |
+| `HD_STAFF_IDENTIFIERS` | email/телефон, получающие роль staff при первом входе; по умолчанию `markazhusin@gmail.com` |
+| `HD_SMTP_HOST` / `HD_SMTP_PORT` / `HD_SMTP_USER` / `HD_SMTP_PASSWORD` / `HD_SMTP_FROM` | SMTP для отправки приглашений в админку; без `HD_SMTP_HOST` ссылка выдаётся вручную |
 | `HD_YANDEX_CLIENT_ID` / `HD_YANDEX_CLIENT_SECRET` | вход через Яндекс; callback приложения — `https://611.su/`, SPA читает `code` и `state` на главной |
 | `HD_YANDEX_REDIRECT_URI` / `HD_VK_REDIRECT_URI` | явный callback, если приложение провайдера зарегистрировано на другом адресе |
 | `HD_VK_CLIENT_ID` | ID приложения VK ID, обмен кода идёт по PKCE без секрета |
@@ -239,6 +247,11 @@ Callback-адреса для кабинета провайдера — `{HD_PUBL
 `GET /me/portraits/{id}/pdf`, `GET /me/export`, `DELETE /me`,
 `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`,
 `GET /auth/oauth/{provider}/start|callback`, `GET|POST /auth/telegram`.
+Админские эндпоинты: `GET /staff/me`, `POST /staff/invites/redeem`, `GET /staff/overview`,
+`POST /staff/unlimited`, `POST /staff/unlimited/remove`, `POST /staff/roles`,
+`POST /staff/invites`, `POST /staff/invites/send`.
+Те же действия доступны локально: `python -m hd_api.auth --add-unlimited …` или
+`python -m hd_api.auth --grant-staff …` (email/телефон).
 
 Регистрация — первое и обязательное условие заказа, в том числе бесплатного расчёта.
 Гость на главной видит только вход и создание аккаунта; форма заказа живёт в кабинете и не
