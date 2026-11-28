@@ -122,8 +122,7 @@ export function DestinyMatrixTool({ initialDate = '' }: { initialDate?: string }
       {reading && (
         <div className="destiny-result" key={reading.date} aria-live="polite">
           <p className="destiny-result-lead">
-            Три аркана как три вопроса к себе. Это не прогноз: посмотрите, какой из них откликается
-            сейчас, а какой — нет.
+            Три аркана как три вопроса к себе. Посмотрите, какой из них откликается сейчас, а какой — нет.
           </p>
           <div className="destiny-grid">
             {reading.positions.map((position, index) => (

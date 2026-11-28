@@ -183,8 +183,8 @@ export function buildLocalReading(
 ): TarotReading {
   const reversedCount = drawn.filter((item) => item.orientation === 'reversed').length
   const lead = question
-    ? `Расклад на тему «${topic}» смотрит на вопрос «${question}». Это зеркало формулировки, а не ответ извне.`
-    : `Расклад на тему «${topic}» — способ задать себе вопрос, а не получить готовый прогноз.`
+    ? `Расклад на тему «${topic}» смотрит на вопрос «${question}». Зеркало формулировки помогает уточнить, что именно вы спрашиваете.`
+    : `Расклад на тему «${topic}» — способ задать себе вопрос.`
 
   const first = drawn[0]
   const last = drawn[drawn.length - 1]

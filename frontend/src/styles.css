@@ -3711,15 +3711,6 @@ body.picker-open {
   color: var(--paper);
 }
 
-.disclaimer {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--pine-12);
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--pine-72);
-}
-
 .result-actions {
   position: fixed;
   z-index: 35;
@@ -6120,8 +6111,126 @@ body.picker-open {
   color: var(--pine-72);
 }
 
+.portrait-index {
+  position: sticky;
+  top: calc(var(--header-h) + env(safe-area-inset-top) + 8px);
+  z-index: 13;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--pine-18);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: 0 14px 30px -24px rgba(1, 50, 48, 0.7);
+}
+
+.portrait-index-label,
+.portrait-index-topics summary {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--pine-56);
+}
+
+.portrait-index-links,
+.portrait-index-topics ul {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0 0 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.portrait-index-links::-webkit-scrollbar,
+.portrait-index-topics ul::-webkit-scrollbar {
+  display: none;
+}
+
+.portrait-index-links > li,
+.portrait-index-topics li {
+  flex: none;
+}
+
+.portrait-index a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--pine-06);
+  color: var(--pine);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 180ms var(--ease),
+    color 180ms var(--ease);
+}
+
+.portrait-index a:hover,
+.portrait-index a:focus-visible {
+  background: var(--pine);
+  color: var(--paper);
+}
+
+.portrait-index-topics {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pine-12);
+}
+
+.portrait-index-topics summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.portrait-index-topics summary::-webkit-details-marker {
+  display: none;
+}
+
+.portrait-index-topics summary::after {
+  content: '▾';
+  font-size: 11px;
+  line-height: 1;
+}
+
+.portrait-index-topics[open] summary::after {
+  content: '▴';
+}
+
+.portrait-index-topics ul {
+  margin-top: 6px;
+}
+
+.portrait-index-topics a {
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--pine-12);
+  background: transparent;
+  color: var(--pine-72);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.portrait-index-topics a:hover,
+.portrait-index-topics a:focus-visible {
+  border-color: var(--pine);
+  background: var(--paper);
+  color: var(--pine);
+}
+
+.portrait-document [id^='portrait-'] {
+  scroll-margin-top: calc(var(--header-h) + 148px);
+}
+
 .portrait-synthesis {
-  padding-top: clamp(24px, 4vw, 34px);
+  padding-top: clamp(18px, 3vw, 26px);
 }
 
 .portrait-synthesis > h2,
@@ -6296,14 +6405,31 @@ body.picker-open {
 
 .portrait-ai {
   margin-top: clamp(28px, 5vw, 42px);
-  padding: 18px 0 4px;
-  border-top: 1px solid var(--pine-18);
-  scroll-margin-top: calc(var(--header-h) + 16px);
+  padding: clamp(18px, 3vw, 26px);
+  border: 1px solid var(--pine-18);
+  border-left: 3px solid var(--signal);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-soft);
+  scroll-margin-top: calc(var(--header-h) + 148px);
 }
 
 .portrait-ai > h2,
 .portrait-ai > h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   margin: 0;
+}
+
+.portrait-ai > h2::before,
+.portrait-ai > h3::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--signal);
 }
 
 .ai-lead {
@@ -6414,6 +6540,22 @@ body.picker-open {
 }
 
 @media (max-width: 640px) {
+  .portrait-index {
+    padding: 8px 10px;
+  }
+
+  .portrait-index-links,
+  .portrait-index-topics ul {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .portrait-index-links a,
+  .portrait-index-topics a {
+    flex: none;
+  }
+
   .ai-systems {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -6929,7 +7071,7 @@ body.picker-open {
 
 .portrait-segmented {
   position: sticky;
-  top: calc(var(--header-h) + env(safe-area-inset-top) + 8px);
+  top: calc(var(--header-h) + env(safe-area-inset-top) + 140px);
   z-index: 12;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -7063,37 +7205,24 @@ body.picker-open {
   font-size: clamp(24px, 5vw, 30px);
 }
 
-/* In the cabinet the passport is a tab, so the reading keeps the full width. */
-.portrait-doc-tabs {
-  grid-template-columns: repeat(2, 1fr);
-  margin-top: 12px;
-}
-
-.portrait-document.is-embedded .portrait-layout.has-doc-tabs {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'body';
-}
-
-.portrait-document.is-embedded .portrait-layout.has-doc-tabs .portrait-passport {
-  grid-area: body;
-  position: sticky;
-  top: 120px;
+/* In the cabinet the passport stays inside the portrait document, not in separate tabs. */
+.portrait-document.is-embedded .portrait-passport {
   max-width: 620px;
   margin-bottom: 0;
   padding-top: 20px;
 }
 
-.portrait-document.is-embedded .portrait-layout.has-doc-tabs .passport-group + .passport-group {
+.portrait-document.is-embedded .passport-group + .passport-group {
   margin-top: 24px;
 }
 
-.portrait-document.is-embedded .portrait-layout.has-doc-tabs .passport-group-title {
+.portrait-document.is-embedded .passport-group-title {
   margin-bottom: 10px;
   font-size: 11px;
   line-height: 1.4;
 }
 
-.portrait-document.is-embedded .portrait-layout.has-doc-tabs .passport-row {
+.portrait-document.is-embedded .passport-row {
   padding: 8px 0;
 }
 

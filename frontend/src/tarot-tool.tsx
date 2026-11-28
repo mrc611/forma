@@ -495,7 +495,6 @@ export function TarotTool({ user }: { user: SessionUser }) {
             <p className="tarot-privacy">
               Модель получает только тему, выпавшие карты и — если вы включили переключатель —
               вопрос без email, телефона и ссылок. Один запрос, без имени и данных аккаунта.
-              Это символическая рефлексия, а не прогноз и не консультация.
             </p>
             {aiError && <p className="field-error" role="alert">{aiError}</p>}
             {aiReading && (

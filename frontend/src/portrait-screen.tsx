@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -281,11 +281,20 @@ function passportRows(result: PortraitResult): PassportRow[] {
   return rows
 }
 
-function Sphere({ theme, defaultOpen = false }: { theme: PortraitTheme; defaultOpen?: boolean }) {
+function Sphere({
+  theme,
+  defaultOpen = false,
+  id,
+}: {
+  theme: PortraitTheme
+  defaultOpen?: boolean
+  id?: string
+}) {
   const [open, setOpen] = useState(defaultOpen)
   return (
     <details
       className="sphere-item"
+      id={id}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
@@ -325,13 +334,34 @@ function ReadingEntry({ item }: { item: ReadingItem }) {
   )
 }
 
+function IndexLink({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <a
+      href={`#${id}`}
+      onClick={(event) => {
+        event.preventDefault()
+        document.getElementById(id)?.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'auto'
+            : 'smooth',
+          block: 'start',
+        })
+      }}
+    >
+      {children}
+    </a>
+  )
+}
+
 function Fold({
+  id,
   title,
   kicker,
   source,
   children,
   defaultOpen = false,
 }: {
+  id?: string
   title: string
   kicker: string
   source?: string
@@ -345,7 +375,7 @@ function Fold({
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>
+      <summary id={id}>
         <span className="fold-title">
           <span className="fold-kicker">{kicker}</span>
           <strong>{title}</strong>
@@ -709,8 +739,6 @@ export function PortraitDocument({
   ]
   const [activeSystem, setActiveSystem] = useState(systems[0].id)
   const currentSystem = systems.find((item) => item.id === activeSystem) ?? systems[0]
-  const documentTabsId = useId()
-  const [docTab, setDocTab] = useState<'reading' | 'passport'>('reading')
   const passport = passportRows(result)
   const passportGroups = ['numerology', 'astrology', 'design']
     .map((system) => ({ system, rows: passport.filter((row) => row.system === system) }))
@@ -785,18 +813,6 @@ export function PortraitDocument({
     document.getElementById(`system-tab-${next.id}`)?.focus()
   }
 
-  const onDocTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    let next: 'reading' | 'passport' | null = null
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = docTab === 'reading' ? 'passport' : 'reading'
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = docTab === 'reading' ? 'passport' : 'reading'
-    if (event.key === 'Home') next = 'reading'
-    if (event.key === 'End') next = 'passport'
-    if (!next) return
-    event.preventDefault()
-    setDocTab(next)
-    document.getElementById(`${documentTabsId}-${next}-tab`)?.focus()
-  }
-
   return (
     <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
       <header className="portrait-identity">
@@ -827,44 +843,9 @@ export function PortraitDocument({
         )}
       </header>
 
-      {embedded && (
-        <div className="portrait-segmented portrait-doc-tabs" role="tablist" aria-label="Разделы портрета">
-          <button
-            type="button"
-            role="tab"
-            id={`${documentTabsId}-reading-tab`}
-            aria-controls={`${documentTabsId}-reading-panel`}
-            aria-selected={docTab === 'reading'}
-            tabIndex={docTab === 'reading' ? 0 : -1}
-            onClick={() => setDocTab('reading')}
-            onKeyDown={onDocTabKeyDown}
-          >
-            Разбор
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id={`${documentTabsId}-passport-tab`}
-            aria-controls={`${documentTabsId}-passport-panel`}
-            aria-selected={docTab === 'passport'}
-            tabIndex={docTab === 'passport' ? 0 : -1}
-            onClick={() => setDocTab('passport')}
-            onKeyDown={onDocTabKeyDown}
-          >
-            Паспорт
-          </button>
-        </div>
-      )}
-
-      <div className={'portrait-layout' + (embedded ? ' has-doc-tabs' : '')}>
-        <aside
-          className="portrait-passport"
-          role={embedded ? 'tabpanel' : undefined}
-          id={embedded ? `${documentTabsId}-passport-panel` : undefined}
-          aria-labelledby={embedded ? `${documentTabsId}-passport-tab` : 'passport-title'}
-          hidden={embedded && docTab !== 'passport'}
-        >
-          {!embedded && <ChapterTag id="passport-title">Паспорт</ChapterTag>}
+      <div className="portrait-layout">
+        <aside className="portrait-passport" id="portrait-passport" aria-labelledby="passport-title">
+          <ChapterTag id="passport-title">Паспорт</ChapterTag>
           <div className="passport-rows">
             {passportGroups.map((group) => (
               <section className="passport-group" key={group.system}>
@@ -884,18 +865,42 @@ export function PortraitDocument({
           </div>
         </aside>
 
-        <div
-          className="portrait-body"
-          role={embedded ? 'tabpanel' : undefined}
-          id={embedded ? `${documentTabsId}-reading-panel` : undefined}
-          aria-labelledby={embedded ? `${documentTabsId}-reading-tab` : undefined}
-          hidden={embedded && docTab !== 'reading'}
-        >
-          <section className="portrait-synthesis" aria-labelledby="synthesis-title">
+        <div className="portrait-body">
+          <nav className="portrait-index" aria-label="Навигация по портрету">
+            <span className="portrait-index-label">Разделы</span>
+            <ul className="portrait-index-links">
+              <li><IndexLink id="portrait-passport">Паспорт</IndexLink></li>
+              <li><IndexLink id="portrait-summary">Один портрет</IndexLink></li>
+              {!isFree && <li><IndexLink id="portrait-ai">Общий вывод</IndexLink></li>}
+              <li><IndexLink id="portrait-spheres">Сферы жизни</IndexLink></li>
+              <li><IndexLink id="portrait-systems">По системам</IndexLink></li>
+              <li><IndexLink id="portrait-method">Как посчитано</IndexLink></li>
+            </ul>
+            {(sections.length > 0 || portrait.themes.length > 0) && (
+              <details className="portrait-index-topics">
+                <summary>Темы разбора</summary>
+                <ul>
+                  {sections.map((section) => (
+                    <li key={section.id}>
+                      <IndexLink id={`portrait-block-${section.id}`}>{section.title}</IndexLink>
+                    </li>
+                  ))}
+                  {!isFree &&
+                    portrait.themes.map((theme) => (
+                      <li key={theme.id}>
+                        <IndexLink id={`portrait-theme-${theme.id}`}>{theme.title}</IndexLink>
+                      </li>
+                    ))}
+                </ul>
+              </details>
+            )}
+          </nav>
+
+          <section className="portrait-synthesis" id="portrait-summary" aria-labelledby="synthesis-title">
             <ChapterTag id="synthesis-title">Один портрет</ChapterTag>
             <p className="portrait-intro">{portrait.intro}</p>
             {sections.map((section) => (
-              <section className="reading-block" key={section.id}>
+              <section className="reading-block" id={`portrait-block-${section.id}`} key={section.id}>
                 <SubTag>{section.title}</SubTag>
                 <ClaimList claims={section.claims} />
                 {(section as { connection?: string }).connection && (
@@ -923,7 +928,7 @@ export function PortraitDocument({
           </section>
 
           {!isFree && (
-            <section className="portrait-ai" aria-labelledby="ai-title">
+            <section className="portrait-ai" id="portrait-ai" aria-labelledby="ai-title">
               <ChapterTag id="ai-title">Общий вывод</ChapterTag>
               {aiSummary ? (
                 <>
@@ -967,7 +972,7 @@ export function PortraitDocument({
             </section>
           )}
 
-          <section className="portrait-spheres" aria-labelledby="spheres-title">
+          <section className="portrait-spheres" id="portrait-spheres" aria-labelledby="spheres-title">
             <ChapterTag id="spheres-title">Сферы жизни</ChapterTag>
             <p className="portrait-section-lead">
               Те же темы, но в конкретных ситуациях: как вы действуете, решаете и общаетесь.
@@ -977,13 +982,18 @@ export function PortraitDocument({
             ) : (
               <div className="sphere-list">
                 {portrait.themes.map((theme, index) => (
-                  <Sphere theme={theme} defaultOpen={index === 0} key={theme.id} />
+                  <Sphere
+                    theme={theme}
+                    id={`portrait-theme-${theme.id}`}
+                    defaultOpen={index === 0}
+                    key={theme.id}
+                  />
                 ))}
               </div>
             )}
           </section>
 
-          <section className="portrait-systems" aria-labelledby="systems-title">
+          <section className="portrait-systems" id="portrait-systems" aria-labelledby="systems-title">
             <ChapterTag id="systems-title">По системам</ChapterTag>
             <p className="portrait-section-lead">
               Откуда взялись выводы. Переключайтесь между системами — вкладки остаются под рукой
@@ -1038,8 +1048,8 @@ export function PortraitDocument({
         </div>
       </div>
 
-      <section className="portrait-method" aria-labelledby="method-title">
-        <Fold title="Как посчитано" kicker="Метод и ограничения" defaultOpen={false}>
+      <section className="portrait-method" id="portrait-method" aria-labelledby="method-title">
+        <Fold id="method-title" title="Как посчитано" kicker="Метод и точность" defaultOpen={false}>
           <p className="method-text">{portrait.method.text}</p>
           <dl className="method-facts">
             <div><dt>Версия расчёта</dt><dd>{portrait.method.calc_version ?? portrait.calc_version}</dd></div>
@@ -1058,10 +1068,6 @@ export function PortraitDocument({
               {result.range.window.step_minutes ? ', шаг ' + result.range.window.step_minutes + ' минут' : ''}.
             </p>
           )}
-          <p className="disclaimer">
-            Нумерология, астрология и Human Design не имеют научного подтверждения.
-            Портрет — инструмент саморефлексии, а не характеристика человека, диагноз или прогноз.
-          </p>
         </Fold>
       </section>
     </article>

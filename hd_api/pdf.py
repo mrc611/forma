@@ -466,15 +466,6 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
     method = portrait.get("method") or {}
     method_text = method.get("text") or "Расчёт выполнен детерминированно."
     story.append(Paragraph(_text(method_text), styles["body"]))
-    story.append(Spacer(1, 3 * mm))
-    story.append(
-        Paragraph(
-            "Системы самопознания не имеют научного подтверждения. Этот документ — "
-            "инструмент саморефлексии, а не характеристика человека, диагноз, прогноз "
-            "или рекомендация в вопросах здоровья, денег и права.",
-            styles["small"],
-        )
-    )
 
     details = portrait.get("details") or []
     if isinstance(details, list) and details:
