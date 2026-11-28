@@ -79,11 +79,15 @@ export async function renderVkOneTap(
     scope: config.scope,
     responseMode: sdk.ConfigResponseMode.Callback,
   })
+  // У SDK нет destroy(): рисуем в свой узел, чтобы cleanup не сносил чужой виджет.
+  const host = document.createElement('div')
+  host.className = 'provider-vk-widget-host'
+  container.replaceChildren(host)
   const width = Math.min(MAX_BUTTON_WIDTH, Math.round(container.clientWidth) || MAX_BUTTON_WIDTH)
   const oneTap = new sdk.OneTap()
   oneTap
     .render({
-      container,
+      container: host,
       showAlternativeLogin: true,
       styles: { borderRadius: 10, width },
     })
@@ -103,6 +107,6 @@ export async function renderVkOneTap(
       })
     })
   return () => {
-    container.innerHTML = ''
+    host.remove()
   }
 }

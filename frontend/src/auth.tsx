@@ -435,11 +435,12 @@ export function AuthSheet({
                       <ArrowRight size={17} aria-hidden="true" />
                     </a>
                   )}
-                  {vkEnabled && !vkReady && (
+                  {vkEnabled && (
                     <a
                       className="provider-row"
                       href={oauthStartUrl('vk')}
                       aria-label="Продолжить через VK"
+                      hidden={vkReady}
                     >
                       <span className="provider-badge is-vk" aria-hidden="true">
                         VK
