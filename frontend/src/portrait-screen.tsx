@@ -580,12 +580,13 @@ export function PortraitDocument({
     status: result.ai_summary ? 'ready' : 'idle',
   }))
   const [aiRetry, setAiRetry] = useState(0)
-  const aiAttemptRef = useRef<string | null>(null)
+  const aiAttemptRef = useRef<{ id: string; promise: Promise<AiSummary> } | null>(null)
   const aiSummary = aiState.key === aiKey ? aiState.summary : null
   const aiStatus = aiState.key === aiKey ? aiState.status : 'idle'
 
   useEffect(() => {
     if (aiState.key === aiKey) return
+    aiAttemptRef.current = null
     setAiState({
       key: aiKey,
       summary: result.ai_summary ?? null,
@@ -595,30 +596,33 @@ export function PortraitDocument({
 
   useEffect(() => {
     const attemptId = `${aiKey}:${aiRetry}`
-    if (isFree || aiSummary || aiStatus === 'loading' || aiAttemptRef.current === attemptId) return
-    aiAttemptRef.current = attemptId
-    let cancelled = false
+    if (isFree || aiSummary || aiStatus === 'loading' || aiStatus === 'error') return
+    if (aiAttemptRef.current?.id === attemptId) return
     const cached = aiSummaryCache.get(aiKey)
     if (cached) {
       setAiState({ key: aiKey, summary: cached, status: 'ready' })
       return
     }
     setAiState({ key: aiKey, summary: null, status: 'loading' })
-    fetchAiSummary(result)
+    const request = { id: attemptId, promise: fetchAiSummary(result) }
+    aiAttemptRef.current = request
+    request.promise
       .then((summary) => {
-        if (cancelled) return
         aiSummaryCache.set(aiKey, summary)
         setAiState({ key: aiKey, summary, status: 'ready' })
       })
       .catch(() => {
-        if (!cancelled) setAiState({ key: aiKey, summary: null, status: 'error' })
+        if (aiAttemptRef.current === request) {
+          setAiState({ key: aiKey, summary: null, status: 'error' })
+        }
       })
-    return () => {
-      cancelled = true
-    }
   }, [aiKey, aiRetry, aiStatus, aiSummary, isFree, result])
 
-  const retryAiSummary = () => setAiRetry((value) => value + 1)
+  const retryAiSummary = () => {
+    aiAttemptRef.current = null
+    setAiState((current) => ({ ...current, status: 'idle' }))
+    setAiRetry((value) => value + 1)
+  }
 
   const onSystemKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const index = systems.findIndex(item => item.id === currentSystem.id)
