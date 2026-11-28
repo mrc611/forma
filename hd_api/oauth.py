@@ -36,6 +36,7 @@ class Provider:
     scope: str
     client_id_env: str
     client_secret_env: str
+    pkce: bool = False
 
 
 PROVIDERS: dict[str, Provider] = {
@@ -51,11 +52,12 @@ PROVIDERS: dict[str, Provider] = {
     "vk": Provider(
         slug="vk",
         label="VK",
-        authorize_url="https://oauth.vk.com/authorize",
-        token_url="https://oauth.vk.com/access_token",
+        authorize_url="https://id.vk.ru/authorize",
+        token_url="https://id.vk.ru/oauth2/auth",
         scope="email",
         client_id_env="HD_VK_CLIENT_ID",
         client_secret_env="HD_VK_CLIENT_SECRET",
+        pkce=True,
     ),
 }
 
@@ -83,9 +85,12 @@ def provider_status() -> dict[str, Any]:
     """Какие способы входа реально настроены на этом сервере."""
     status: dict[str, Any] = {"email": True, "yandex": False, "vk": False, "telegram": False}
     for slug, provider in PROVIDERS.items():
-        status[slug] = bool(
-            os.getenv(provider.client_id_env) and os.getenv(provider.client_secret_env)
-        )
+        if provider.pkce:
+            status[slug] = bool(os.getenv(provider.client_id_env))
+        else:
+            status[slug] = bool(
+                os.getenv(provider.client_id_env) and os.getenv(provider.client_secret_env)
+            )
     status["telegram"] = bool(telegram_bot_token() and telegram_bot_username())
     status["telegram_bot"] = telegram_bot_username() or None
     status["origin_configured"] = bool(public_origin())
@@ -134,7 +139,50 @@ def verify_state(
 
 
 def new_state() -> str:
-    return sign_state(state_secret(), secrets.token_urlsafe(16))
+    return sign_state(state_secret(), secrets.token_urlsafe(24))
+
+
+def oauth_redirect_uri(provider_slug: str, origin: str) -> str:
+    """Куда провайдер вернёт код. VK ID по умолчанию возвращает на главную."""
+    override = os.getenv(f"HD_{provider_slug.upper()}_REDIRECT_URI", "").strip()
+    if override:
+        return override
+    if provider_slug == "vk":
+        return origin.rstrip("/")
+    return f"{origin.rstrip('/')}/auth/oauth/{provider_slug}/callback"
+
+
+def vk_code_verifier(state: str) -> str:
+    """Детерминированный PKCE-verifier: его можно восстановить из state."""
+    nonce = state.split(".", 1)[0]
+    if not nonce:
+        raise OAuthError("Некорректное состояние входа.")
+    digest = hmac.new(
+        state_secret().encode("utf-8"), f"vkid:{nonce}".encode("ascii"), hashlib.sha256
+    ).digest()
+    return _b64encode(digest)
+
+
+def _pkce_challenge(verifier: str) -> str:
+    return _b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+
+
+def widget_config(provider_slug: str, origin: str) -> dict[str, Any]:
+    """Параметры VK ID SDK: state и PKCE считает сервер, код обменивает тоже он."""
+    provider = PROVIDERS.get(provider_slug)
+    if provider is None or not provider.pkce:
+        raise OAuthError("Виджет входа доступен только для VK ID.")
+    client_id = os.getenv(provider.client_id_env, "").strip()
+    if not client_id:
+        raise OAuthError(f"Вход через {provider.label} не настроен на сервере.")
+    state = new_state()
+    return {
+        "app": int(client_id) if client_id.isdigit() else client_id,
+        "redirect_uri": oauth_redirect_uri(provider_slug, origin),
+        "state": state,
+        "code_challenge": _pkce_challenge(vk_code_verifier(state)),
+        "scope": provider.scope,
+    }
 
 
 def build_authorize_url(provider_slug: str, redirect_uri: str) -> str:
@@ -144,16 +192,18 @@ def build_authorize_url(provider_slug: str, redirect_uri: str) -> str:
     client_id = os.getenv(provider.client_id_env, "").strip()
     if not client_id:
         raise OAuthError(f"Вход через {provider.label} не настроен на сервере.")
+    state = new_state()
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "state": new_state(),
+        "state": state,
     }
     if provider.scope:
         params["scope"] = provider.scope
-    if provider.slug == "vk":
-        params["v"] = "5.131"
+    if provider.pkce:
+        params["code_challenge"] = _pkce_challenge(vk_code_verifier(state))
+        params["code_challenge_method"] = "S256"
     return f"{provider.authorize_url}?{urlencode(params)}"
 
 
@@ -168,23 +218,47 @@ def _http_json(request: Request) -> dict[str, Any]:
     return payload
 
 
-def exchange_code(provider_slug: str, code: str, redirect_uri: str) -> str:
+def exchange_code(
+    provider_slug: str,
+    code: str,
+    redirect_uri: str,
+    *,
+    device_id: str = "",
+    state: str = "",
+) -> str:
     provider = PROVIDERS.get(provider_slug)
     if provider is None:
         raise OAuthError("Неизвестный провайдер входа.")
     client_id = os.getenv(provider.client_id_env, "").strip()
-    client_secret = os.getenv(provider.client_secret_env, "").strip()
-    if not client_id or not client_secret:
+    if not client_id:
         raise OAuthError(f"Вход через {provider.label} не настроен на сервере.")
-    form = urlencode(
-        {
-            "code": code,
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "redirect_uri": redirect_uri,
-            "grant_type": "authorization_code",
-        }
-    ).encode("ascii")
+    if provider.pkce:
+        if not device_id or not state:
+            raise OAuthError("VK не передал данные устройства. Попробуйте войти снова.")
+        form = urlencode(
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "device_id": device_id,
+                "state": state,
+                "code_verifier": vk_code_verifier(state),
+            }
+        ).encode("ascii")
+    else:
+        client_secret = os.getenv(provider.client_secret_env, "").strip()
+        if not client_secret:
+            raise OAuthError(f"Вход через {provider.label} не настроен на сервере.")
+        form = urlencode(
+            {
+                "code": code,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            }
+        ).encode("ascii")
     request = Request(
         provider.token_url,
         data=form,
@@ -218,20 +292,29 @@ def fetch_identity(provider_slug: str, access_token: str) -> tuple[str, str]:
         name = payload.get("real_name") or payload.get("display_name") or payload.get("login") or ""
         return str(email), str(name)
     if provider_slug == "vk":
+        client_id = os.getenv("HD_VK_CLIENT_ID", "").strip()
+        if not client_id:
+            raise OAuthError("Вход через VK не настроен на сервере.")
+        form = urlencode({"client_id": client_id, "access_token": access_token}).encode("ascii")
         request = Request(
-            "https://api.vk.com/method/users.get?"
-            + urlencode({"fields": "screen_name", "v": "5.131", "access_token": access_token}),
-            headers={"Accept": "application/json"},
+            "https://id.vk.ru/oauth2/user_info",
+            data=form,
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Accept": "application/json",
+            },
+            method="POST",
         )
         payload = _http_json(request)
-        users = payload.get("response") or []
-        user = users[0] if isinstance(users, list) and users else {}
+        user = payload.get("user")
+        if not isinstance(user, dict) or not user.get("user_id"):
+            raise OAuthError("VK не передал данные пользователя. Попробуйте войти снова.")
         name = " ".join(
             str(part) for part in (user.get("first_name"), user.get("last_name")) if part
         ).strip()
-        email = payload.get("email")
+        email = user.get("email")
         if not email:
-            raise OAuthError("VK не передал email. Разрешите доступ к почте и повторите вход.")
+            email = f"vk_{user['user_id']}@users.forma.local"
         return str(email), name
     raise OAuthError("Неизвестный провайдер входа.")
 

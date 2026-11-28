@@ -314,6 +314,14 @@ export type Providers = {
   origin_configured: boolean
 }
 
+export type VkWidgetConfig = {
+  app: number | string
+  redirect_uri: string
+  state: string
+  code_challenge: string
+  scope: string
+}
+
 export type Place = {
   label: string
   lat: number

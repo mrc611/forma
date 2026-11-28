@@ -8,6 +8,7 @@ import type {
   Providers,
   Reading,
   SessionUser,
+  VkWidgetConfig,
 } from './types'
 
 export class ApiError extends Error {
@@ -155,6 +156,14 @@ export async function fetchProviders(): Promise<Providers> {
   return response.json() as Promise<Providers>
 }
 
+export async function fetchVkWidgetConfig(): Promise<VkWidgetConfig> {
+  const response = await fetch('/api/auth/oauth/vk/widget', {
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<VkWidgetConfig>
+}
+
 export async function loginWithTelegram(data: Record<string, string>): Promise<SessionUser> {
   const response = await fetch('/api/auth/telegram', {
     method: 'POST',
@@ -252,4 +261,21 @@ export async function deleteAccount(): Promise<void> {
 
 export function oauthStartUrl(provider: 'yandex' | 'vk'): string {
   return `/api/auth/oauth/${provider}/start`
+}
+
+export async function exchangeOAuthCode(
+  provider: 'yandex' | 'vk',
+  code: string,
+  state: string,
+  deviceId = '',
+): Promise<SessionUser> {
+  const response = await fetch(`/api/auth/oauth/${provider}/exchange`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ code, state, device_id: deviceId }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
 }

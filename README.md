@@ -195,12 +195,16 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_SESSION_DAYS` | срок cookie-сессии, 1–90 дней |
 | `HD_PUBLIC_ORIGIN` | публичный origin фронтенда для OAuth-callback |
 | `HD_YANDEX_CLIENT_ID` / `HD_YANDEX_CLIENT_SECRET` | вход через Яндекс |
-| `HD_VK_CLIENT_ID` / `HD_VK_CLIENT_SECRET` | вход через VK (scope `email`) |
+| `HD_VK_CLIENT_ID` | ID приложения VK ID, обмен кода идёт по PKCE без секрета |
 | `HD_TELEGRAM_BOT_TOKEN` / `HD_TELEGRAM_BOT_USERNAME` | Telegram Login Widget |
 
 Без ключей провайдер остаётся в списке, но помечается недоступным: `GET /auth/providers`.
-Callback-адреса для кабинета провайдера — `{HD_PUBLIC_ORIGIN}/auth/oauth/yandex/callback` и
-`{HD_PUBLIC_ORIGIN}/auth/oauth/vk/callback`. В dev Vite проксирует `/api` и `/auth` на API.
+Callback-адреса для кабинета провайдера — `{HD_PUBLIC_ORIGIN}/auth/oauth/yandex/callback`, для VK —
+сам `{HD_PUBLIC_ORIGIN}` (или `HD_VK_REDIRECT_URI`). В dev Vite проксирует `/api` и `/auth` на API.
+
+Вход через VK использует VK ID SDK (кнопка One Tap в шторке входа): `GET /auth/oauth/vk/widget`
+отдаёт `app`, `redirect_uri`, подписанный `state` и PKCE `code_challenge`, а код обменивает и открывает
+сессию `POST /auth/oauth/vk/exchange`. Так `state` и `code_verifier` остаются на сервере.
 
 Эндпоинты кабинета: `GET /me`, `GET|POST /me/portraits`, `GET|DELETE /me/portraits/{id}`,
 `GET /me/portraits/{id}/pdf`, `GET /me/export`, `DELETE /me`,
@@ -213,13 +217,14 @@ Callback-адреса для кабинета провайдера — `{HD_PUBL
 (`forma.request.v1`), поэтому переживают redirect OAuth и повторный вход. Форма кабинета
 проводит через три шага: данные → проверка и тариф → расчёт или оплата. Бесплатный тариф
 считается сразу и показывает `free_preview`; полный и расширенный до оплаты не считаются.
-После сохранения портрет открывается в кабинете тем же экраном `#/portraits`.
+После сохранения портрет открывается в кабинете тем же экраном `/portraits`.
 
 PDF собирается на сервере ReportLab с локальным DejaVu Sans из `assets/fonts/` (кириллица,
 лицензия рядом), поэтому одинаковый сохранённый портрет даёт одинаковый документ.
 
-Фронтенд: hash-роутинг `#/`, `#/portraits`, `#/kabinet`, `#/vhod`, `#/payment`;
-старый `#/result` ведёт на `#/portraits`. На мобильном — нижняя панель разделов, шторка
+Фронтенд: History API без хеша — `/`, `/portraits`, `/kabinet`, `/vhod`, `/payment`;
+старые ссылки `#/result` ведут на `/portraits`. Nginx должен отдавать `index.html` на любой
+неизвестный путь, чтобы глубокие ссылки открывались напрямую. На мобильном — нижняя панель разделов, шторка
 входа со свайпом вниз и горизонтальные разделы результата со scroll-snap.
 
 ## Автодеплой

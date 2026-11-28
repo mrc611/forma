@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpRight, Download, FileText, LogOut, ShieldCheck, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Download, FileText, LogOut, ShieldCheck, Trash2, User, Shield, Settings, LayoutDashboard } from 'lucide-react'
 import {
   createPortrait,
   deleteAccount,
@@ -41,6 +41,13 @@ function saveBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000)
 }
 
+const SIDEBAR_ITEMS = [
+  { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: LayoutDashboard },
+  { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
+  { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Смена пароля, двухфакторная аутентификация и управление сессиями.', icon: Shield },
+  { id: 'settings', label: 'Настройки', title: 'Настройки', lede: 'Настройки уведомлений, темы, языка и экспорта данных.', icon: Settings },
+] as const
+
 export function Kabinet({
   refreshKey,
   draft,
@@ -71,6 +78,7 @@ export function Kabinet({
   const [creating, setCreating] = useState(false)
   const [flowKey, setFlowKey] = useState(0)
   const [upgradeDraft, setUpgradeDraft] = useState<PortraitDraft | null>(null)
+  const [activeSidebar, setActiveSidebar] = useState<'portrait' | 'profile' | 'security' | 'settings'>('portrait')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -253,98 +261,172 @@ export function Kabinet({
     }
   }
 
+  const renderPortraitSection = () => (
+    <section className="kabinet-section" id="kabinet-panel-portrait" role="tabpanel" aria-labelledby="kabinet-tab-portrait" hidden={activeSidebar !== 'portrait'}>
+      <OrderFlow
+        key={flowKey}
+        initialDraft={upgradeDraft ?? draft}
+        busy={creating}
+        error={error}
+        onSubmit={calculate}
+        onCheckout={checkout}
+      />
+
+      {message && (
+        <p className="inline-alert kabinet-message" role="status">
+          <ShieldCheck size={16} aria-hidden="true" /> {message}
+        </p>
+      )}
+      {loading && <p className="kabinet-loading">Загружаем сохранённые портреты…</p>}
+
+      {latest && (
+        <section className="kabinet-portrait" id="kabinet-portrait" aria-labelledby="saved-portrait-title">
+          <div className="kabinet-portrait-head">
+            <div>
+              <p className="eyebrow">Готовый портрет</p>
+              <h2 id="saved-portrait-title">{latest.subject?.name || latest.numerology.primary_writing}</h2>
+            </div>
+            <div className="kabinet-portrait-actions">
+              <button className="btn btn-quiet" type="button" onClick={() => onOpen(latest, latestId ?? undefined)}>
+                Открыть полностью <ArrowUpRight size={16} aria-hidden="true" />
+              </button>
+              {latestId && (
+                <button className="icon-button" type="button" onClick={() => void download({ id: latestId } as PortraitSummary)} aria-label="Скачать PDF">
+                  <Download size={18} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+          <PortraitDocument result={latest} embedded onUpgrade={startUpgrade} />
+        </section>
+      )}
+
+      {items.length > 1 && (
+        <section className="kabinet-history" aria-labelledby="history-title">
+          <div className="section-head">
+            <div>
+              <p className="eyebrow">Архив</p>
+              <h2 id="history-title">Другие портреты</h2>
+            </div>
+          </div>
+          <ul className="portrait-list">
+            {items.map((item) => (
+              <li className="portrait-row" key={item.id}>
+                <button className="portrait-open" type="button" onClick={() => void openPortrait(item)} disabled={rowBusy === item.id}>
+                  <span className="portrait-date">{formatDate(item.created_at)}</span>
+                  <strong>{item.title}</strong>
+                  <small>{item.design_type ?? item.sun_sign ?? 'Портрет'}</small>
+                </button>
+                <div className="portrait-tools">
+                  <button className="icon-button" type="button" onClick={() => void download(item)} disabled={rowBusy === item.id} aria-label="Скачать PDF">
+                    <FileText size={17} aria-hidden="true" />
+                  </button>
+                  <button className="icon-button" type="button" onClick={() => void remove(item)} disabled={rowBusy === item.id} aria-label="Удалить портрет">
+                    <Trash2 size={17} aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  )
+
+  const renderProfileSection = () => (
+    <section className="kabinet-section" id="kabinet-panel-profile" role="tabpanel" aria-labelledby="kabinet-tab-profile" hidden={activeSidebar !== 'profile'}>
+      <div className="section-head">
+        <p className="eyebrow">Профиль</p>
+        <h2>Личные данные</h2>
+      </div>
+      <div className="empty-card">
+        <p>Раздел в разработке. Здесь будет возможность редактировать имя, email и настройки профиля.</p>
+      </div>
+    </section>
+  )
+
+  const renderSecuritySection = () => (
+    <section className="kabinet-section" id="kabinet-panel-security" role="tabpanel" aria-labelledby="kabinet-tab-security" hidden={activeSidebar !== 'security'}>
+      <div className="section-head">
+        <p className="eyebrow">Безопасность</p>
+        <h2>Настройки безопасности</h2>
+      </div>
+      <div className="empty-card">
+        <p>Раздел в разработке. Здесь будет смена пароля, двухфакторная аутентификация и управление сессиями.</p>
+      </div>
+    </section>
+  )
+
+  const renderSettingsSection = () => (
+    <section className="kabinet-section" id="kabinet-panel-settings" role="tabpanel" aria-labelledby="kabinet-tab-settings" hidden={activeSidebar !== 'settings'}>
+      <div className="section-head">
+        <p className="eyebrow">Настройки</p>
+        <h2>Настройки приложения</h2>
+      </div>
+      <div className="empty-card">
+        <p>Раздел в разработке. Здесь будут настройки уведомлений, темы, языка и экспорта данных.</p>
+      </div>
+    </section>
+  )
+
+  const activeItem = SIDEBAR_ITEMS.find(item => item.id === activeSidebar)!
+
   return (
     <main className="kabinet">
-      <header className="kabinet-head">
+      <div className="kabinet-layout">
+        <aside className="kabinet-sidebar" aria-label="Навигация кабинета">
+          <nav className="kabinet-sidebar-list" role="navigation">
+            {SIDEBAR_ITEMS.map((item) => {
+              const Icon = item.icon
+              const isActive = activeSidebar === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`kabinet-panel-${item.id}`}
+                  tabIndex={isActive ? 0 : -1}
+                  className={`kabinet-sidebar-item ${isActive ? 'is-active' : ''}`}
+                  onClick={() => setActiveSidebar(item.id as typeof activeSidebar)}
+                >
+                  <Icon className="kabinet-sidebar-icon" aria-hidden="true" size={22} />
+                  <span className="kabinet-sidebar-label">{item.label}</span>
+                </button>
+              )
+            })}
+          </nav>
+        </aside>
+
+        <div className="kabinet-main">
+          <header className="kabinet-head">
             <p className="eyebrow">Личный кабинет</p>
-            <h1>Ваш портрет</h1>
+            <h1>{activeItem.title}</h1>
             <p className="kabinet-lede">
-              Заполните данные, проверьте их и выберите формат.
+              {activeItem.lede}
             </p>
           </header>
 
-      <OrderFlow
-                key={flowKey}
-                initialDraft={upgradeDraft ?? draft}
-                busy={creating}
-                error={error}
-                onSubmit={calculate}
-                onCheckout={checkout}
-              />
+          {renderPortraitSection()}
+          {renderProfileSection()}
+          {renderSecuritySection()}
+          {renderSettingsSection()}
 
-              {message && (
-                <p className="inline-alert kabinet-message" role="status">
-                  <ShieldCheck size={16} aria-hidden="true" /> {message}
-                </p>
-              )}
-              {loading && <p className="kabinet-loading">Загружаем сохранённые портреты…</p>}
-
-              {latest && (
-                <section className="kabinet-portrait" id="kabinet-portrait" aria-labelledby="saved-portrait-title">
-                  <div className="kabinet-portrait-head">
-                    <div>
-                      <p className="eyebrow">Готовый портрет</p>
-                      <h2 id="saved-portrait-title">{latest.subject?.name || latest.numerology.primary_writing}</h2>
-                    </div>
-                    <div className="kabinet-portrait-actions">
-                      <button className="btn btn-quiet" type="button" onClick={() => onOpen(latest, latestId ?? undefined)}>
-                        Открыть полностью <ArrowUpRight size={16} aria-hidden="true" />
-                      </button>
-                      {latestId && (
-                        <button className="icon-button" type="button" onClick={() => void download({ id: latestId } as PortraitSummary)} aria-label="Скачать PDF">
-                          <Download size={18} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <PortraitDocument result={latest} embedded onUpgrade={startUpgrade} />
-                </section>
-              )}
-
-              {items.length > 1 && (
-                <section className="kabinet-history" aria-labelledby="history-title">
-                  <div className="section-head">
-                    <div>
-                      <p className="eyebrow">Архив</p>
-                      <h2 id="history-title">Другие портреты</h2>
-                    </div>
-                  </div>
-                  <ul className="portrait-list">
-                    {items.map((item) => (
-                      <li className="portrait-row" key={item.id}>
-                        <button className="portrait-open" type="button" onClick={() => void openPortrait(item)} disabled={rowBusy === item.id}>
-                          <span className="portrait-date">{formatDate(item.created_at)}</span>
-                          <strong>{item.title}</strong>
-                          <small>{item.design_type ?? item.sun_sign ?? 'Портрет'}</small>
-                        </button>
-                        <div className="portrait-tools">
-                          <button className="icon-button" type="button" onClick={() => void download(item)} disabled={rowBusy === item.id} aria-label="Скачать PDF">
-                            <FileText size={17} aria-hidden="true" />
-                          </button>
-                          <button className="icon-button" type="button" onClick={() => void remove(item)} disabled={rowBusy === item.id} aria-label="Удалить портрет">
-                            <Trash2 size={17} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              <footer className="kabinet-account">
-                <div className="kabinet-account-links">
-                  <button className="link-button" type="button" onClick={() => void exportAll()} disabled={actionBusy === 'export'}>
-                    Скачать все данные
-                  </button>
-                  <button className="link-button is-danger" type="button" onClick={() => void removeAccount()} disabled={actionBusy === 'delete'}>
-                    Удалить аккаунт
-                  </button>
-                </div>
-                <button className="btn btn-quiet" type="button" onClick={() => void onLogout()} disabled={actionBusy === 'logout'}>
-                  <LogOut size={16} aria-hidden="true" /> Выйти
-                </button>
-              </footer>
-
+          <footer className="kabinet-account">
+            <div className="kabinet-account-links">
+              <button className="link-button" type="button" onClick={() => void exportAll()} disabled={actionBusy === 'export'}>
+                Скачать все данные
+              </button>
+              <button className="link-button is-danger" type="button" onClick={() => void removeAccount()} disabled={actionBusy === 'delete'}>
+                Удалить аккаунт
+              </button>
+            </div>
+            <button className="btn btn-quiet" type="button" onClick={() => void onLogout()} disabled={actionBusy === 'logout'}>
+              <LogOut size={16} aria-hidden="true" /> Выйти
+            </button>
+          </footer>
+        </div>
+      </div>
     </main>
   )
 }

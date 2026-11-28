@@ -146,6 +146,14 @@ class LoginRequest(BaseModel):
         return self
 
 
+class OAuthExchangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=4096)
+    state: str = Field(min_length=1, max_length=4096)
+    device_id: str = Field(default="", max_length=256)
+
+
 def _request_birth(body: ChartRequest) -> BirthData:
     try:
         return BirthData(
@@ -593,7 +601,7 @@ def create_app() -> FastAPI:
         """Начать вход через Яндекс или VK."""
         from fastapi.responses import RedirectResponse
 
-        from .oauth import OAuthError, build_authorize_url, public_origin
+        from .oauth import OAuthError, build_authorize_url, oauth_redirect_uri, public_origin
 
         origin = public_origin()
         if not origin:
@@ -601,23 +609,38 @@ def create_app() -> FastAPI:
                 status_code=503, detail="Внешний вход не настроен: задайте HD_PUBLIC_ORIGIN."
             )
         try:
-            target = build_authorize_url(provider, f"{origin}/auth/oauth/{provider}/callback")
+            target = build_authorize_url(provider, oauth_redirect_uri(provider, origin))
         except OAuthError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return RedirectResponse(target, status_code=302)
 
-    @app.get("/auth/oauth/{provider}/callback")
-    def oauth_callback(
-        provider: str, code: str = Query(default=""), state: str = Query(default="")
-    ):
-        """Завершить вход через провайдера и открыть сессию."""
-        from fastapi.responses import RedirectResponse
+    @app.get("/auth/oauth/{provider}/widget")
+    def oauth_widget(provider: str) -> dict[str, object]:
+        """Параметры для VK ID SDK: state и PKCE-челлендж на один вход."""
+        from .oauth import OAuthError, public_origin, widget_config
 
-        from .auth import AuthUnavailable
+        origin = public_origin()
+        if not origin:
+            raise HTTPException(
+                status_code=503, detail="Внешний вход не настроен: задайте HD_PUBLIC_ORIGIN."
+            )
+        try:
+            config = widget_config(provider, origin)
+        except OAuthError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        response = JSONResponse(config)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def _finish_oauth(
+        provider: str, code: str, state: str, device_id: str = ""
+    ) -> tuple[dict[str, object], str]:
+        """Проверить ответ провайдера, связать аккаунт и открыть сессию."""
         from .oauth import (
             OAuthError,
             exchange_code,
             fetch_identity,
+            oauth_redirect_uri,
             public_origin,
             state_secret,
             verify_state,
@@ -625,22 +648,60 @@ def create_app() -> FastAPI:
 
         origin = public_origin()
         if not origin:
+            raise OAuthError("Внешний вход не настроен.")
+        verify_state(state_secret(), state)
+        if not code:
+            raise OAuthError("Провайдер не вернул код авторизации.")
+        redirect_uri = oauth_redirect_uri(provider, origin)
+        access_token = exchange_code(provider, code, redirect_uri, device_id=device_id, state=state)
+        email, _display_name = fetch_identity(provider, access_token)
+        user = _store().find_or_create_oauth_user(provider, email, email)
+        token = _store().create_session(user.id)
+        return user.as_dict(), token
+
+    @app.get("/auth/oauth/{provider}/callback")
+    def oauth_callback(
+        provider: str,
+        code: str = Query(default=""),
+        state: str = Query(default=""),
+        device_id: str = Query(default=""),
+    ):
+        """Завершить вход через провайдера и открыть сессию."""
+        from fastapi.responses import RedirectResponse
+
+        from .auth import AuthUnavailable
+        from .oauth import OAuthError, public_origin
+
+        origin = public_origin()
+        if not origin:
             raise HTTPException(status_code=503, detail="Внешний вход не настроен.")
         try:
-            verify_state(state_secret(), state)
-            if not code:
-                raise OAuthError("Провайдер не вернул код авторизации.")
-            access_token = exchange_code(provider, code, f"{origin}/auth/oauth/{provider}/callback")
-            email, _display_name = fetch_identity(provider, access_token)
-            user = _store().find_or_create_oauth_user(provider, email, email)
-            token = _store().create_session(user.id)
+            _user, token = _finish_oauth(provider, code, state, device_id)
         except OAuthError:
-            return RedirectResponse(f"{origin}/#/vhod?error=provider", status_code=303)
+            return RedirectResponse(f"{origin}/vhod?error=provider", status_code=303)
         except AuthUnavailable:
-            return RedirectResponse(f"{origin}/#/vhod?error=storage", status_code=303)
-        response = RedirectResponse(f"{origin}/#/kabinet", status_code=303)
+            return RedirectResponse(f"{origin}/vhod?error=storage", status_code=303)
+        response = RedirectResponse(f"{origin}/kabinet", status_code=303)
         _set_session_cookie(response, token)
         return response
+
+    @app.post("/auth/oauth/{provider}/exchange")
+    def oauth_exchange(
+        provider: str, body: OAuthExchangeRequest, response: Response
+    ) -> dict[str, object]:
+        """Обменять код, пришедший на SPA-страницу, и открыть cookie-сессию."""
+        from .auth import AuthUnavailable
+        from .oauth import OAuthError
+
+        try:
+            user, token = _finish_oauth(provider, body.code, body.state, body.device_id)
+        except OAuthError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _set_session_cookie(response, token)
+        response.headers["Cache-Control"] = "no-store"
+        return {"user": user}
 
     @app.post("/auth/telegram")
     def telegram_login(request: Request, body: dict[str, Any] | None = None) -> dict[str, object]:
@@ -677,8 +738,8 @@ def create_app() -> FastAPI:
             user = _store().find_or_create_oauth_user("telegram", email, email)
             token = _store().create_session(user.id)
         except (OAuthError, AuthUnavailable):
-            return RedirectResponse(f"{origin}/#/vhod?error=telegram", status_code=303)
-        response = RedirectResponse(f"{origin}/#/kabinet", status_code=303)
+            return RedirectResponse(f"{origin}/vhod?error=telegram", status_code=303)
+        response = RedirectResponse(f"{origin}/kabinet", status_code=303)
         _set_session_cookie(response, token)
         return response
 

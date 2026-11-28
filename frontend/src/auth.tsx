@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, Info, LoaderCircle, LockKeyhole, X } from 'lucide-react'
-import { ApiError, fetchProviders, login, oauthStartUrl, register } from './api'
+import {
+  ApiError,
+  exchangeOAuthCode,
+  fetchProviders,
+  fetchVkWidgetConfig,
+  login,
+  oauthStartUrl,
+  register,
+} from './api'
 import type { Providers, SessionUser } from './types'
+import { renderVkOneTap, type VkLoginPayload } from './vkid'
 
 type AuthSheetProps = {
   open: boolean
@@ -42,8 +51,10 @@ export function AuthSheet({
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [vkReady, setVkReady] = useState(false)
   const sheetRef = useRef<HTMLDivElement>(null)
   const telegramRef = useRef<HTMLDivElement>(null)
+  const vkRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -78,6 +89,41 @@ export function AuthSheet({
       container.innerHTML = ''
     }
   }, [open, providers])
+
+  useEffect(() => {
+    if (!open || !providers?.vk || !vkRef.current) return
+    const container = vkRef.current
+    let cancelled = false
+    let dispose: (() => void) | null = null
+    setVkReady(false)
+    void fetchVkWidgetConfig()
+      .then((config) =>
+        renderVkOneTap(container, config, {
+          onLogin: (payload) => {
+            void finishVkLogin(payload)
+          },
+          onError: () => {
+            if (!cancelled) setMessage('VK ID не ответил. Попробуйте войти ещё раз.')
+          },
+        }),
+      )
+      .then((cleanup) => {
+        if (cancelled) {
+          cleanup()
+          return
+        }
+        dispose = cleanup
+        setVkReady(true)
+      })
+      .catch(() => {
+        // SDK или конфигурация недоступны — остаётся обычная ссылка на вход.
+        if (!cancelled) setVkReady(false)
+      })
+    return () => {
+      cancelled = true
+      dispose?.()
+    }
+  }, [open, providers?.vk])
 
   useEffect(() => {
     if (!open) return
@@ -160,6 +206,23 @@ export function AuthSheet({
           : intent === 'register'
             ? 'Не удалось создать аккаунт. Попробуйте ещё раз.'
             : 'Не удалось войти. Попробуйте ещё раз.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const finishVkLogin = async (payload: VkLoginPayload) => {
+    setBusy(true)
+    setMessage('')
+    try {
+      const session = await exchangeOAuthCode('vk', payload.code, payload.state, payload.device_id)
+      onLogin(session)
+    } catch (cause) {
+      setMessage(
+        cause instanceof ApiError
+          ? cause.detail
+          : 'Не удалось войти через VK. Попробуйте ещё раз.',
       )
     } finally {
       setBusy(false)
@@ -372,7 +435,7 @@ export function AuthSheet({
                       <ArrowRight size={17} aria-hidden="true" />
                     </a>
                   )}
-                  {vkEnabled && (
+                  {vkEnabled && !vkReady && (
                     <a
                       className="provider-row"
                       href={oauthStartUrl('vk')}
@@ -385,6 +448,7 @@ export function AuthSheet({
                       <ArrowRight size={17} aria-hidden="true" />
                     </a>
                   )}
+                  {vkEnabled && <div className="provider-vk-widget" ref={vkRef} />}
                   {telegramEnabled && (
                     <div className="provider-row provider-telegram">
                       <span className="provider-badge is-telegram" aria-hidden="true">

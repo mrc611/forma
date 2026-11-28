@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, FileText, House, LogIn, UserRound } from 'lucide-react'
-import { fetchSession, logout } from './api'
+import { exchangeOAuthCode, fetchSession, logout } from './api'
 import { AuthSheet } from './auth'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
@@ -16,6 +16,30 @@ const DRAFT_KEY = 'forma.request.v1'
 
 type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'payment'
 type AuthIntent = 'login' | 'register'
+
+type OAuthCallback =
+  | { provider: 'yandex' | 'vk'; code: string; state: string; deviceId: string }
+  | { error: true }
+  | null
+
+function readOAuthCallback(): OAuthCallback {
+  const params = new URLSearchParams(window.location.search)
+  const code = params.get('code') ?? ''
+  const state = params.get('state') ?? ''
+  if (!code || !state || state.split('.').length !== 3) {
+    return params.has('error') ? { error: true } : null
+  }
+  const deviceId = params.get('device_id') ?? ''
+  return { provider: deviceId ? 'vk' : 'yandex', code, state, deviceId }
+}
+
+function clearOAuthQuery(): void {
+  const url = new URL(window.location.href)
+  for (const key of ['code', 'state', 'device_id', 'error', 'error_description']) {
+    url.searchParams.delete(key)
+  }
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+}
 
 function scrollBehavior(): ScrollBehavior {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
@@ -103,11 +127,14 @@ export default function App() {
   const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(() => readPendingOrder())
   const [refreshKey, setRefreshKey] = useState(0)
   const [authIntent, setAuthIntent] = useState<AuthIntent>('login')
+  const oauthCallback = useRef<OAuthCallback>(readOAuthCallback()).current
+  const [oauthPending, setOAuthPending] = useState(Boolean(oauthCallback))
   const baseRoute = useRef<BaseRoute>('home')
   const authOpen = route.name === 'vhod'
   const viewRoute = authOpen ? baseRoute.current : route.name
 
   useEffect(() => {
+    if (oauthPending) return
     let cancelled = false
     void fetchSession()
       .then((session) => {
@@ -122,7 +149,46 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [oauthPending])
+
+  useEffect(() => {
+    if (!oauthCallback) return
+    clearOAuthQuery()
+    if ('error' in oauthCallback) {
+      setOAuthPending(false)
+      setSessionChecked(true)
+      navigate('vhod?error=provider', { replace: true })
+      return
+    }
+    let cancelled = false
+    void exchangeOAuthCode(
+      oauthCallback.provider,
+      oauthCallback.code,
+      oauthCallback.state,
+      oauthCallback.deviceId,
+    )
+      .then((session) => {
+        if (cancelled) return
+        setUser(session)
+        setRefreshKey((key) => key + 1)
+        setOAuthPending(false)
+        setSessionChecked(true)
+        let target: BaseRoute = baseRoute.current === 'home' ? 'kabinet' : baseRoute.current
+        if (target === 'portraits') target = 'kabinet'
+        if (target === 'payment' && !readPendingOrder()) target = 'kabinet'
+        navigate(target, { replace: true })
+      })
+      .catch(() => {
+        if (cancelled) return
+        setUser(null)
+        setOAuthPending(false)
+        setSessionChecked(true)
+        navigate('vhod?error=provider', { replace: true })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [oauthCallback])
 
   useEffect(() => {
     if (route.name === 'vhod') return

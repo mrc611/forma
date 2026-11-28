@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import os
@@ -22,6 +23,8 @@ from hd_api.oauth import (
     telegram_check_hash,
     telegram_identity,
     verify_state,
+    vk_code_verifier,
+    widget_config,
 )
 
 BOT_TOKEN = "123456:test-token"
@@ -142,7 +145,7 @@ class TelegramLoginApiTests(unittest.TestCase):
                 response = await client.get("/auth/telegram", params=_telegram_payload())
                 self.assertEqual(response.status_code, 303, response.text)
                 self.assertIn("forma_session=", response.headers["set-cookie"])
-                self.assertEqual(response.headers["location"], "http://localhost:5173/#/kabinet")
+                self.assertEqual(response.headers["location"], "http://localhost:5173/kabinet")
 
         with mock.patch.dict(os.environ, {"HD_PUBLIC_ORIGIN": "http://localhost:5173"}):
             asyncio.run(flow())
@@ -168,6 +171,129 @@ class TelegramLoginApiTests(unittest.TestCase):
             },
         ):
             asyncio.run(flow())
+
+
+def _pkce_challenge(verifier: str) -> str:
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+class VkWidgetConfigTests(unittest.TestCase):
+    def test_config_uses_signed_state_and_matching_pkce(self) -> None:
+        with mock.patch.dict(
+            os.environ,
+            {"HD_OAUTH_STATE_SECRET": "state-secret", "HD_VK_CLIENT_ID": "54927846"},
+            clear=False,
+        ):
+            config = widget_config("vk", "https://611.su")
+            verifier = vk_code_verifier(config["state"])
+            nonce = config["state"].split(".")[0]
+            self.assertEqual(verify_state("state-secret", config["state"]), nonce)
+        self.assertEqual(config["app"], 54927846)
+        self.assertEqual(config["redirect_uri"], "https://611.su")
+        self.assertEqual(config["code_challenge"], _pkce_challenge(verifier))
+        self.assertEqual(config["scope"], "email")
+
+    def test_widget_is_unavailable_without_credentials(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("HD_VK_CLIENT_ID", None)
+            with self.assertRaises(OAuthError):
+                widget_config("vk", "https://611.su")
+            with self.assertRaises(OAuthError):
+                widget_config("yandex", "https://611.su")
+
+
+class VkWidgetApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(
+            os.environ,
+            {
+                "HD_AUTH_DB_PATH": str(Path(self.tempdir.name) / "auth.sqlite3"),
+                "HD_DATA_ENCRYPTION_KEY": "x" * 43 + "=",
+                "HD_PUBLIC_ORIGIN": "https://611.su",
+                "HD_VK_CLIENT_ID": "54927846",
+            },
+        )
+        self.env.start()
+        reset_auth_store_for_tests()
+        self.app = create_app()
+
+    def tearDown(self) -> None:
+        reset_auth_store_for_tests()
+        self.env.stop()
+        self.tempdir.cleanup()
+
+    def test_widget_endpoint_returns_sdk_config(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                response = await client.get("/auth/oauth/vk/widget")
+                self.assertEqual(response.status_code, 200, response.text)
+                payload = response.json()
+                self.assertEqual(payload["app"], 54927846)
+                self.assertEqual(payload["redirect_uri"], "https://611.su")
+                self.assertIn("code_challenge", payload)
+                self.assertIn("state", payload)
+
+        asyncio.run(flow())
+
+    def test_exchange_finishes_vk_login(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                config = (await client.get("/auth/oauth/vk/widget")).json()
+                with (
+                    mock.patch(
+                        "hd_api.oauth.exchange_code", return_value="access-token"
+                    ) as exchange,
+                    mock.patch(
+                        "hd_api.oauth.fetch_identity",
+                        return_value=("vk_42@users.forma.local", "Марк"),
+                    ),
+                ):
+                    response = await client.post(
+                        "/auth/oauth/vk/exchange",
+                        json={
+                            "code": "auth-code",
+                            "state": config["state"],
+                            "device_id": "device-1",
+                        },
+                    )
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertIn("forma_session=", response.headers["set-cookie"])
+                self.assertEqual(response.json()["user"]["email"], "vk_42@users.forma.local")
+                exchange.assert_called_once_with(
+                    "vk",
+                    "auth-code",
+                    "https://611.su",
+                    device_id="device-1",
+                    state=config["state"],
+                )
+
+                me = await client.get("/me")
+                self.assertEqual(me.status_code, 200, me.text)
+
+        asyncio.run(flow())
+
+    def test_exchange_rejects_foreign_state(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                response = await client.post(
+                    "/auth/oauth/vk/exchange",
+                    json={
+                        "code": "auth-code",
+                        "state": sign_state("other", "nonce"),
+                        "device_id": "d",
+                    },
+                )
+                self.assertEqual(response.status_code, 401, response.text)
+
+        asyncio.run(flow())
 
 
 if __name__ == "__main__":

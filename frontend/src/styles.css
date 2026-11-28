@@ -29,7 +29,49 @@
   --header-h: 66px;
   --tabbar-h: 68px;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --motion: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  
+  /* Keep opacity/color transitions for comprehension */
+  .btn:active,
+  .hero-tab-indicator,
+  .instrument-viewport > div,
+  .flower-circle,
+  .number-eleven .pillar,
+  .number-eleven .base-line,
+  .number-twentytwo .master-shape,
+  .zodiac-sector,
+  .planet-group,
+  .corona-ring,
+  .angles-cross .mc-line,
+  .angles-cross .asc-line,
+  .angles-cross .center-point,
+  .center-group,
+  .center-glow,
+  .center-body,
+  .center-pulse,
+  .center-label,
+  .gate-dot,
+  .kundalini-path,
+  .chakra-point {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
 }
 
 *,
@@ -160,7 +202,15 @@ input {
 }
 
 .page-fade {
-  animation: rise var(--motion) var(--ease) both;
+  animation: rise var(--motion) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* ---------- Brand + top bar ---------- */
@@ -358,7 +408,8 @@ input {
 }
 
 .btn:active {
-  transform: scale(0.985);
+  transform: scale(0.97);
+  transition: transform 160ms var(--ease-out);
 }
 
 .btn-primary {
@@ -436,13 +487,21 @@ input {
   opacity: 0;
   transform: translateY(10px);
   transition:
-    opacity var(--motion) var(--ease),
-    transform var(--motion) var(--ease);
+    opacity var(--motion) var(--ease-out),
+    transform var(--motion) var(--ease-out);
 }
 
 .landing.reveal-ready [data-reveal].is-revealed {
   opacity: 1;
   transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing.reveal-ready [data-reveal] {
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .hero {
@@ -464,7 +523,7 @@ input {
 }
 
 .hero-copy > * {
-  animation: rise var(--motion) var(--ease) both;
+  animation: rise var(--motion) var(--ease-out) both;
 }
 
 .hero-copy > :nth-child(2) {
@@ -481,6 +540,14 @@ input {
 
 .hero-copy > :nth-child(5) {
   animation-delay: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-copy > * {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .hero-title {
@@ -532,7 +599,7 @@ input {
   border-radius: 14px;
   background: var(--pine);
   box-shadow: 0 4px 16px -8px rgba(1, 50, 48, 0.4);
-  transition: transform var(--motion) var(--ease), width var(--motion) var(--ease);
+  transition: transform var(--motion) var(--ease-in-out), width var(--motion) var(--ease-in-out);
   pointer-events: none;
   z-index: 1;
 }
@@ -622,9 +689,27 @@ input {
   width: min(100%, 460px);
   margin: 0 auto;
   aspect-ratio: 1;
-  animation: rise var(--motion) var(--ease) both;
-  animation-delay: 80ms;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--motion) var(--ease-out),
+    transform var(--motion) var(--ease-out);
+  transition-delay: 80ms;
+  @starting-style {
+    opacity: 0;
+    transform: translateY(14px);
+  }
   overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .instrument {
+    transition: none;
+    @starting-style {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
 
 .instrument-viewport {
@@ -636,17 +721,24 @@ input {
 .instrument-viewport > div {
   width: 100%;
   height: 100%;
-  animation: visualEnter 600ms var(--ease) both;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
 }
 
-@keyframes visualEnter {
-  from {
-    opacity: 0;
-    transform: scale(0.95) translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
+@media (prefers-reduced-motion: reduce) {
+  .instrument-viewport > div {
+    transition: none;
+    @starting-style {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
   }
 }
 
@@ -668,21 +760,21 @@ input {
   height: 100%;
 }
 
-/* Flower of Life circles */
+/* Flower of Life circles - entrance only */
 .flower-circle {
   transform-origin: 200px 200px;
-  animation: flowerBloom 3s var(--ease) forwards;
+  animation: flowerBloom 800ms var(--ease-out) forwards;
   opacity: 0;
 }
 
 @keyframes flowerBloom {
   0% {
     opacity: 0;
-    transform: scale(0.3) rotate(0deg);
+    transform: scale(0.95) rotate(0deg);
   }
-  50% {
-    opacity: 0.6;
-    transform: scale(1.05) rotate(180deg);
+  60% {
+    opacity: 0.5;
+    transform: scale(1.02) rotate(180deg);
   }
   100% {
     opacity: 0.4;
@@ -690,37 +782,17 @@ input {
   }
 }
 
-/* Ripple rings - life path waves */
-.ripple-ring {
-  transform-origin: 200px 200px;
-  animation: rippleExpand 3.2s ease-out infinite;
-  opacity: 0;
-}
-
-@keyframes rippleExpand {
-  0% {
-    r: 30;
-    stroke-width: 2;
-    opacity: 0.8;
-  }
-  100% {
-    r: 180;
-    stroke-width: 0;
-    opacity: 0;
-  }
-}
-
-/* Master numbers 11/22 */
+/* Master numbers 11/22 - entrance only */
 .number-eleven .pillar {
   transform-origin: center bottom;
-  animation: pillarRise 800ms var(--ease) forwards;
+  animation: pillarRise 600ms var(--ease-out) forwards;
   opacity: 0;
-  transform: scaleY(0);
+  transform: scaleY(0.95);
 }
 
 .number-eleven .base-line {
   transform-origin: center center;
-  animation: lineDraw 600ms var(--ease) forwards;
+  animation: lineDraw 500ms var(--ease-out) forwards;
   opacity: 0;
   stroke-dasharray: 26;
   stroke-dashoffset: 26;
@@ -741,7 +813,7 @@ input {
 }
 
 .number-twentytwo .master-shape {
-  animation: masterDraw 1.2s var(--ease) forwards;
+  animation: masterDraw 900ms var(--ease-out) forwards;
   opacity: 0;
   stroke-dasharray: 120;
   stroke-dashoffset: 120;
@@ -754,58 +826,7 @@ input {
   }
 }
 
-/* Floating numerical particles */
-.num-particle {
-  transform-origin: 200px 200px;
-  animation: particleOrbit 8s linear infinite;
-  opacity: 0;
-}
-
-@keyframes particleOrbit {
-  0% {
-    opacity: 0;
-    transform: rotate(0deg) translateX(140px) rotate(0deg) scale(0.5);
-  }
-  10% {
-    opacity: 0.8;
-    transform: rotate(36deg) translateX(140px) rotate(-36deg) scale(1);
-  }
-  90% {
-    opacity: 0.8;
-    transform: rotate(324deg) translateX(140px) rotate(-324deg) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(360deg) translateX(140px) rotate(-360deg) scale(0.5);
-  }
-}
-
-/* Golden spiral */
-.golden-spiral {
-  animation: spiralDraw 4s ease-in-out infinite;
-  stroke-dasharray: 300;
-  stroke-dashoffset: 300;
-  opacity: 0;
-}
-
-@keyframes spiralDraw {
-  0% {
-    opacity: 0;
-    stroke-dashoffset: 300;
-  }
-  30% {
-    opacity: 0.3;
-    stroke-dashoffset: 0;
-  }
-  70% {
-    opacity: 0.3;
-    stroke-dashoffset: -300;
-  }
-  100% {
-    opacity: 0;
-    stroke-dashoffset: -600;
-  }
-}
+/* Golden spiral - static, no animation */
 
 /* ===== ASTRO VISUAL ===== */
 
@@ -819,28 +840,17 @@ input {
   height: 100%;
 }
 
-/* Starfield twinkle */
-.star {
-  animation: starTwinkle 3s ease-in-out infinite;
-  opacity: 0.3;
-}
-
-@keyframes starTwinkle {
-  0%, 100% { opacity: 0.2; transform: scale(0.8); }
-  50% { opacity: 1; transform: scale(1.3); }
-}
-
-/* Zodiac wheel sectors */
+/* Zodiac wheel sectors - entrance only */
 .zodiac-sector {
   transform-origin: 0 0;
-  animation: sectorReveal 2s var(--ease) forwards;
+  animation: sectorReveal 1200ms var(--ease-out) forwards;
   opacity: 0;
 }
 
 @keyframes sectorReveal {
   from {
     opacity: 0;
-    transform: rotate(0deg) scale(0.5);
+    transform: rotate(0deg) scale(0.95);
   }
   to {
     opacity: 1;
@@ -848,92 +858,55 @@ input {
   }
 }
 
-.zodiac-glyph {
-  animation: glyphFloat 6s ease-in-out infinite;
-}
+/* Zodiac glyphs - static */
 
-@keyframes glyphFloat {
-  0%, 100% { transform: rotate(0deg) translateY(0); }
-  50% { transform: rotate(0deg) translateY(-3px); }
-}
+/* Orbit rings - static */
 
-/* Orbit rings */
-.orbit-ring {
-  transform-origin: 0 0;
-  animation: orbitPulse 4s ease-in-out infinite;
-  opacity: 0.3;
-}
-
-@keyframes orbitPulse {
-  0%, 100% { opacity: 0.2; stroke-width: 0.5; }
-  50% { opacity: 0.5; stroke-width: 1.2; }
-}
-
-/* Planets orbiting - using data attributes for speed */
+/* Planets - entrance only */
 .planet-group {
   transform-origin: 0 0;
-  animation: planetOrbit linear infinite;
+  animation: planetEnter 800ms var(--ease-out) forwards;
+  opacity: 0;
+  transform: scale(0.95);
 }
 
-.planet-group[data-orbit-speed] {
-  animation-duration: calc(attr(data-orbit-speed) * 1s);
+@keyframes planetEnter {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-.planet-group[data-initial-angle] {
-  transform: rotate(calc(attr(data-initial-angle) * 1deg));
-}
-
-.planet-body {
-  animation: planetPulse 2s ease-in-out infinite;
-}
-
-@keyframes planetOrbit {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-@keyframes planetPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.1); }
-}
-
-/* Sun corona rings */
+/* Sun corona rings - entrance only */
 .corona-ring {
   transform-origin: 0 0;
-  animation: coronaPulse 4s ease-in-out infinite;
+  animation: coronaEnter 1000ms var(--ease-out) forwards;
   opacity: 0;
+  transform: scale(0.95);
 }
 
-@keyframes coronaPulse {
-  0% { r: 24; opacity: 0.2; }
-  50% { r: 48; opacity: 0.05; }
-  100% { r: 24; opacity: 0.2; }
+@keyframes coronaEnter {
+  to {
+    opacity: 0.15;
+    transform: scale(1);
+  }
 }
 
-/* Saturn rings */
-.saturn-rings {
-  animation: ringsRotate 30s linear infinite;
-  transform-origin: center center;
-}
+/* Saturn rings - static */
 
-@keyframes ringsRotate {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-/* Angles cross (ASC/MC) */
+/* Angles cross (ASC/MC) - entrance only */
 .angles-cross .mc-line,
 .angles-cross .asc-line {
-  animation: crossDraw 1.5s var(--ease) forwards;
+  animation: crossDraw 1000ms var(--ease-out) forwards;
   stroke-dasharray: 160;
   stroke-dashoffset: 160;
   opacity: 0;
 }
 
 .angles-cross .center-point {
-  animation: pointPop 500ms var(--ease) forwards 1s;
+  animation: pointPop 400ms var(--ease-out) forwards 800ms;
   opacity: 0;
-  transform: scale(0);
+  transform: scale(0.95);
 }
 
 @keyframes crossDraw {
@@ -950,19 +923,7 @@ input {
   }
 }
 
-/* Aspect lines */
-.aspect-lines line {
-  animation: aspectDraw 3s ease-in-out infinite;
-  stroke-dasharray: 40;
-  stroke-dashoffset: 40;
-  opacity: 0;
-}
-
-@keyframes aspectDraw {
-  0% { opacity: 0; stroke-dashoffset: 40; }
-  50% { opacity: 0.15; stroke-dashoffset: 0; }
-  100% { opacity: 0; stroke-dashoffset: -40; }
-}
+/* Aspect lines - static, low opacity */
 
 /* ===== HUMAN DESIGN VISUAL ===== */
 
@@ -976,47 +937,17 @@ input {
   height: 100%;
 }
 
-/* Body field background */
-.body-field {
-  animation: fieldBreathe 8s ease-in-out infinite;
-}
-
-@keyframes fieldBreathe {
-  0%, 100% { opacity: 0.04; }
-  50% { opacity: 0.08; }
-}
-
-/* Channels - energy flowing */
+/* Channels - static opacity */
 .channel-path {
-  stroke-dasharray: 200;
-  stroke-dashoffset: 200;
-  animation: channelFlow var(--orbit-speed, 3s) ease-in-out infinite;
-  opacity: 0;
+  opacity: 0.5;
 }
 
-@keyframes channelFlow {
-  0% {
-    stroke-dashoffset: 200;
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.7;
-  }
-  80% {
-    opacity: 0.7;
-  }
-  100% {
-    stroke-dashoffset: -200;
-    opacity: 0;
-  }
-}
-
-/* Centers */
+/* Centers - entrance only */
 .center-group {
   transform-origin: center center;
-  animation: centerEnter 800ms var(--ease) forwards;
+  animation: centerEnter 600ms var(--ease-out) forwards;
   opacity: 0;
-  transform: scale(0.3);
+  transform: scale(0.95);
 }
 
 @keyframes centerEnter {
@@ -1026,40 +957,56 @@ input {
   }
 }
 
+/* Center glow ring - entrance only */
 .center-glow {
-  animation: centerGlowPulse 3s ease-in-out infinite;
+  animation: glowEnter 800ms var(--ease-out) forwards;
   transform-origin: center center;
-}
-
-@keyframes centerGlowPulse {
-  0%, 100% { opacity: 0.05; transform: scale(1); }
-  50% { opacity: 0.15; transform: scale(1.2); }
-}
-
-.center-body {
-  animation: centerBreathe 4s ease-in-out infinite;
-  transform-origin: center center;
-}
-
-@keyframes centerBreathe {
-  0%, 100% { transform: scale(1); fill-opacity: 0.15; }
-  50% { transform: scale(1.05); fill-opacity: 0.25; }
-}
-
-.center-pulse {
-  animation: pulseCore 2s ease-in-out infinite;
-  transform-origin: center center;
-}
-
-@keyframes pulseCore {
-  0%, 100% { opacity: 0.3; transform: scale(0.8); }
-  50% { opacity: 0.6; transform: scale(1.2); }
-}
-
-.center-label {
-  animation: labelFade 1s var(--ease) forwards 0.5s;
   opacity: 0;
-  transform: translateY(10px);
+  transform: scale(0.95);
+}
+
+@keyframes glowEnter {
+  to {
+    opacity: 0.08;
+    transform: scale(1);
+  }
+}
+
+/* Center body - entrance only */
+.center-body {
+  animation: bodyEnter 600ms var(--ease-out) forwards;
+  transform-origin: center center;
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+@keyframes bodyEnter {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Center pulse - entrance only */
+.center-pulse {
+  animation: pulseEnter 500ms var(--ease-out) forwards 300ms;
+  transform-origin: center center;
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+@keyframes pulseEnter {
+  to {
+    opacity: 0.4;
+    transform: scale(1);
+  }
+}
+
+/* Center label - entrance only */
+.center-label {
+  animation: labelFade 500ms var(--ease-out) forwards 400ms;
+  opacity: 0;
+  transform: translateY(8px);
 }
 
 @keyframes labelFade {
@@ -1069,76 +1016,52 @@ input {
   }
 }
 
-/* Gate dots around centers */
+/* Gate dots - entrance only */
 .gate-dot {
-  animation: gateOrbit 6s linear infinite;
+  animation: gateEnter 400ms var(--ease-out) forwards;
   transform-origin: center center;
   opacity: 0;
+  transform: scale(0.95);
 }
 
-@keyframes gateOrbit {
-  0% { opacity: 0; transform: rotate(0deg) translateY(-36px) rotate(0deg) scale(0.5); }
-  10% { opacity: 0.8; }
-  90% { opacity: 0.8; }
-  100% { opacity: 0; transform: rotate(360deg) translateY(-36px) rotate(-360deg) scale(0.5); }
+@keyframes gateEnter {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
-/* Central channel / Kundalini */
+/* Central channel / Kundalini - entrance only */
 .kundalini-path {
-  animation: kundaliniFlow 6s ease-in-out infinite;
+  animation: kundaliniEnter 1200ms var(--ease-out) forwards 200ms;
   stroke-dasharray: 400;
   stroke-dashoffset: 400;
-}
-
-@keyframes kundaliniFlow {
-  0% { stroke-dashoffset: 400; opacity: 0.2; }
-  50% { stroke-dashoffset: 0; opacity: 0.4; }
-  100% { stroke-dashoffset: -400; opacity: 0.2; }
-}
-
-.chakra-point {
-  animation: chakraSpin 4s ease-in-out infinite;
-  transform-origin: center center;
-}
-
-@keyframes chakraSpin {
-  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.6; }
-  50% { transform: scale(1.5) rotate(180deg); opacity: 1; }
-}
-
-/* Neutrino stream - particles rising */
-.neutrino-particle {
-  animation: neutrinoRise ease-in-out infinite;
-  transform-origin: center center;
   opacity: 0;
 }
 
-.neutrino-particle[data-drift-x] {
-  --drift-x: attr(data-drift-x);
+@keyframes kundaliniEnter {
+  to {
+    opacity: 0.3;
+    stroke-dashoffset: 0;
+  }
 }
 
-.neutrino-particle[style*="animationDuration"] {
-  animation-duration: attr(style data-animation-duration);
+/* Chakra points - entrance only */
+.chakra-point {
+  animation: chakraEnter 400ms var(--ease-out) forwards;
+  transform-origin: center center;
+  opacity: 0;
+  transform: scale(0.95);
 }
 
-@keyframes neutrinoRise {
-  0% {
-    opacity: 0;
-    transform: translate(0, 0) scale(0.5);
-  }
-  10% {
+@keyframes chakraEnter {
+  to {
     opacity: 0.6;
-    transform: translate(var(--drift-x, 0), -50px) scale(1);
-  }
-  90% {
-    opacity: 0.6;
-    transform: translate(var(--drift-x, 0), -400px) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--drift-x, 0), -450px) scale(0.5);
+    transform: scale(1);
   }
 }
+
+/* Body field - static */
 
 /* ---------- Form ---------- */
 
@@ -1341,7 +1264,16 @@ input {
   pointer-events: auto;
   visibility: hidden;
   --picker-shift: 4px;
-  animation: pickerIn var(--motion) var(--ease) both;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--motion) var(--ease-out),
+    transform var(--motion) var(--ease-out),
+    visibility 0s linear var(--motion);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(var(--picker-shift)) scale(0.97);
+  }
 }
 
 .picker-panel[data-ready='true'] {
@@ -1354,17 +1286,20 @@ input {
 
 .picker-panel:not([data-pointer='true']),
 .picker-layer.is-mobile .picker-panel:not([data-pointer='true']) {
-  animation: none;
-}
-
-@keyframes pickerIn {
-  from {
-    opacity: 0;
-    transform: translateY(var(--picker-shift)) scale(0.97);
-  }
-  to {
+  transition: none;
+  @starting-style {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-panel {
+    transition: none;
+    @starting-style {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
 }
 
@@ -1821,8 +1756,21 @@ body.picker-open {
   background: rgba(1, 50, 48, 0.44);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  animation: fade var(--motion) var(--ease) both;
+  opacity: 1;
+  transition: opacity var(--motion) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+  }
   pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-layer.is-mobile .picker-backdrop {
+    transition: none;
+    @starting-style {
+      opacity: 1;
+    }
+  }
 }
 
 .picker-layer.is-mobile .picker-panel {
@@ -1835,7 +1783,25 @@ body.picker-open {
   padding: 22px clamp(18px, 5vw, 28px) calc(20px + env(safe-area-inset-bottom));
   border-radius: 24px 24px 0 0;
   box-shadow: 0 -20px 60px -20px rgba(1, 50, 48, 0.4);
-  animation: pickerUp var(--motion) var(--ease) both;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--motion) var(--ease-out),
+    transform var(--motion) var(--ease-out);
+  @starting-style {
+    opacity: 0.7;
+    transform: translateY(28px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker-layer.is-mobile .picker-panel {
+    transition: none;
+    @starting-style {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
 
 .picker-layer.is-mobile .picker-title-input {
@@ -1892,17 +1858,6 @@ body.picker-open {
   .picker-layer.is-mobile .calendar-day {
     width: 38px;
     height: 38px;
-  }
-}
-
-@keyframes pickerUp {
-  from {
-    opacity: 0.7;
-    transform: translateY(28px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -2206,12 +2161,17 @@ body.picker-open {
 }
 
 .quote-live {
-  animation: quoteIn var(--motion) var(--ease) both;
+  opacity: 1;
+  transition: opacity var(--motion) var(--ease-out);
+  @starting-style {
+    opacity: 0;
+  }
 }
 
-@keyframes quoteIn {
-  from {
-    opacity: 0;
+@media (prefers-reduced-motion: reduce) {
+  .quote-live {
+    transition: none;
+    opacity: 1;
   }
 }
 
@@ -3235,17 +3195,10 @@ body.picker-open {
 /* ---------- Cabinet Sidebar ---------- */
 
 .kabinet-layout {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 24px;
-}
-
-@media (min-width: 900px) {
-  .kabinet-layout {
-    grid-template-columns: 1fr 260px;
-    gap: 32px;
-    align-items: start;
-  }
+  position: relative;
+  max-width: var(--page);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
 }
 
 .kabinet-main {
@@ -3258,6 +3211,43 @@ body.picker-open {
   height: fit-content;
   max-height: calc(100vh - var(--header-h) - 48px);
   overflow-y: auto;
+  position: absolute;
+  left: calc(var(--gutter) * -1 - 260px);
+  width: 260px;
+}
+
+@media (max-width: 1199px) {
+  .kabinet-sidebar {
+    position: static;
+    left: auto;
+    width: 100%;
+    max-height: none;
+    margin-bottom: 24px;
+    order: -1;
+  }
+}
+
+@media (max-width: 899px) {
+  .kabinet-sidebar-list {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  
+  .kabinet-sidebar-item {
+    justify-content: center;
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+  
+  .kabinet-sidebar-label {
+    display: none;
+  }
+  
+  .kabinet-sidebar-icon {
+    width: 20px;
+    height: 20px.
+  }
 }
 
 .kabinet-sidebar-list {
@@ -3341,35 +3331,6 @@ body.picker-open {
   flex-wrap: wrap;
 }
 
-@media (max-width: 899px) {
-  .kabinet-sidebar {
-    position: static;
-    max-height: none;
-    order: -1;
-  }
-  
-  .kabinet-sidebar-list {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
-  }
-  
-  .kabinet-sidebar-item {
-    justify-content: center;
-    padding: 10px 8px;
-    font-size: 13px;
-  }
-  
-  .kabinet-sidebar-label {
-    display: none;
-  }
-  
-  .kabinet-sidebar-icon {
-    width: 20px;
-    height: 20px;
-  }
-}
-
 /* ---------- Auth sheet ---------- */
 
 .sheet-layer {
@@ -3383,15 +3344,19 @@ body.picker-open {
   background: rgba(1, 50, 48, 0.44);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  animation: fade var(--motion) var(--ease) both;
-}
-
-@keyframes fade {
-  from {
+  opacity: 1;
+  transition: opacity var(--motion) var(--ease-out);
+  @starting-style {
     opacity: 0;
   }
-  to {
-    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-layer {
+    transition: none;
+    @starting-style {
+      opacity: 1;
+    }
   }
 }
 
@@ -3406,17 +3371,24 @@ body.picker-open {
   border-radius: 24px 24px 0 0;
   padding: 28px clamp(20px, 5vw, 32px) calc(24px + env(safe-area-inset-bottom));
   box-shadow: 0 -20px 60px -20px rgba(1, 50, 48, 0.4);
-  animation: sheetUp var(--motion) var(--ease) both;
-}
-
-@keyframes sheetUp {
-  from {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--motion) var(--ease-out),
+    transform var(--motion) var(--ease-out);
+  @starting-style {
     transform: translateY(24px);
     opacity: 0.7;
   }
-  to {
-    transform: translateY(0);
-    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    transition: none;
+    @starting-style {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 }
 
@@ -3647,6 +3619,19 @@ body.picker-open {
   font-size: 11px;
 }
 
+.provider-vk-widget {
+  width: 100%;
+}
+
+.provider-vk-widget:empty {
+  display: none;
+}
+
+.provider-vk-widget iframe {
+  display: block;
+  border-radius: 10px;
+}
+
 .provider-telegram {
   cursor: default;
 }
@@ -3745,17 +3730,24 @@ body.picker-open {
     border-radius: 24px;
     max-height: min(90dvh, 780px);
     padding: 32px 36px;
-    animation: modalUp var(--motion) var(--ease) both;
-  }
-
-  @keyframes modalUp {
-    from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    transition:
+      opacity var(--motion) var(--ease-out),
+      transform var(--motion) var(--ease-out);
+    @starting-style {
       transform: translateY(10px) scale(0.985);
       opacity: 0.8;
     }
-    to {
-      transform: translateY(0) scale(1);
-      opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sheet {
+      transition: none;
+      @starting-style {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
     }
   }
 

@@ -17,25 +17,47 @@ const ROUTES: Record<string, RouteName> = {
   payment: 'payment',
 }
 
-export function parseHash(hash: string): Route {
-  const raw = hash.replace(/^#\/?/, '')
-  const [path, query = ''] = raw.split('?')
-  const params = new URLSearchParams(query)
+function cleanPath(path: string): string {
+  return path.replace(/^#?\/+/, '')
+}
+
+function buildUrl(path: string): string {
+  const target = cleanPath(path)
+  return target ? `/${target}` : '/'
+}
+
+export function parseLocation(pathname: string, search: string): Route {
+  const path = pathname.replace(/^\/+|\/+$/g, '').split('/')[0] ?? ''
+  const params = new URLSearchParams(search)
   return {
     name: ROUTES[path] ?? 'home',
     error: params.get('error'),
   }
 }
 
+/** Старые ссылки вида `/#/kabinet` переводим на `/kabinet`. */
+function migrateLegacyHash(): void {
+  const hash = window.location.hash
+  if (!hash.startsWith('#/')) return
+  const [rawPath, query = ''] = hash.slice(1).split('?')
+  window.history.replaceState(null, '', buildUrl(query ? `${rawPath}?${query}` : rawPath))
+}
+
+function currentRoute(): Route {
+  const { pathname, search } = window.location
+  return parseLocation(pathname, search)
+}
+
 export function useRoute(): Route {
-  const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash))
+  const [route, setRoute] = useState<Route>(() => {
+    migrateLegacyHash()
+    return currentRoute()
+  })
 
   useEffect(() => {
-    const onChange = () => setRoute(parseHash(window.location.hash))
-    window.addEventListener('hashchange', onChange)
+    const onChange = () => setRoute(currentRoute())
     window.addEventListener('popstate', onChange)
     return () => {
-      window.removeEventListener('hashchange', onChange)
       window.removeEventListener('popstate', onChange)
     }
   }, [])
@@ -44,21 +66,20 @@ export function useRoute(): Route {
 }
 
 export function navigate(path: string, options: { replace?: boolean } = {}): void {
-  const target = `#/${path.replace(/^#?\/?/, '')}`
-  if (window.location.hash === target) return
-  if (options.replace) {
-    window.history.replaceState(null, '', target)
-    window.dispatchEvent(new HashChangeEvent('hashchange'))
-    return
-  }
-  window.location.hash = target
+  const target = buildUrl(path)
+  if (`${window.location.pathname}${window.location.search}` === target) return
+  if (options.replace) window.history.replaceState(null, '', target)
+  else window.history.pushState(null, '', target)
+  window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
 export function goBack(fallback: string = ''): void {
   if (window.history.length > 1) {
     window.history.back()
     window.setTimeout(() => {
-      if (window.location.hash.startsWith('#/vhod')) navigate(fallback, { replace: true })
+      if (window.location.pathname.replace(/\/+$/, '') === '/vhod') {
+        navigate(fallback, { replace: true })
+      }
     }, 120)
     return
   }

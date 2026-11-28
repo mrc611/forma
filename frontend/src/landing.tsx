@@ -30,9 +30,47 @@ const SYSTEMS = [
 
 // ===== NUMEROLOGY: Sacred Geometry / Life Path =====
 function NumerologyVisual() {
+  const svgRef = useRef<SVGSVGElement>(null)
+  
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (prefersReduced) return
+    
+    // Subtle ambient: slow pulse on the central master numbers
+    const pillars = svg.querySelectorAll('.pillar')
+    const baseLine = svg.querySelector('.base-line')
+    const masterShape = svg.querySelector('.master-shape')
+    
+    pillars.forEach((el, i) => {
+      el.animate([
+        { transform: 'scaleY(1)', opacity: 1 },
+        { transform: 'scaleY(1.02)', opacity: 0.8 },
+        { transform: 'scaleY(1)', opacity: 1 }
+      ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: i * 500 })
+    })
+    
+    if (baseLine) {
+      baseLine.animate([
+        { opacity: 1 },
+        { opacity: 0.5 },
+        { opacity: 1 }
+      ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: 1000 })
+    }
+    
+    if (masterShape) {
+      masterShape.animate([
+        { opacity: 0.7 },
+        { opacity: 0.4 },
+        { opacity: 0.7 }
+      ], { duration: 5000, easing: 'ease-in-out', iterations: Infinity, delay: 1500 })
+    }
+  }, [])
+  
   return (
     <div className="visual-numerology" aria-hidden="true">
-      <svg viewBox="0 0 400 400" className="numerology-svg">
+      <svg ref={svgRef} viewBox="0 0 400 400" className="numerology-svg">
         <defs>
           <radialGradient id="numGrad1" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.15" />
@@ -59,18 +97,6 @@ function NumerologyVisual() {
           <circle cx="200" cy="200" r={50} className="flower-circle" style={{ animationDelay: '0.9s' }} />
         </g>
 
-        {/* Expanding rings - life path ripple */}
-        <g className="ripple-rings" fill="none" stroke="var(--signal)" strokeWidth="1.5">
-          {[0, 1, 2, 3].map((i) => (
-            <circle
-              key={i}
-              cx="200" cy="200" r={30}
-              className="ripple-ring"
-              style={{ animationDelay: `${i * 0.8}s` }}
-            />
-          ))}
-        </g>
-
         {/* Central number geometry - 11/22 master numbers */}
         <g className="master-numbers" transform="translate(200, 200)">
           {/* Number 11 - two pillars */}
@@ -86,25 +112,7 @@ function NumerologyVisual() {
           </g>
         </g>
 
-        {/* Floating particles - numerical energy */}
-        <g className="num-particles" fill="var(--signal)">
-          {[...Array(12)].map((_, i) => {
-            const angle = (i * 30) * Math.PI / 180
-            const radius = 120 + Math.sin(i * 0.7) * 20
-            return (
-              <circle
-                key={i}
-                cx={200 + radius * Math.cos(angle)}
-                cy={200 + radius * Math.sin(angle)}
-                r={3}
-                className="num-particle"
-                style={{ animationDelay: `${i * 0.1}s`, animationDuration: `${3 + i * 0.2}s` }}
-              />
-            )
-          })}
-        </g>
-
-        {/* Golden ratio spiral hint */}
+        {/* Golden ratio spiral hint - static */}
         <path
           className="golden-spiral"
           d="M200,200 
@@ -128,6 +136,8 @@ function NumerologyVisual() {
 
 // ===== NATAL CHART: Celestial Mechanics / Zodiac Wheel =====
 function AstroVisual() {
+  const svgRef = useRef<SVGSVGElement>(null)
+  
   const planets = [
     { name: 'sun', angle: -90, distance: 0, size: 16, color: 'var(--signal)', orbit: 0, speed: 0 },
     { name: 'mercury', angle: -45, distance: 48, size: 5, color: 'var(--pine-72)', orbit: 48, speed: 4.15 },
@@ -137,10 +147,75 @@ function AstroVisual() {
     { name: 'jupiter', angle: 200, distance: 176, size: 12, color: '#d4a574', orbit: 176, speed: 0.084 },
     { name: 'saturn', angle: 280, distance: 224, size: 10, color: '#f4e4bc', orbit: 224, speed: 0.034 },
   ]
-
+  
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (prefersReduced) return
+    
+    // Subtle ambient: slow starfield twinkle
+    const stars = svg.querySelectorAll('.star')
+    stars.forEach((star) => {
+      const duration = 3000 + Math.random() * 4000
+      star.animate([
+        { opacity: 0.2, transform: 'scale(0.8)' },
+        { opacity: 1, transform: 'scale(1.3)' },
+        { opacity: 0.2, transform: 'scale(0.8)' }
+      ], { duration, easing: 'linear', iterations: Infinity, delay: Math.random() * 2000 })
+    })
+    
+    // Planet orbits using WAAPI - each at their own speed
+    const planetGroups = svg.querySelectorAll('.planet-group[data-orbit-speed]')
+    planetGroups.forEach((group) => {
+      const el = group as HTMLElement
+      const speed = parseFloat(el.getAttribute('data-orbit-speed') || '20')
+      const initialAngle = parseFloat(el.getAttribute('data-initial-angle') || '0')
+      const planetBody = el.querySelector('.planet-body')
+      
+      // Set initial rotation
+      el.style.transform = `rotate(${initialAngle}deg)`
+      
+      // Orbit animation
+      el.animate([
+        { transform: `rotate(${initialAngle}deg)` },
+        { transform: `rotate(${initialAngle + 360}deg)` }
+      ], { duration: speed * 1000, easing: 'linear', iterations: Infinity })
+      
+      // Subtle planet pulse
+      if (planetBody) {
+        planetBody.animate([
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.05)' },
+          { transform: 'scale(1)' }
+        ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: Math.random() * 1000 })
+      }
+    })
+    
+    // Saturn rings slow rotation
+    const saturnRings = svg.querySelector('.saturn-rings')
+    if (saturnRings) {
+      saturnRings.animate([
+        { transform: 'rotate(0deg)' },
+        { transform: 'rotate(360deg)' }
+      ], { duration: 60000, easing: 'linear', iterations: Infinity })
+    }
+    
+    // Sun corona subtle pulse
+    const coronaRings = svg.querySelectorAll('.corona-ring')
+    coronaRings.forEach((ring, i) => {
+      ring.animate([
+        { r: 24, opacity: 0.15 },
+        { r: 40, opacity: 0.03 },
+        { r: 24, opacity: 0.15 }
+      ], { duration: 5000, easing: 'ease-in-out', iterations: Infinity, delay: i * 800 })
+    })
+    
+  }, [])
+  
   return (
     <div className="visual-astro" aria-hidden="true">
-      <svg viewBox="0 0 400 400" className="astro-svg">
+      <svg ref={svgRef} viewBox="0 0 400 400" className="astro-svg">
         <defs>
           <radialGradient id="skyGrad" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="var(--pine)" stopOpacity="0.08" />
@@ -165,7 +240,6 @@ function AstroVisual() {
               cy={Math.random() * 400}
               r={Math.random() * 1.5 + 0.3}
               className="star"
-              style={{ animationDelay: `${Math.random() * 2}s`, animationDuration: `${2 + Math.random() * 3}s` }}
             />
           ))}
         </g>
@@ -214,9 +288,6 @@ function AstroVisual() {
             <g
               key={planet.name}
               className="planet-group"
-              style={{
-                animationDelay: `${Math.random() * 2}s`,
-              }}
               data-orbit-radius={planet.orbit}
               data-orbit-speed={20 / (planet.speed || 0.01)}
               data-initial-angle={planet.angle}
@@ -272,6 +343,8 @@ function AstroVisual() {
 
 // ===== HUMAN DESIGN: BodyGraph / Energy Flow =====
 function DesignVisual() {
+  const svgRef = useRef<SVGSVGElement>(null)
+  
   // 9 Centers with positions (simplified bodygraph layout)
   const centers = [
     { id: 'head', name: 'Голова', cx: 200, cy: 55, r: 22, type: 'pressure', gates: [64, 61, 63] },
@@ -284,7 +357,7 @@ function DesignVisual() {
     { id: 'solar', name: 'Солнечное сплетение', cx: 285, cy: 280, r: 26, type: 'motor', gates: [6, 37, 22, 36, 30, 55, 49] },
     { id: 'root', name: 'Корень', cx: 200, cy: 345, r: 28, type: 'pressure', gates: [53, 60, 52, 19, 39, 41, 58, 38, 54] },
   ]
-
+  
   const channels = [
     { from: 'head', to: 'ajna', gates: [64, 47] },
     { from: 'head', to: 'ajna', gates: [61, 24] },
@@ -306,7 +379,7 @@ function DesignVisual() {
     { from: 'spleen', to: 'root', gates: [32, 54] },
     { from: 'solar', to: 'root', gates: [36, 39] },
   ]
-
+  
   const centerColors = {
     pressure: 'var(--signal)',
     awareness: 'var(--pine)',
@@ -314,10 +387,58 @@ function DesignVisual() {
     identity: '#e8c58d',
     motor: '#d94a2b',
   }
-
+  
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (prefersReduced) return
+    
+    // Subtle ambient: slow body field breathe
+    const bodyField = svg.querySelector('.body-field')
+    if (bodyField) {
+      bodyField.animate([
+        { opacity: 0.04 },
+        { opacity: 0.08 },
+        { opacity: 0.04 }
+      ], { duration: 8000, easing: 'ease-in-out', iterations: Infinity })
+    }
+    
+    // Subtle pulse on centers
+    const centerBodies = svg.querySelectorAll('.center-body')
+    centerBodies.forEach((body, i) => {
+      body.animate([
+        { transform: 'scale(1)', opacity: 0.15 },
+        { transform: 'scale(1.03)', opacity: 0.22 },
+        { transform: 'scale(1)', opacity: 0.15 }
+      ], { duration: 5000, easing: 'ease-in-out', iterations: Infinity, delay: i * 200 })
+    })
+    
+    // Kundalini path subtle flow
+    const kundaliniPath = svg.querySelector('.kundalini-path')
+    if (kundaliniPath) {
+      kundaliniPath.animate([
+        { strokeDashoffset: 400, opacity: 0.2 },
+        { strokeDashoffset: 0, opacity: 0.35 },
+        { strokeDashoffset: -400, opacity: 0.2 }
+      ], { duration: 10000, easing: 'ease-in-out', iterations: Infinity })
+    }
+    
+    // Chakra points gentle pulse
+    const chakraPoints = svg.querySelectorAll('.chakra-point')
+    chakraPoints.forEach((point, i) => {
+      point.animate([
+        { transform: 'scale(1)', opacity: 0.6 },
+        { transform: 'scale(1.3)', opacity: 1 },
+        { transform: 'scale(1)', opacity: 0.6 }
+      ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: i * 300 })
+    })
+    
+  }, [])
+  
   return (
     <div className="visual-design" aria-hidden="true">
-      <svg viewBox="0 0 400 400" className="design-svg">
+      <svg ref={svgRef} viewBox="0 0 400 400" className="design-svg">
         <defs>
           <filter id="centerGlow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="4" result="blur" />
@@ -342,7 +463,7 @@ function DesignVisual() {
           </radialGradient>
         </defs>
 
-        {/* Channels - animated energy flow */}
+        {/* Channels - static, subtle opacity */}
         <g className="channels" fill="none" stroke="url(#channelGrad)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" filter="url(#centerGlow)">
           {channels.map((channel, i) => {
             const from = centers.find(c => c.id === channel.from)!
@@ -352,10 +473,7 @@ function DesignVisual() {
                 key={`${channel.from}-${channel.to}-${i}`}
                 d={`M${from.cx},${from.cy} Q${(from.cx + to.cx) / 2},${(from.cy + to.cy) / 2 - 20} ${to.cx},${to.cy}`}
                 className="channel-path"
-                style={{
-                  animationDelay: `${i * 0.08}s`,
-                  animationDuration: `${2 + Math.random() * 1}s`,
-                }}
+                style={{ opacity: 0.5 }}
               />
             )
           })}
@@ -431,34 +549,11 @@ function DesignVisual() {
 
         {/* Central vertical energy line - Kundalini / Hara line */}
         <g className="central-channel" transform="translate(200, 0)" stroke="var(--signal)" strokeWidth="2" strokeLinecap="round" fill="none">
-          <path d="M0,55 Q0,170 0,240 Q0,300 0,370" className="kundalini-path" strokeDasharray="8 4" opacity="0.3" />
+          <path d="M0,55 Q0,170 0,240 Q0,300 0,370" className="kundalini-path" strokeDasharray="400" strokeDashoffset="400" opacity="0.3" />
           {/* Chakra points along central channel */}
           {[55, 115, 170, 240, 280, 345].map((cy, i) => (
             <circle key={i} cx={0} cy={cy} r={4} fill="var(--signal)" className="chakra-point" style={{ animationDelay: `${i * 0.2}s` }} />
           ))}
-        </g>
-
-        {/* Floating geometric particles - neutrino stream */}
-        <g className="neutrino-stream" fill="var(--signal)" fillOpacity="0.6">
-          {[...Array(20)].map((_, i) => {
-            const startX = Math.random() * 400
-            const startY = 400 + Math.random() * 100
-            const driftX = (Math.random() - 0.5) * 100
-            return (
-              <circle
-                key={i}
-                cx={startX}
-                cy={startY}
-                r={Math.random() * 2 + 1}
-                className="neutrino-particle"
-                style={{
-                  animationDelay: `${Math.random() * 8}s`,
-                  animationDuration: `${6 + Math.random() * 4}s`,
-                }}
-                data-drift-x={driftX}
-              />
-            )
-          })}
         </g>
       </svg>
     </div>
