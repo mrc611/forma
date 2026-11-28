@@ -125,9 +125,8 @@ function parseDateDigits(raw: string) {
 }
 
 function parseTimeDigits(raw: string): { hour: number; minute: number; text: string } | null {
-  let digits = raw.replace(/\D/g, "")
+  const digits = raw.replace(/\D/g, "")
   if (!digits) return null
-  if (digits.length === 4 && Number(digits.slice(0, 2)) > 23) digits = digits.slice(0, 3)
 
   let hour: number
   let minute: number
