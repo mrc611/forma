@@ -138,6 +138,38 @@ class ActivationEmailTests(unittest.TestCase):
 
         asyncio.run(flow())
 
+    def test_smtp_settings_can_come_from_private_env_file(self) -> None:
+        from hd_api.email import send_activation_email
+
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / "smtp.env"
+            env_file.write_text(
+                "HD_SMTP_HOST=611.su\n"
+                "HD_SMTP_PORT=587\n"
+                "HD_SMTP_USER=noreply@611.su\n"
+                "HD_SMTP_PASSWORD=file-secret\n"
+                "HD_SMTP_FROM=noreply@611.su\n",
+                encoding="utf-8",
+            )
+            environ = {
+                "HD_SMTP_ENV_FILE": str(env_file),
+                "HD_SMTP_HOST": "",
+                "HD_SMTP_PORT": "",
+                "HD_SMTP_USER": "",
+                "HD_SMTP_PASSWORD": "",
+                "HD_SMTP_FROM": "",
+            }
+            with (
+                mock.patch.dict(os.environ, environ),
+                mock.patch("hd_api.email.smtplib.SMTP") as smtp,
+            ):
+                client = smtp.return_value.__enter__.return_value
+                send_activation_email("client@example.com", "token")
+                client.login.assert_called_once_with("noreply@611.su", "file-secret")
+                message = client.send_message.call_args.args[0]
+                self.assertEqual(message["From"], "noreply@611.su")
+                self.assertIn("https://611.su/?activate=token", message.get_content())
+
     def test_invite_sender_defaults_to_noreply(self) -> None:
         from hd_api.email import send_staff_invite
 

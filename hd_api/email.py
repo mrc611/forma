@@ -10,10 +10,12 @@ from __future__ import annotations
 import os
 import smtplib
 from email.message import EmailMessage
+from pathlib import Path
 
 DEFAULT_FROM = "noreply@611.su"
 DEFAULT_HOST = "611.su"
 DEFAULT_PORT = 587
+DEFAULT_ENV_FILE = "/var/www/fastuser/data/forma/private/smtp.env"
 
 
 class EmailUnavailable(RuntimeError):
@@ -32,17 +34,38 @@ def activation_url(token: str) -> str:
     return f"{public_origin()}/?activate={token}"
 
 
+def _smtp_file_config() -> dict[str, str]:
+    """Allow a deploy-owned secrets file when systemd env is not writable."""
+    configured = os.getenv("HD_SMTP_ENV_FILE", DEFAULT_ENV_FILE)
+    try:
+        text = Path(configured).read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
 def _smtp_config() -> tuple[str, int, str, str, str]:
-    host = os.getenv("HD_SMTP_HOST", "").strip()
+    file_values = _smtp_file_config()
+
+    def value(name: str, default: str = "") -> str:
+        return os.getenv(name, "").strip() or file_values.get(name, default).strip()
+
+    host = value("HD_SMTP_HOST")
     if not host:
         raise EmailUnavailable("SMTP не настроен — отправьте ссылку вручную.")
     try:
-        port = int(os.getenv("HD_SMTP_PORT", str(DEFAULT_PORT)))
+        port = int(value("HD_SMTP_PORT", str(DEFAULT_PORT)))
     except ValueError:
         port = DEFAULT_PORT
-    user = os.getenv("HD_SMTP_USER", "").strip()
-    password = os.getenv("HD_SMTP_PASSWORD", "")
-    sender = os.getenv("HD_SMTP_FROM", "").strip() or user or DEFAULT_FROM
+    user = value("HD_SMTP_USER")
+    password = value("HD_SMTP_PASSWORD")
+    sender = value("HD_SMTP_FROM") or user or DEFAULT_FROM
     return host, port, user, password, sender
 
 

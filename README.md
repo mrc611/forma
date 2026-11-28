@@ -203,6 +203,7 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_PUBLIC_ORIGIN` | публичный origin фронтенда для OAuth-callback и ссылок-приглашений |
 | `HD_STAFF_IDENTIFIERS` | email/телефон суперпользователей с доступом к `/staff`; по умолчанию `markazhusin@gmail.com` |
 | `HD_SMTP_HOST` / `HD_SMTP_PORT` / `HD_SMTP_USER` / `HD_SMTP_PASSWORD` / `HD_SMTP_FROM` | SMTP для писем активации и приглашений Free Unlimited; отправитель по умолчанию `noreply@611.su`, порт `587` (STARTTLS). Без `HD_SMTP_HOST` ссылка выдаётся вручную |
+| `HD_SMTP_ENV_FILE` | путь к файлу с теми же `HD_SMTP_*` на случай, когда systemd env недоступен; по умолчанию `/var/www/fastuser/data/forma/private/smtp.env` |
 | `HD_YANDEX_CLIENT_ID` / `HD_YANDEX_CLIENT_SECRET` | вход через Яндекс; callback приложения — `https://611.su/`, SPA читает `code` и `state` на главной |
 | `HD_YANDEX_REDIRECT_URI` / `HD_VK_REDIRECT_URI` | явный callback, если приложение провайдера зарегистрировано на другом адресе |
 | `HD_VK_CLIENT_ID` | ID приложения VK ID, обмен кода идёт по PKCE без секрета |
