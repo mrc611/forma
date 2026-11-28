@@ -200,7 +200,7 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_NOTIFICORE_API_KEY` | Live/Test API Key Notificore для SMS-кодов входа |
 | `HD_NOTIFICORE_ORIGINATOR` | альфа-имя отправителя, по умолчанию `Forma` |
 | `HD_NOTIFICORE_BASE_URL` | база REST API, по умолчанию `https://api.notificore.ru/rest` |
-| `OPENROUTER_API_KEY` | ключ OpenRouter для одного запроса на портрет (`POST /portraits/ai-summary`) |
+| `OPENROUTER_API_KEY` | ключ OpenRouter для одного запроса на портрет (`POST /portraits/ai-summary`) или расклад (`POST /tarot/reading`) |
 | `MISTRAL_API_KEY` | запасной ключ Mistral, если OpenRouter не настроен |
 | `FORMA_AI_PROXY` | HTTP-прокси только для AI-запроса, например `http://127.0.0.1:1080` |
 | `HD_AI_MODEL` | модель провайдера, по умолчанию `mistralai/mistral-small-3.2-24b-instruct` (OpenRouter) или `mistral-small-latest` |
@@ -213,11 +213,13 @@ SMS-коды уходят через `POST https://api.notificore.ru/rest/sms/cr
 возвращается в `dev_code` для разработки. Ошибка провайдера не открывает вход по запасному коду.
 
 Блок «Общий вывод» запрашивает модель один раз и кэшируется. В модель уходят только тексты
-утверждений, темы и уровень точности — без имени, даты, города и email. Прокси поднимается
-скриптом `scripts/ai-proxy/install.sh`; он слушает `127.0.0.1` и пропускает через VLESS только
-хосты LLM-провайдеров (`openrouter.ai`, при запасном варианте `api.mistral.ai`), не меняя
-маршруты остального сервера. Если ключ или прокси недоступны, блок показывает нейтральное
-сообщение, не раскрывая детали ошибки.
+утверждений, темы и уровень точности — без имени, даты, города и email. Необязательный «взгляд»
+таро тоже делает ровно один запрос (`POST /tarot/reading`): тема, выпавшие карты и, только если
+пользователь явно включил переключатель, вопрос без email, телефона и ссылок. Формулировка по
+умолчанию остаётся в браузере. Прокси поднимается скриптом `scripts/ai-proxy/install.sh`; он
+слушает `127.0.0.1` и пропускает через VLESS только хосты LLM-провайдеров (`openrouter.ai`, при
+запасном варианте `api.mistral.ai`), не меняя маршруты остального сервера. Если ключ или прокси
+недоступны, блок показывает нейтральное сообщение, не раскрывая детали ошибки.
 
 Без ключей провайдер остаётся в списке, но помечается недоступным: `GET /auth/providers`.
 Callback-адреса для кабинета провайдера — `{HD_PUBLIC_ORIGIN}/auth/oauth/yandex/callback`, для VK —

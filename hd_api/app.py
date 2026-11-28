@@ -134,6 +134,12 @@ class AiSummaryRequest(BaseModel):
     portrait: dict[str, object]
 
 
+class TarotReadingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    context: dict[str, object]
+
+
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -249,6 +255,7 @@ def create_app() -> FastAPI:
         "/charts": (12, 60.0),
         "/portraits": (8, 60.0),
         "/portraits/ai-summary": (3, 60.0),
+        "/tarot/reading": (3, 60.0),
         "/charts/saved": (8, 60.0),
         "/auth/login": (10, 60.0),
         "/auth": (60, 60.0),
@@ -622,6 +629,26 @@ def create_app() -> FastAPI:
         except Exception:
             logger.exception("AI summary failed")
             raise HTTPException(status_code=503, detail="Общий вывод временно недоступен") from None
+
+    @app.post("/tarot/reading")
+    def tarot_reading(body: TarotReadingRequest, request: Request) -> dict[str, object]:
+        """One symbolic AI reading for a tarot spread inside the free explore tab."""
+        _current_user(request)
+        try:
+            from .ai import TAROT_SPREAD_COUNTS, fetch_tarot_reading, sanitize_tarot_context
+
+            context = sanitize_tarot_context(body.context)
+            expected = TAROT_SPREAD_COUNTS.get(context["spread"], 3)
+            if len(context["cards"]) != expected:
+                raise HTTPException(status_code=400, detail="Нужно вытянуть все карты расклада.")
+            return {"reading": fetch_tarot_reading(context)}
+        except HTTPException:
+            raise
+        except Exception:
+            logger.exception("AI tarot reading failed")
+            raise HTTPException(
+                status_code=503, detail="Дополнительный взгляд временно недоступен"
+            ) from None
 
     def _current_user(request: Request):
         from .auth import AuthUnavailable

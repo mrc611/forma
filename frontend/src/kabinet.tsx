@@ -15,6 +15,7 @@ import {
 } from './api'
 import { PortraitDocument } from './portrait-screen'
 import { DestinyMatrixTool } from './destiny-matrix-tool'
+import { TarotTool } from './tarot-tool'
 import { OrderFlow } from './order-flow'
 import { toBirthInput } from './portrait-form'
 import { storePendingOrder } from './order-storage'
@@ -123,6 +124,7 @@ export function Kabinet({
     [latest],
   )
   const [activeSidebar, setActiveSidebar] = useState<'portrait' | 'explore' | 'profile' | 'security' | 'settings'>('portrait')
+  const [exploreTool, setExploreTool] = useState<'matrix' | 'tarot'>('matrix')
   useEffect(() => {
     setActiveSidebar(initialSection)
   }, [initialSection])
@@ -393,17 +395,71 @@ export function Kabinet({
     </section>
   )
 
+  const onExploreKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    let next: 'matrix' | 'tarot' | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = exploreTool === 'matrix' ? 'tarot' : 'matrix'
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = exploreTool === 'matrix' ? 'tarot' : 'matrix'
+    if (event.key === 'Home') next = 'matrix'
+    if (event.key === 'End') next = 'tarot'
+    if (!next) return
+    event.preventDefault()
+    setExploreTool(next)
+    document.querySelector<HTMLButtonElement>(`[data-explore-tab="${next}"]`)?.focus()
+  }
+
   const renderExploreSection = () => (
     <section className="kabinet-section kabinet-explore" id="kabinet-panel-explore" role="tabpanel" aria-labelledby="kabinet-tab-explore" hidden={activeSidebar !== 'explore'}>
       <div className="section-head">
-        <p className="eyebrow">Бесплатно · другие системы</p>
-        <h2 id="kabinet-explore-title">Матрица судьбы как вопрос к себе</h2>
+        <p className="eyebrow">Бесплатно · отдельные инструменты</p>
+        <h2 id="kabinet-explore-title">Исследовать — вне основного портрета</h2>
         <p>
-          22 аркана здесь — 22 жизненные темы, а не прогноз. Инструмент доступен на бесплатном
-          плане: он не меняет основной портрет и не требует оплаты.
+          Матрица судьбы читает дату как жизненные темы. Таро работает с вопросом и выпавшими
+          картами. Это два отдельных языка: они не участвуют в трёх системах Forma и не меняют
+          основной портрет.
         </p>
       </div>
-      <DestinyMatrixTool />
+      <div className="explore-switch" role="tablist" aria-label="Инструменты исследования" onKeyDown={onExploreKeyDown}>
+        <button
+          type="button"
+          id="kabinet-explore-tab-matrix"
+          role="tab"
+          aria-selected={exploreTool === 'matrix'}
+          aria-controls="kabinet-explore-panel-matrix"
+          data-explore-tab="matrix"
+          tabIndex={exploreTool === 'matrix' ? 0 : -1}
+          onClick={() => setExploreTool('matrix')}
+        >
+          Матрица судьбы
+        </button>
+        <button
+          type="button"
+          id="kabinet-explore-tab-tarot"
+          role="tab"
+          aria-selected={exploreTool === 'tarot'}
+          aria-controls="kabinet-explore-panel-tarot"
+          data-explore-tab="tarot"
+          tabIndex={exploreTool === 'tarot' ? 0 : -1}
+          onClick={() => setExploreTool('tarot')}
+        >
+          Таро
+        </button>
+      </div>
+      <div
+        id="kabinet-explore-panel-matrix"
+        role="tabpanel"
+        aria-labelledby="kabinet-explore-tab-matrix"
+        hidden={exploreTool !== 'matrix'}
+      >
+        <DestinyMatrixTool />
+      </div>
+      <div
+        id="kabinet-explore-panel-tarot"
+        role="tabpanel"
+        aria-labelledby="kabinet-explore-tab-tarot"
+        hidden={exploreTool !== 'tarot'}
+      >
+        {user ? <TarotTool user={user} /> : null}
+      </div>
     </section>
   )
 

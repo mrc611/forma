@@ -1,3 +1,4 @@
+import type { TarotContext, TarotReading } from './tarot'
 import type {
   AiSummary,
   BirthInput,
@@ -167,6 +168,17 @@ export async function fetchAiSummary(portrait: PortraitResult): Promise<AiSummar
   if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as { summary: AiSummary }
   return payload.summary
+}
+
+export async function fetchTarotReading(context: TarotContext): Promise<TarotReading> {
+  const response = await fetch('/api/tarot/reading', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ context }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { reading: TarotReading }
+  return payload.reading
 }
 
 export async function fetchProviders(): Promise<Providers> {
