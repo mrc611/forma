@@ -549,7 +549,6 @@ export function Kabinet({
         <div className="kabinet-main">
           {activeSidebar !== 'portrait' && (
             <header className="kabinet-head">
-              <p className="eyebrow">Личный кабинет</p>
               <h1>{activeItem.title}</h1>
               <p className="kabinet-lede">
                 {activeItem.lede}

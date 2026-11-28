@@ -4309,8 +4309,9 @@ body.picker-open {
 
 .sentence-name input {
   width: auto;
-  min-width: 3ch;
-  max-width: calc(100% - 3rem);
+  min-width: 4ch;
+  max-width: 100%;
+  field-sizing: content;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -4323,6 +4324,8 @@ body.picker-open {
   letter-spacing: -0.025em;
   line-height: 1.08;
   outline: none;
+  white-space: nowrap;
+  overflow: visible;
   transition: color 180ms var(--ease);
 }
 
@@ -4340,11 +4343,11 @@ body.picker-open {
   place-items: center;
   flex: none;
   position: absolute;
-  left: calc(100% + 0.2em);
+  left: calc(100% + 0.35em);
   top: 50%;
-  transform: translateY(-50%) scale(0.86);
-  width: 2.1em;
-  height: 2.1em;
+  transform: translateY(-50%) scale(0.9);
+  width: 1.5em;
+  height: 1.5em;
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -4352,13 +4355,12 @@ body.picker-open {
   color: var(--signal-ink);
   cursor: pointer;
   opacity: 0;
-  transform: scale(0.86);
   pointer-events: none;
   transition:
-    opacity 180ms var(--ease),
-    transform 240ms var(--ease-out),
-    background-color 180ms var(--ease),
-    color 180ms var(--ease);
+    opacity 160ms var(--ease),
+    transform 200ms var(--ease-out),
+    background-color 160ms var(--ease),
+    color 160ms var(--ease);
 }
 
 .sentence-check.is-visible {
@@ -4540,8 +4542,15 @@ body.picker-open {
   display: none;
 }
 
+.sentence .place-picker {
+  flex: 1 1 16ch;
+  min-width: 12ch;
+}
+
 .sentence .place-picker input {
-  width: 100%;
+  width: auto;
+  min-width: 12ch;
+  field-sizing: content;
   min-height: 0;
   padding: 0;
   border: 0;
@@ -4552,6 +4561,8 @@ body.picker-open {
   font-size: inherit;
   line-height: inherit;
   outline: none;
+  white-space: nowrap;
+  overflow: visible;
 }
 
 .sentence .place-picker input::placeholder {

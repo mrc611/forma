@@ -624,7 +624,6 @@ export function PortraitForm({
                   placeholder="Ваше имя"
                   required
                   aria-invalid={(name.length > 0 && !nameReady) || undefined}
-                  style={{ width: `${name.length === 0 ? 9 : Math.max(4, name.length + 0.5)}ch` }}
                 />
                 <button
                   className={`sentence-check${nameEditing && nameReady ? ' is-visible' : ''}`}
@@ -638,7 +637,7 @@ export function PortraitForm({
                   aria-hidden={!nameReady}
                   tabIndex={nameReady ? 0 : -1}
                 >
-                  <Check size={18} strokeWidth={2.4} aria-hidden="true" />
+                  <Check size={12} strokeWidth={2.6} aria-hidden="true" />
                 </button>
               </div>
 
