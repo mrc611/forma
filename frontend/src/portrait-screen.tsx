@@ -511,7 +511,9 @@ export function PortraitDocument({
     { id: 'growth', title: 'Зоны роста', claims: preview.growth ?? [] },
     { id: 'week', title: 'Рекомендации на неделю', claims: preview.week ?? [] },
   ].filter((section) => section.claims.length > 0)
-  const sections = isFree ? previewSections : portrait.sections
+  const sections = (isFree ? previewSections : portrait.sections).filter(
+    (section) => section.claims.length > 0,
+  )
   const NameTag = embedded ? 'h2' : 'h1'
   const ChapterTag = embedded ? 'h3' : 'h2'
   const SubTag = embedded ? 'h4' : 'h3'
@@ -681,7 +683,7 @@ export function PortraitDocument({
                   <div className="ai-systems">
                     {aiSummary.systems.map((item) => (
                       <article className="ai-system" key={item.system}>
-                        <h4>{item.title}</h4>
+                        <h4>{SYSTEM_LABELS[item.system] ?? item.title}</h4>
                         <p>{item.text}</p>
                       </article>
                     ))}

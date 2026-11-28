@@ -460,11 +460,13 @@ def build_portrait(
         # получается «нумерология спорит с нумерологией».
         if block_a.system == block_b.system:
             continue
+        system_a = SYSTEM_LABELS_RU[block_a.system]
+        system_a = system_a[:1].upper() + system_a[1:]
+        system_b = SYSTEM_LABELS_RU[block_b.system]
         tensions.append(
             {
                 "text": (
-                    f"{tag_a.capitalize()} ({SYSTEM_LABELS_RU[block_a.system]}) и "
-                    f"{tag_b} ({SYSTEM_LABELS_RU[block_b.system]}): "
+                    f"{system_a} подчёркивает {tag_a}, а {system_b} — {tag_b}: "
                     "обе стороны могут проявляться в разных ситуациях."
                 ),
                 "systems": [block_a.system, block_b.system],
@@ -473,6 +475,8 @@ def build_portrait(
             }
         )
 
+    # Три эксперимента должны представлять разные системы. Если доступных систем
+    # меньше трёх, оставляем столько, сколько есть, вместо повтора одной системы.
     week: list[dict[str, Any]] = []
     used_systems: set[str] = set()
     for block in ordered:
@@ -482,15 +486,6 @@ def build_portrait(
         used_systems.add(block.system)
         if len(week) == MAX_EXPERIMENTS:
             break
-    if len(week) < MAX_EXPERIMENTS:
-        used_keys = {claim["key"] for claim in week}
-        for block in ordered:
-            if len(week) == MAX_EXPERIMENTS:
-                break
-            if block.key in used_keys:
-                continue
-            week.append(_claim(block.experiment, block, "experiment"))
-            used_keys.add(block.key)
 
     themes = []
     for theme_id, title, _sources in THEMES:

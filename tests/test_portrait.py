@@ -206,6 +206,7 @@ def test_portrait_limits_and_no_repeated_blocks_within_a_section() -> None:
     assert len({claim["key"] for claim in strengths}) == len(strengths)
     assert len({claim["key"] for claim in growth}) == len(growth)
     assert len({claim["key"] for claim in week}) == len(week)
+    assert len({claim["system"] for claim in week}) == len(week)
 
 
 def test_growth_includes_open_centers() -> None:
@@ -219,6 +220,7 @@ def test_tensions_use_the_template_from_the_brief() -> None:
     tensions = next(section for section in portrait["sections"] if section["id"] == "tensions")
     for item in tensions["claims"]:
         assert item["tags"] in [list(pair) for pair in TENSION_PAIRS]
+        assert "подчёркивает" in item["text"]
         assert "обе стороны могут проявляться в разных ситуациях" in item["text"]
 
 
