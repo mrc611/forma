@@ -55,6 +55,7 @@ export function AuthSheet({
   const [smsStage, setSmsStage] = useState<'phone' | 'code'>('phone')
   const [smsCode, setSmsCode] = useState('')
   const [smsDevCode, setSmsDevCode] = useState<string | null>(null)
+  const [smsCountdown, setSmsCountdown] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [vkReady, setVkReady] = useState(false)
@@ -203,9 +204,41 @@ export function AuthSheet({
       const result = await sendSmsCode(identifier.trim())
       setSmsDevCode(result.dev_code ?? null)
       setSmsStage('code')
+      setSmsCode('')
+      setSmsCountdown(60)
       setMessage(result.dev_code ? `Код (dev): ${result.dev_code}` : 'Код отправлен на номер.')
     } catch (cause) {
       setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось отправить код.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (smsStage !== 'code' || smsCountdown <= 0) return
+    const timer = window.setInterval(() => {
+      setSmsCountdown((current) => (current > 0 ? current - 1 : 0))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [smsStage, smsCountdown])
+
+  useEffect(() => {
+    if (isPhoneLogin && smsStage === 'code' && smsCode.length === 4 && !busy) {
+      void verifyCode()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [smsCode])
+
+  const verifyCode = async () => {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const session = await verifySmsCode(identifier.trim(), smsCode.trim())
+      onLogin(session)
+    } catch (cause) {
+      setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
+      setSmsCode('')
     } finally {
       setBusy(false)
     }
@@ -219,16 +252,7 @@ export function AuthSheet({
         await requestCode()
         return
       }
-      setBusy(true)
-      setMessage('')
-      try {
-        const session = await verifySmsCode(identifier.trim(), smsCode.trim())
-        onLogin(session)
-      } catch (cause) {
-        setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
-      } finally {
-        setBusy(false)
-      }
+      await verifyCode()
       return
     }
     if (intent === 'register' && password !== confirm) {
@@ -423,25 +447,36 @@ export function AuthSheet({
               </label>
 
               {isPhoneLogin && smsStage === 'code' && (
-                <label className="field-group">
-                  <span className="field-label">Код из SMS</span>
-                  <span className="input-wrap">
-                    <input
-                      id="auth-sms-code"
-                      type="text"
-                      inputMode="numeric"
-                      value={smsCode}
-                      onChange={(event) => setSmsCode(event.target.value.replace(/\\D/g, '').slice(0, 4))}
-                      autoComplete="one-time-code"
-                      placeholder="1234"
-                      maxLength={4}
-                      required
-                    />
-                  </span>
-                  {smsDevCode && (
-                    <span className="field-hint">Dev-код: {smsDevCode}</span>
-                  )}
-                </label>
+                <>
+                  <label className="field-group">
+                    <span className="field-label">Код из SMS</span>
+                    <span className="input-wrap">
+                      <input
+                        id="auth-sms-code"
+                        type="text"
+                        inputMode="numeric"
+                        value={smsCode}
+                        onChange={(event) => setSmsCode(event.target.value.replace(/\\D/g, '').slice(0, 4))}
+                        autoComplete="one-time-code"
+                        placeholder="1234"
+                        maxLength={4}
+                        required
+                      />
+                    </span>
+                    {smsDevCode && (
+                      <span className="field-hint">Dev-код: {smsDevCode}</span>
+                    )}
+                  </label>
+                  <div className="sms-resend">
+                    {smsCountdown > 0 ? (
+                      <span className="field-hint">Запросить новый код через {smsCountdown} с</span>
+                    ) : (
+                      <button type="button" className="link-button" onClick={() => void requestCode()}>
+                        Отправить код ещё раз
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
               {!(intent === 'login' && mode === 'phone') && (
                 <label className="field-group">
