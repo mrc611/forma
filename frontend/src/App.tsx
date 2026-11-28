@@ -356,6 +356,7 @@ export default function App() {
             document.getElementById('plans')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
           }, 140)
         }}
+        onExplore={() => goSection('explore')}
       />
     )
   } else if (viewRoute === 'kabinet') {
@@ -432,6 +433,7 @@ export default function App() {
             <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
             <button type="button" onClick={() => goSection('plans')}>Форматы</button>
             <button type="button" onClick={() => goSection('method')}>Метод</button>
+            <button type="button" onClick={() => goSection('explore')}>Исследовать</button>
             {user && result && <button type="button" onClick={() => navigate('portraits')}>Мой портрет</button>}
           </nav>
           <div className="topbar-actions">
@@ -469,6 +471,7 @@ export default function App() {
                 <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
                 <button type="button" onClick={() => goSection('plans')}>Форматы</button>
                 <button type="button" onClick={() => goSection('method')}>Метод</button>
+                <button type="button" onClick={() => goSection('explore')}>Исследовать себя</button>
               </div>
               <div>
                 <span>Аккаунт</span>

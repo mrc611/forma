@@ -877,6 +877,7 @@ export function PortraitView({
   onCabinet,
   onNeedLogin,
   onUpgrade,
+  onExplore,
 }: {
   result: PortraitResult
   user: SessionUser | null
@@ -886,6 +887,7 @@ export function PortraitView({
   onCabinet: () => void
   onNeedLogin: () => void
   onUpgrade: () => void
+  onExplore: () => void
 }) {
   const [busy, setBusy] = useState<'pdf' | 'save' | null>(null)
   const [message, setMessage] = useState('')
@@ -973,6 +975,14 @@ export function PortraitView({
           </button>
         )}
       </div>
+
+      <button className="destiny-teaser" type="button" onClick={onExplore}>
+        <span>Исследовать себя дальше</span>
+        <span className="destiny-teaser-note">
+          Матрица судьбы — ещё один язык, необязательный и без регистрации
+        </span>
+        <ArrowUpRight size={17} aria-hidden="true" />
+      </button>
 
       {message && (
         <p className="inline-alert result-message" role="status">
