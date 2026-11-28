@@ -222,6 +222,32 @@ PDF собирается на сервере ReportLab с локальным Dej
 старый `#/result` ведёт на `#/portraits`. На мобильном — нижняя панель разделов, шторка
 входа со свайпом вниз и горизонтальные разделы результата со scroll-snap.
 
+## Автодеплой
+
+Production: [611.su](https://611.su). Источник истины — ветка `main` репозитория
+`markazhusin/forma`. После любого push в `main` VDS в течение ~30 секунд проверяет
+`origin/main`, собирает фронтенд и публикует новый релиз.
+
+На сервере это делает `forma-autodeploy.service` + `forma-autodeploy.timer`:
+
+- `git fetch origin main` и сравнение с текущим `HEAD`;
+- `npm ci && npm run build` в `/var/www/fastuser/data/forma-src/frontend`;
+- атомарная публикация `index.html` и ассетов в `/var/www/fastuser/data/www/611.su`;
+- обновление `hd_api`, `hd_core`, `pyproject.toml`, `uv.lock` и `uv sync`;
+- перезапуск `forma-api` и проверка `/healthz`.
+
+При неудачном health-check скрипт откатывает код и `index.html` на предыдущую версию.
+Статус и логи:
+
+```bash
+systemctl status forma-autodeploy.timer
+journalctl -u forma-autodeploy -n 100 --no-pager
+```
+
+Ручной прогон — `systemctl start forma-autodeploy.service`. Скрипт деплоя лежит в
+`scripts/deploy/remote.sh`; серверные данные, `.venv`, эфемериды и `private/` при обновлении
+не перезаписываются.
+
 ## Ограничения первой итерации
 
 - Независимая астрономическая сверка долготы, true node и Design time с Swiss Ephemeris/Moshier
