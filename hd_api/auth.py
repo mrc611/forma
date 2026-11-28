@@ -700,7 +700,7 @@ class AuthStore:
 
     def list_staff(self) -> list[User]:
         """Только суперпользователи с доступом к админке."""
-        return self._list_by_role(ROLE_STAFF, "Не удалось прочитать список суперпользователей.")
+        return self._list_by_role(ROLE_STAFF, "Не удалось прочитать список доступов.")
 
     def list_free_unlimited(self) -> list[User]:
         return self._list_by_role(

@@ -732,7 +732,7 @@ def create_app() -> FastAPI:
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         if user is None:
-            raise HTTPException(status_code=401, detail="Войдите в аккаунт, чтобы открыть кабинет.")
+            raise HTTPException(status_code=401, detail="Войдите в аккаунт, чтобы продолжить.")
         return user
 
     def _library():
@@ -749,9 +749,7 @@ def create_app() -> FastAPI:
         user = _current_user(request)
         try:
             if not is_staff(_store().get_user_by_id(user.id) or user):
-                raise HTTPException(
-                    status_code=403, detail="Доступ только для суперпользователей."
-                )
+                raise HTTPException(status_code=403, detail="Недостаточно прав.")
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return user

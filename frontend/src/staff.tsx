@@ -98,7 +98,7 @@ export function Staff({
       .then((updated) => {
         onUserChange?.(updated)
         setFreeUnlocked(true)
-        setNotice('Free Unlimited подключён. Админка доступна только суперпользователю.')
+        setNotice('Free Unlimited подключён.')
         sessionStorage.removeItem(STAFF_INVITE_KEY)
         return refresh()
       })
@@ -108,6 +108,12 @@ export function Staff({
       })
       .finally(() => setBusy(null))
   }, [user, me?.is_staff, onUserChange, refresh])
+
+  useEffect(() => {
+    if (!user || !me || me.is_staff || busy === 'redeem') return
+    if (freeUnlocked || user.role === 'free_unlimited') return
+    onBack()
+  }, [busy, freeUnlocked, me, onBack, user])
 
   const run = async (key: string, task: () => Promise<void>, success: string) => {
     setBusy(key)
@@ -140,7 +146,7 @@ export function Staff({
         <div className="staff-guest">
           <p className="eyebrow">Служебная зона</p>
           <h1>Админка Forma</h1>
-          <p>Войдите в аккаунт суперпользователя, чтобы управлять доступом.</p>
+          <p>Войдите в аккаунт, чтобы продолжить.</p>
           <button className="btn btn-primary" type="button" onClick={login}>
             Войти <ArrowUpRight size={16} aria-hidden="true" />
           </button>
@@ -161,7 +167,6 @@ export function Staff({
             <h1>Free Unlimited подключён</h1>
             <p>
               Полный портрет и несколько сохранённых портретов доступны в кабинете.
-              Админка доступна только суперпользователю.
             </p>
             {notice && (
               <p className="inline-alert is-success" role="status"><ShieldCheck size={16} aria-hidden="true" /> {notice}</p>
@@ -176,17 +181,13 @@ export function Staff({
     return (
       <main className="kabinet staff">
         <div className="staff-guest">
-          <p className="eyebrow">Служебная зона</p>
-          <h1>Нужна роль суперпользователя</h1>
-          <p>
-            Приглашение Free Unlimited даёт полный доступ в кабинете, но не открывает
-            админку. Если вам нужна админка, обратитесь к суперпользователю.
-          </p>
+          <p className="eyebrow">Кабинет</p>
+          <h1>Возвращаем в кабинет</h1>
           {error && (
             <p className="inline-alert" role="alert"><Info size={16} aria-hidden="true" /> {error}</p>
           )}
           <button className="link-button" type="button" onClick={onBack}>
-            <ArrowLeft size={15} aria-hidden="true" /> На главную
+            <ArrowLeft size={15} aria-hidden="true" /> В кабинет
           </button>
         </div>
       </main>

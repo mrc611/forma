@@ -400,8 +400,7 @@ export function Kabinet({
             <p className="eyebrow">Один портрет на аккаунт</p>
             <h2>Создать ещё портрет</h2>
             <p>
-              В аккаунте уже сохранён один портрет. Кнопка откроет те же данные для пересчёта —
-              второй портрет не создаётся.
+              В аккаунте уже сохранён один портрет. Пересчёт обновит его, а не создаст второй.
             </p>
             <button
               className="btn btn-primary"
@@ -409,7 +408,7 @@ export function Kabinet({
               disabled={!latestDraft}
               onClick={startUpgrade}
             >
-              Создать ещё портрет <ArrowRight size={16} aria-hidden="true" />
+              Пересчитать портрет <ArrowRight size={16} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -518,8 +517,6 @@ export function Kabinet({
   const renderExploreSection = () => (
     <section className="kabinet-section kabinet-explore" id="kabinet-panel-explore" role="tabpanel" aria-labelledby="kabinet-tab-explore" hidden={activeSidebar !== 'explore'}>
       <div className="section-head">
-        <p className="eyebrow">Бесплатно · отдельные инструменты</p>
-        <h2 id="kabinet-explore-title">Исследовать — вне основного портрета</h2>
         <p>
           Матрица судьбы читает дату как жизненные темы. Таро работает с вопросом и выпавшими
           картами. Это два отдельных языка: они не участвуют в трёх системах Forma и не меняют

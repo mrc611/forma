@@ -187,38 +187,29 @@ function ClaimList({ claims }: { claims: PortraitClaim[] }) {
   )
 }
 
-type PassportRow = { label: string; value: string; system?: string }
+type PassportRow = { label: string; value: string }
 
 function passportRows(result: PortraitResult): PassportRow[] {
   const rows: PassportRow[] = []
-  const { numerology, astrology, design, subject } = result
-  if (subject?.name || numerology.primary_writing) {
-    rows.push({
-      label: 'Имя',
-      value: subject?.name || numerology.primary_writing,
-      system: 'numerology',
-    })
-  }
-  rows.push({ label: 'Путь', value: String(numerology.life_path.value ?? '—'), system: 'numerology' })
-  rows.push({ label: 'День', value: String(numerology.birthday_number.value ?? '—'), system: 'numerology' })
+  const { numerology, astrology, design } = result
+  rows.push({ label: 'Путь', value: String(numerology.life_path.value ?? '—') })
+  rows.push({ label: 'День', value: String(numerology.birthday_number.value ?? '—') })
   if (numerology.personal_year.value) {
     rows.push({
       label: 'Личный год',
       value:
         String(numerology.personal_year.value) +
         (numerology.personal_year.year ? ` · ${numerology.personal_year.year}` : ''),
-      system: 'numerology',
     })
   }
   const primary = numerology.names[numerology.primary_name]
   if (primary) {
-    const values: [string, number | undefined][] = [
+    for (const [label, value] of [
       ['Выражение', primary.expression.value],
       ['Стремление души', primary.soul_urge.value],
       ['Личность', primary.personality.value],
-    ]
-    for (const [label, value] of values) {
-      if (value != null) rows.push({ label, value: String(value), system: 'numerology' })
+    ] as const) {
+      if (value != null) rows.push({ label, value: String(value) })
     }
   }
   const planet = (body: string) =>
@@ -232,28 +223,24 @@ function passportRows(result: PortraitResult): PassportRow[] {
   ] as const) {
     const found = planet(body)
     if (found) {
-      rows.push({ label, value: found.sign_name || found.sign, system: 'astrology' })
+      rows.push({ label, value: found.sign_name || found.sign })
     } else if (
       (body === 'sun' && needsTime(result.range, 'sun_sign')) ||
       (body === 'moon' && needsTime(result.range, 'moon_sign'))
     ) {
-      rows.push({ label, value: 'Нужно время рождения', system: 'astrology' })
+      rows.push({ label, value: 'Нужно время рождения' })
     }
   }
   const ascendant = astrology?.angles?.ascendant
   if (ascendant?.formatted || ascendant?.sign_name) {
-    rows.push({
-      label: 'Асцендент',
-      value: ascendant.formatted || ascendant.sign_name || '—',
-      system: 'astrology',
-    })
+    rows.push({ label: 'Асцендент', value: ascendant.formatted || ascendant.sign_name || '—' })
   } else if (result.subject?.time_accuracy !== 'exact') {
-    rows.push({ label: 'Асцендент', value: 'Нужно время рождения', system: 'astrology' })
+    rows.push({ label: 'Асцендент', value: 'Нужно время рождения' })
   }
   if (design?.type) {
-    rows.push({ label: 'Тип', value: TYPE_LABELS[design.type] ?? design.type, system: 'design' })
+    rows.push({ label: 'Тип', value: TYPE_LABELS[design.type] ?? design.type })
   } else if (needsTime(result.range, 'type')) {
-    rows.push({ label: 'Тип', value: 'Нужно время рождения', system: 'design' })
+    rows.push({ label: 'Тип', value: 'Нужно время рождения' })
   }
   if (design?.authority_label_ru || design?.authority) {
     rows.push({
@@ -263,19 +250,15 @@ function passportRows(result: PortraitResult): PassportRow[] {
         AUTHORITY_LABELS[design.authority ?? ''] ||
         design.authority ||
         '—',
-      system: 'design',
     })
   } else if (needsTime(result.range, 'authority')) {
-    rows.push({ label: 'Авторитет', value: 'Нужно время рождения', system: 'design' })
+    rows.push({ label: 'Авторитет', value: 'Нужно время рождения' })
   }
-  if (design?.profile) {
-    rows.push({ label: 'Профиль', value: design.profile, system: 'design' })
-  }
+  if (design?.profile) rows.push({ label: 'Профиль', value: design.profile })
   if (design?.definition) {
     rows.push({
       label: 'Определённость',
       value: DEFINITION_LABELS[design.definition] ?? design.definition,
-      system: 'design',
     })
   }
   return rows
@@ -740,9 +723,6 @@ export function PortraitDocument({
   const [activeSystem, setActiveSystem] = useState(systems[0].id)
   const currentSystem = systems.find((item) => item.id === activeSystem) ?? systems[0]
   const passport = passportRows(result)
-  const passportGroups = ['numerology', 'astrology', 'design']
-    .map((system) => ({ system, rows: passport.filter((row) => row.system === system) }))
-    .filter((group) => group.rows.length > 0)
 
   const aiKey = aiCacheKey(portrait)
   const [aiState, setAiState] = useState<{
@@ -817,7 +797,7 @@ export function PortraitDocument({
     <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
       <header className="portrait-identity">
         <p className="eyebrow">
-          Единый портрет · {PLAN_LABELS[plan] ?? plan} · {portrait.content_version ?? 'v1'}
+          {PLAN_LABELS[plan] ?? plan} · {portrait.content_version ?? 'v1'}
         </p>
         <NameTag>{name}</NameTag>
         <dl className="identity-facts">
@@ -825,6 +805,16 @@ export function PortraitDocument({
           <div><dt>Время</dt><dd>{timeText(result)}</dd></div>
           {city && <div><dt>Город</dt><dd>{city}</dd></div>}
         </dl>
+        {passport.length > 0 && (
+          <dl className="passport-compact" aria-label="Паспорт портрета">
+            {passport.map((row) => (
+              <div className="passport-compact-row" key={row.label}>
+                <dt>{row.label}</dt>
+                <dd>{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {accuracy === 'unknown' && (
           <div className="portrait-unknown" role="note">
             <Info size={17} aria-hidden="true" />
@@ -844,32 +834,10 @@ export function PortraitDocument({
       </header>
 
       <div className="portrait-layout">
-        <aside className="portrait-passport" id="portrait-passport" aria-labelledby="passport-title">
-          <ChapterTag id="passport-title">Паспорт</ChapterTag>
-          <div className="passport-rows">
-            {passportGroups.map((group) => (
-              <section className="passport-group" key={group.system}>
-                <h3 className="passport-group-title">
-                  {SYSTEM_LABELS[group.system] ?? group.system}
-                </h3>
-                <dl className="passport-group-rows">
-                  {group.rows.map((row) => (
-                    <div className="passport-row" key={row.label}>
-                      <dt>{row.label}</dt>
-                      <dd>{row.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
-          </div>
-        </aside>
-
         <div className="portrait-body">
           <nav className="portrait-index" aria-label="Навигация по портрету">
             <span className="portrait-index-label">Разделы</span>
             <ul className="portrait-index-links">
-              <li><IndexLink id="portrait-passport">Паспорт</IndexLink></li>
               <li><IndexLink id="portrait-summary">Один портрет</IndexLink></li>
               {!isFree && <li><IndexLink id="portrait-ai">Общий вывод</IndexLink></li>}
               <li><IndexLink id="portrait-spheres">Сферы жизни</IndexLink></li>
@@ -943,7 +911,7 @@ export function PortraitDocument({
                   </div>
                   <p className="ai-synthesis">{aiSummary.synthesis}</p>
                   <div className="ai-experiments">
-                    <h4>На неделю</h4>
+                    <h4>Что попробовать</h4>
                     <ol>
                       {aiSummary.experiments.map((item, index) => (
                         <li key={index}>{item}</li>
@@ -1198,7 +1166,7 @@ export function PortraitView({
       <button className="destiny-teaser" type="button" onClick={onExplore}>
         <span>Исследовать себя дальше</span>
         <span className="destiny-teaser-note">
-          Матрица судьбы — дополнительный язык в кабинете, доступный бесплатно
+          Отдельные инструменты в кабинете
         </span>
         <ArrowUpRight size={17} aria-hidden="true" />
       </button>

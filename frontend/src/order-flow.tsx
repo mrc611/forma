@@ -104,10 +104,7 @@ export function OrderFlow({
 
           <fieldset className="plan-field name-variant-field">
             <legend>Варианты имени</legend>
-            <p className="form-intro">
-              Учитываются все заполненные написания. Основное можно будет сменить
-              повторным расчётом в кабинете.
-            </p>
+            <p className="form-intro">Учитываются все заполненные написания.</p>
             <div className="form-row">
               <label className="field-group" htmlFor="review-name-short">
                 <span className="field-label">Короткое имя <em>необязательно</em></span>

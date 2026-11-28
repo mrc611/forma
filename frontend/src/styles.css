@@ -6110,6 +6110,38 @@ body.picker-open {
   overflow-wrap: anywhere;
 }
 
+.passport-compact {
+  display: grid;
+  gap: 0;
+  margin: 12px 0 0;
+  border-top: 1px solid var(--pine-12);
+}
+
+.passport-compact-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--pine-06);
+  font-size: 13px;
+}
+
+.passport-compact dt {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pine-72);
+}
+
+.passport-compact dd {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 .portrait-unknown {
   display: flex;
   align-items: flex-start;
@@ -6952,79 +6984,15 @@ body.picker-open {
   overflow-wrap: anywhere;
 }
 
-/* ---------- Portrait breakdown layout (passport + bodies) ---------- */
+/* ---------- Portrait breakdown layout ---------- */
 
 .portrait-layout {
   display: grid;
-  grid-template-areas: 'rail' 'body';
-  align-items: start;
-}
-
-.portrait-passport {
-  grid-area: rail;
-  margin-bottom: 8px;
-}
-
-.portrait-body {
-  grid-area: body;
   min-width: 0;
 }
 
-.portrait-passport h2,
-.portrait-passport h3 {
-  margin-bottom: 10px;
-  font-size: 22px;
-}
-
-.passport-group + .passport-group {
-  margin-top: 12px;
-}
-
-.passport-group-title {
-  margin: 0 0 5px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--signal-ink);
-}
-
-.passport-group-title::before {
-  content: '';
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: var(--signal);
-  vertical-align: 2px;
-}
-
-.passport-group-rows {
-  margin: 0;
-}
-
-.passport-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--pine-06);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.passport-row dt {
-  color: var(--pine-72);
-}
-
-.passport-row dd {
-  margin: 0;
-  font-family: var(--serif);
-  font-weight: 500;
-  text-align: right;
-  overflow-wrap: anywhere;
+.portrait-body {
+  min-width: 0;
 }
 
 .portrait-spheres {
@@ -7103,6 +7071,7 @@ body.picker-open {
   top: calc(var(--header-h) + env(safe-area-inset-top) + 140px);
   z-index: 12;
   display: grid;
+  width: 100%;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   margin: 14px 0 4px;
@@ -7132,20 +7101,6 @@ body.picker-open {
 .portrait-panel {
   padding-top: 14px;
   animation: sentenceReveal 260ms var(--ease-out) both;
-}
-
-@media (min-width: 1000px) {
-  .portrait-layout {
-    grid-template-columns: minmax(0, 1fr) 250px;
-    grid-template-areas: 'body rail';
-    column-gap: 36px;
-  }
-
-  .portrait-passport {
-    position: sticky;
-    top: 120px;
-    margin-bottom: 0;
-  }
 }
 
 .portrait-method {
@@ -7232,27 +7187,6 @@ body.picker-open {
 .portrait-document.is-embedded .portrait-synthesis > h3,
 .portrait-document.is-embedded .portrait-systems > h3 {
   font-size: clamp(24px, 5vw, 30px);
-}
-
-/* In the cabinet the passport stays inside the portrait document, not in separate tabs. */
-.portrait-document.is-embedded .portrait-passport {
-  max-width: 620px;
-  margin-bottom: 0;
-  padding-top: 20px;
-}
-
-.portrait-document.is-embedded .passport-group + .passport-group {
-  margin-top: 24px;
-}
-
-.portrait-document.is-embedded .passport-group-title {
-  margin-bottom: 10px;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.portrait-document.is-embedded .passport-row {
-  padding: 8px 0;
 }
 
 .kabinet-history {
@@ -7720,6 +7654,15 @@ body.picker-open {
   }
 
   .identity-facts dd {
+    text-align: left;
+  }
+
+  .passport-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 28px;
+  }
+
+  .passport-compact dd {
     text-align: left;
   }
 
