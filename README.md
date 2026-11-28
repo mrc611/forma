@@ -200,10 +200,12 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_NOTIFICORE_API_KEY` | Live/Test API Key Notificore для SMS-кодов входа |
 | `HD_NOTIFICORE_ORIGINATOR` | альфа-имя отправителя, по умолчанию `Forma` |
 | `HD_NOTIFICORE_BASE_URL` | база REST API, по умолчанию `https://api.notificore.ru/rest` |
-| `MISTRAL_API_KEY` | ключ Mistral для одного запроса на портрет (`POST /portraits/ai-summary`) |
+| `OPENROUTER_API_KEY` | ключ OpenRouter для одного запроса на портрет (`POST /portraits/ai-summary`) |
+| `MISTRAL_API_KEY` | запасной ключ Mistral, если OpenRouter не настроен |
 | `FORMA_AI_PROXY` | HTTP-прокси только для AI-запроса, например `http://127.0.0.1:1080` |
-| `HD_AI_MODEL` | модель Mistral для общего вывода, по умолчанию `mistral-small-latest` |
-| `FORMA_AI_CACHE_DIR` | каталог кэша ответов по хэшу обезличенного контекста |
+| `HD_AI_MODEL` | модель провайдера, по умолчанию `google/gemini-4-neon` (OpenRouter) или `mistral-small-latest` |
+| `HD_AI_REFERER` | `HTTP-Referer` для OpenRouter, по умолчанию `https://611.su` |
+| `FORMA_AI_CACHE_DIR` | каталог кэша ответов по хэшу провайдера, модели и обезличенного контекста |
 
 SMS-коды уходят через `POST https://api.notificore.ru/rest/sms/create` с заголовком `X-API-KEY`.
 Без `HD_NOTIFICORE_API_KEY` работает локальный mock с кодом `1234` (только вне production);
@@ -213,16 +215,18 @@ SMS-коды уходят через `POST https://api.notificore.ru/rest/sms/cr
 Блок «Общий вывод» запрашивает модель один раз и кэшируется. В модель уходят только тексты
 утверждений, темы и уровень точности — без имени, даты, города и email. Прокси поднимается
 скриптом `scripts/ai-proxy/install.sh`; он слушает `127.0.0.1` и пропускает через VLESS только
-`api.mistral.ai`, не меняя маршруты остального сервера. Если ключ или прокси недоступны, блок
-показывает нейтральное сообщение, не раскрывая детали ошибки.
+хосты LLM-провайдеров (`openrouter.ai`, при запасном варианте `api.mistral.ai`), не меняя
+маршруты остального сервера. Если ключ или прокси недоступны, блок показывает нейтральное
+сообщение, не раскрывая детали ошибки.
 
 Без ключей провайдер остаётся в списке, но помечается недоступным: `GET /auth/providers`.
 Callback-адреса для кабинета провайдера — `{HD_PUBLIC_ORIGIN}/auth/oauth/yandex/callback`, для VK —
 сам `{HD_PUBLIC_ORIGIN}` (или `HD_VK_REDIRECT_URI`). В dev Vite проксирует `/api` и `/auth` на API.
 
-Вход через VK использует VK ID SDK (кнопка One Tap в шторке входа): `GET /auth/oauth/vk/widget`
-отдаёт `app`, `redirect_uri`, подписанный `state` и PKCE `code_challenge`, а код обменивает и открывает
-сессию `POST /auth/oauth/vk/exchange`. Так `state` и `code_verifier` остаются на сервере.
+В шторке входа Яндекс и VK — одинаковые ссылки на `GET /auth/oauth/{provider}/start`: одинаковые
+размеры, заливка, слот логотипа и строчные логотипы сервисов. VK использует PKCE без секрета.
+Серверные `GET /auth/oauth/vk/widget` и `POST /auth/oauth/vk/exchange` оставлены для обратной
+совместимости и тестов, но интерфейс их не вызывает.
 
 Эндпоинты кабинета: `GET /me`, `GET|POST /me/portraits`, `GET|DELETE /me/portraits/{id}`,
 `GET /me/portraits/{id}/pdf`, `GET /me/export`, `DELETE /me`,

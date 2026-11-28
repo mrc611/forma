@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Render an Xray config from a VLESS URL.
 
-The generated SOCKS5 inbound listens on 127.0.0.1 only and routes exclusively
-api.mistral.ai through the VLESS outbound. Nothing else on the server uses it.
+The generated inbound listens on 127.0.0.1 only and routes exclusively the
+configured LLM provider hosts through the VLESS outbound. Nothing else on the
+server uses it.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import sys
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-TARGET_HOST = "api.mistral.ai"
+TARGET_HOSTS = ["api.mistral.ai", "openrouter.ai", "api.openrouter.ai"]
 LISTEN_PORT = 1080
 OUTPUT = Path(os.getenv("XRAY_CONFIG_PATH", "/usr/local/etc/xray/config.json"))
 
@@ -67,11 +68,12 @@ def render(url: str) -> dict:
         "log": {"loglevel": "warning"},
         "inbounds": [
             {
-                "tag": "ai-socks-in",
+                "tag": "http-in",
                 "listen": "127.0.0.1",
                 "port": LISTEN_PORT,
-                "protocol": "socks",
+                "protocol": "http",
                 "settings": {"auth": "noauth", "udp": False},
+                "sniffing": {"enabled": True, "destOverride": ["http", "tls"]},
             }
         ],
         "outbounds": [
@@ -81,8 +83,18 @@ def render(url: str) -> dict:
         ],
         "routing": {
             "rules": [
-                {"type": "field", "domain": [TARGET_HOST], "outboundTag": "vless-out"},
-                {"type": "field", "network": "tcp,udp", "outboundTag": "block"},
+                {
+                    "type": "field",
+                    "inboundTag": ["http-in"],
+                    "domain": TARGET_HOSTS,
+                    "outboundTag": "vless-out",
+                },
+                {
+                    "type": "field",
+                    "inboundTag": ["http-in"],
+                    "network": "tcp,udp",
+                    "outboundTag": "block",
+                },
             ]
         },
     }

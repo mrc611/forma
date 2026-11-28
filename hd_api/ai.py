@@ -18,8 +18,29 @@ from typing import Any
 import httpx
 
 PROMPT_VERSION = "ai-summary-v1"
-MODEL = os.getenv("HD_AI_MODEL", "mistral-small-latest").strip() or "mistral-small-latest"
-ENDPOINT = "https://api.mistral.ai/v1/chat/completions"
+MISTRAL_ENDPOINT = "https://api.mistral.ai/v1/chat/completions"
+OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+DEFAULT_MISTRAL_MODEL = "mistral-small-latest"
+DEFAULT_OPENROUTER_MODEL = "google/gemini-4-neon"
+
+
+def provider_config() -> tuple[str, str, str, str, dict[str, str]]:
+    """Return provider, endpoint, model, API key and extra headers for one call."""
+    openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if openrouter_key:
+        default_model = DEFAULT_OPENROUTER_MODEL
+        model = os.getenv("HD_AI_MODEL", "").strip() or default_model
+        headers = {
+            "HTTP-Referer": os.getenv("HD_AI_REFERER", "").strip() or "https://611.su",
+            "X-Title": "Forma",
+        }
+        return "openrouter", OPENROUTER_ENDPOINT, model, openrouter_key, headers
+    mistral_key = os.getenv("MISTRAL_API_KEY", "").strip()
+    if mistral_key:
+        default_model = DEFAULT_MISTRAL_MODEL
+        model = os.getenv("HD_AI_MODEL", "").strip() or default_model
+        return "mistral", MISTRAL_ENDPOINT, model, mistral_key, {}
+    raise RuntimeError("AI summary is not configured")
 
 SYSTEM_PROMPT = """Вы — редактор раздела «Общий вывод» в сервисе саморефлексии Forma.
 Вам передаётся обезличенный портрет: утверждения нумерологии, натальной карты и Human Design.
@@ -119,8 +140,12 @@ def sanitize_context(portrait: dict[str, Any]) -> dict[str, Any]:
 
 
 def context_hash(context: dict[str, Any]) -> str:
+    provider, _endpoint, model, _key, _headers = provider_config()
     payload = json.dumps(
-        [PROMPT_VERSION, MODEL, context], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        [PROMPT_VERSION, provider, model, context],
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
@@ -215,9 +240,7 @@ def build_user_prompt(context: dict[str, Any]) -> str:
 
 def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
     """Make exactly one LLM call and return a validated, cacheable summary."""
-    api_key = os.getenv("MISTRAL_API_KEY")
-    if not api_key:
-        raise RuntimeError("AI summary is not configured")
+    provider, endpoint, model, api_key, extra_headers = provider_config()
     context = sanitize_context(portrait)
     digest = context_hash(context)
     cached = _cached(digest)
@@ -228,9 +251,10 @@ def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "Accept": "application/json",
+        **extra_headers,
     }
     body = {
-        "model": MODEL,
+        "model": model,
         "temperature": 0.25,
         "max_tokens": 1100,
         "messages": [
@@ -240,7 +264,7 @@ def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
     }
     proxy = os.getenv("FORMA_AI_PROXY") or None
     with httpx.Client(proxy=proxy, timeout=httpx.Timeout(60.0, connect=15.0)) as client:
-        response = client.post(ENDPOINT, headers=headers, json=body)
+        response = client.post(endpoint, headers=headers, json=body)
         response.raise_for_status()
         payload = response.json()
 

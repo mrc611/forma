@@ -82,6 +82,19 @@ def test_prompt_requests_one_json_and_editorial_style():
     assert "нет данных" in prompt
 
 
+def test_openrouter_config_is_used_when_key_is_set(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-key")
+    monkeypatch.setenv("HD_AI_MODEL", "test/model")
+    monkeypatch.setenv("HD_AI_REFERER", "https://example.test")
+    provider, endpoint, model, key, headers = ai.provider_config()
+    assert provider == "openrouter"
+    assert endpoint == "https://openrouter.ai/api/v1/chat/completions"
+    assert model == "test/model"
+    assert key == "openrouter-key"
+    assert headers["HTTP-Referer"] == "https://example.test"
+    assert headers["X-Title"] == "Forma"
+
+
 def test_fetch_ai_summary_calls_provider_once(monkeypatch, tmp_path):
     monkeypatch.setenv("MISTRAL_API_KEY", "test-key")
     monkeypatch.setenv("FORMA_AI_CACHE_DIR", str(tmp_path))
