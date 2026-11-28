@@ -639,7 +639,7 @@ export function PortraitForm({
                       confirmName()
                     }
                   }}
-                  autoComplete="given-name"
+                  autoComplete="off"
                   maxLength={120}
                   placeholder="Ваше имя"
                   required
@@ -754,7 +754,7 @@ export function PortraitForm({
                       setName(event.target.value)
                       if (formError) setFormError('')
                     }}
-                    autoComplete="given-name"
+                    autoComplete="off"
                     maxLength={120}
                     placeholder="Как в свидетельстве"
                     required
