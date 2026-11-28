@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { calculateDestinyMatrix, type DestinyReading } from './destiny-matrix'
+import { calculateDestinyMatrix, DESTINY_ARCANA, type DestinyReading } from './destiny-matrix'
 
 /**
  * A small optional tool: one date, three arcana, three questions.
@@ -56,6 +56,22 @@ export function DestinyMatrixTool() {
           </p>
         )}
       </form>
+
+      <details className="destiny-all">
+        <summary>Все 22 аркана как жизненные темы</summary>
+        <ol className="destiny-all-grid">
+          {DESTINY_ARCANA.map((arcana) => (
+            <li key={arcana.number}>
+              <span className="destiny-all-num">{String(arcana.number).padStart(2, '0')}</span>
+              <div>
+                <strong>{arcana.name}</strong>
+                <span className="destiny-all-theme"> · {arcana.theme}</span>
+                <p>{arcana.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </details>
 
       {reading && (
         <div className="destiny-result" key={reading.date} aria-live="polite">
