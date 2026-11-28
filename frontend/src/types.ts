@@ -285,6 +285,20 @@ export type RangeAnalysis = {
   unstable?: string[]
 }
 
+export type AiSystemReading = {
+  system: string
+  title: string
+  text: string
+}
+
+export type AiSummary = {
+  lead: string
+  systems: AiSystemReading[]
+  synthesis: string
+  experiments: string[]
+  prompt_version?: string
+}
+
 export type PortraitResult = {
   portrait: Portrait
   numerology: Numerology
@@ -294,6 +308,7 @@ export type PortraitResult = {
   range?: RangeAnalysis | null
   subject?: PortraitSubject
   order?: PortraitOrder
+  ai_summary?: AiSummary | null
 }
 
 export type PortraitSummary = {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -10,8 +10,9 @@ import {
   LockKeyhole,
   Save,
 } from 'lucide-react'
-import { downloadPortraitPdf, savePortrait } from './api'
+import { downloadPortraitPdf, fetchAiSummary, savePortrait } from './api'
 import type {
+  AiSummary,
   Astrology,
   Design,
   PortraitClaim,
@@ -117,6 +118,18 @@ const SOURCE_ORDER = ['numerology', 'astrology', 'design']
 
 function systemsOf(items: { system?: string }[]): string[] {
   return SOURCE_ORDER.filter((system) => items.some((item) => item.system === system))
+}
+
+const aiSummaryCache = new Map<string, AiSummary>()
+
+function aiCacheKey(portrait: PortraitResult['portrait']): string {
+  return JSON.stringify([
+    portrait.calc_version,
+    portrait.content_version,
+    portrait.level,
+    portrait.sections,
+    portrait.themes,
+  ])
 }
 
 function SourceLine({ systems }: { systems: string[] }) {
@@ -549,6 +562,32 @@ export function PortraitDocument({
   const passportGroups = ['numerology', 'astrology', 'design']
     .map((system) => ({ system, rows: passport.filter((row) => row.system === system) }))
     .filter((group) => group.rows.length > 0)
+
+  const [aiSummary, setAiSummary] = useState<AiSummary | null>(result.ai_summary ?? null)
+  const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(
+    result.ai_summary ? 'ready' : 'idle',
+  )
+  const aiRequested = useRef(false)
+  useEffect(() => {
+    if (isFree || aiRequested.current || aiSummary) return
+    aiRequested.current = true
+    const key = aiCacheKey(result.portrait)
+    const cached = aiSummaryCache.get(key)
+    if (cached) {
+      setAiSummary(cached)
+      setAiStatus('ready')
+      return
+    }
+    setAiStatus('loading')
+    fetchAiSummary(result)
+      .then((summary) => {
+        aiSummaryCache.set(key, summary)
+        setAiSummary(summary)
+        setAiStatus('ready')
+      })
+      .catch(() => setAiStatus('error'))
+  }, [aiSummary, isFree, result])
+
   return (
     <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
       <header className="portrait-identity">
@@ -632,6 +671,46 @@ export function PortraitDocument({
               </aside>
             )}
           </section>
+
+          {!isFree && (
+            <section className="portrait-ai" aria-labelledby="ai-title">
+              <ChapterTag id="ai-title">Общий вывод</ChapterTag>
+              {aiSummary ? (
+                <>
+                  <p className="ai-lead">{aiSummary.lead}</p>
+                  <div className="ai-systems">
+                    {aiSummary.systems.map((item) => (
+                      <article className="ai-system" key={item.system}>
+                        <h4>{item.title}</h4>
+                        <p>{item.text}</p>
+                      </article>
+                    ))}
+                  </div>
+                  <p className="ai-synthesis">{aiSummary.synthesis}</p>
+                  <div className="ai-experiments">
+                    <h4>На неделю</h4>
+                    <ol>
+                      {aiSummary.experiments.map((item, index) => (
+                        <li key={index}>{item}</li>
+                      ))}
+                    </ol>
+                  </div>
+                  <p className="ai-note">
+                    Текст собран моделью из перечисленных выше утверждений. Он не добавляет новых
+                    фактов и не заменяет разбор по системам.
+                  </p>
+                </>
+              ) : aiStatus === 'loading' ? (
+                <p className="ai-pending">
+                  <LoaderCircle size={16} aria-hidden="true" /> Собираем общий вывод…
+                </p>
+              ) : (
+                <p className="ai-note">
+                  Общий вывод временно недоступен. Полный разбор по системам ниже.
+                </p>
+              )}
+            </section>
+          )}
 
           <section className="portrait-spheres" aria-labelledby="spheres-title">
             <ChapterTag id="spheres-title">Сферы жизни</ChapterTag>

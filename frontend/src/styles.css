@@ -3251,9 +3251,11 @@ body.picker-open {
 @media (max-width: 1199px) {
   .kabinet-sidebar {
     position: fixed;
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
+    height: auto;
     z-index: 40;
     width: 100%;
     max-height: none;
@@ -3292,9 +3294,11 @@ body.picker-open {
 
   .kabinet-sidebar {
     position: fixed;
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
+    height: auto;
     z-index: 40;
     margin: 0;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
@@ -5227,6 +5231,118 @@ body.picker-open {
   font-size: 14px;
   line-height: 1.6;
   color: var(--pine-72);
+}
+
+/* ---------- Shared AI conclusion ---------- */
+
+.portrait-ai {
+  margin-top: clamp(28px, 5vw, 42px);
+  padding: 18px 0 4px;
+  border-top: 1px solid var(--pine-18);
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+.portrait-ai > h2,
+.portrait-ai > h3 {
+  margin: 0;
+}
+
+.ai-lead {
+  max-width: 62ch;
+  margin: 10px 0 0;
+  font-family: var(--serif);
+  font-size: clamp(17px, 3.2vw, 21px);
+  line-height: 1.5;
+  color: var(--pine);
+}
+
+.ai-systems {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.ai-system {
+  padding-top: 10px;
+  border-top: 1px solid var(--pine-12);
+}
+
+.ai-system h4 {
+  margin: 0 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal-ink);
+}
+
+.ai-system p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--pine-72);
+}
+
+.ai-synthesis {
+  max-width: 62ch;
+  margin: 18px 0 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--pine-72);
+}
+
+.ai-experiments {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--pine-06);
+}
+
+.ai-experiments h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pine);
+}
+
+.ai-experiments ol {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--pine-72);
+}
+
+.ai-experiments li::marker {
+  color: var(--signal-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-note,
+.ai-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 62ch;
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--pine-56);
+}
+
+.ai-pending svg {
+  animation: spin 900ms linear infinite;
+}
+
+@media (max-width: 640px) {
+  .ai-systems {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
 }
 
 .portrait-systems-locked {

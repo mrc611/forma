@@ -1,4 +1,5 @@
 import type {
+  AiSummary,
   BirthInput,
   Chart,
   ChartResult,
@@ -148,6 +149,17 @@ export async function createPortrait(input: BirthInput): Promise<PortraitResult>
   })
   if (!response.ok) throw await readError(response)
   return response.json() as Promise<PortraitResult>
+}
+
+export async function fetchAiSummary(portrait: PortraitResult): Promise<AiSummary> {
+  const response = await fetch('/api/portraits/ai-summary', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ portrait }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { summary: AiSummary }
+  return payload.summary
 }
 
 export async function fetchProviders(): Promise<Providers> {

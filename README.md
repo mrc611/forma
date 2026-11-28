@@ -197,6 +197,15 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_YANDEX_CLIENT_ID` / `HD_YANDEX_CLIENT_SECRET` | вход через Яндекс |
 | `HD_VK_CLIENT_ID` | ID приложения VK ID, обмен кода идёт по PKCE без секрета |
 | `HD_TELEGRAM_BOT_TOKEN` / `HD_TELEGRAM_BOT_USERNAME` | Telegram Login Widget |
+| `MISTRAL_API_KEY` | ключ Mistral для одного запроса на портрет (`POST /portraits/ai-summary`) |
+| `FORMA_AI_PROXY` | SOCKS5h-прокси только для AI-запроса, например `socks5h://127.0.0.1:1080` |
+| `FORMA_AI_CACHE_DIR` | каталог кэша ответов по хэшу обезличенного контекста |
+
+Блок «Общий вывод» запрашивает модель один раз и кэшируется. В модель уходят только тексты
+утверждений, темы и уровень точности — без имени, даты, города и email. Прокси поднимается
+скриптом `scripts/ai-proxy/install.sh`; он слушает `127.0.0.1` и пропускает через VLESS только
+`api.mistral.ai`, не меняя маршруты остального сервера. Если ключ или прокси недоступны, блок
+показывает нейтральное сообщение, не раскрывая детали ошибки.
 
 Без ключей провайдер остаётся в списке, но помечается недоступным: `GET /auth/providers`.
 Callback-адреса для кабинета провайдера — `{HD_PUBLIC_ORIGIN}/auth/oauth/yandex/callback`, для VK —

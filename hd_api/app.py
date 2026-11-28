@@ -125,6 +125,12 @@ class SavePortraitRequest(BaseModel):
     consent_version: str = Field(min_length=1, max_length=40)
 
 
+class AiSummaryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    portrait: dict[str, object]
+
+
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -267,6 +273,7 @@ def create_app() -> FastAPI:
         "/places": (20, 60.0),
         "/charts": (12, 60.0),
         "/portraits": (8, 60.0),
+        "/portraits/ai-summary": (3, 60.0),
         "/charts/saved": (8, 60.0),
         "/auth/login": (10, 60.0),
         "/auth": (60, 60.0),
@@ -623,6 +630,16 @@ def create_app() -> FastAPI:
         if design and not design.get("partial") and design.get("activations"):
             result["reading"] = build_interpretation(design)
         return result
+
+    @app.post("/portraits/ai-summary")
+    def ai_summary(body: AiSummaryRequest) -> dict[str, object]:
+        """Build one shared conclusion for a portrait; cached by sanitized context hash."""
+        try:
+            from .ai import fetch_ai_summary
+
+            return {"summary": fetch_ai_summary(body.portrait)}
+        except Exception:
+            raise HTTPException(status_code=503, detail="Общий вывод временно недоступен") from None
 
     def _current_user(request: Request):
         from .auth import AuthUnavailable
