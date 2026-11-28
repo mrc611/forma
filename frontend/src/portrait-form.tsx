@@ -11,7 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { searchPlaces } from './api'
-import { DatePicker, TimePicker } from './date-time-picker'
+import { DatePicker, DateTimePicker, TimePicker } from './date-time-picker'
 import type { BirthInput, Place, PortraitAccuracy, PortraitDraft } from './types'
 
 function padLocalTime(value: string) {
@@ -469,7 +469,7 @@ export function PortraitForm({
     setFormError('')
     if (value === 'unknown') {
       setBirthTime('')
-      setStage(5)
+      setStage((current) => Math.max(current, 4))
       return
     }
     if (!birthTime) {
@@ -652,47 +652,30 @@ export function PortraitForm({
                     {gender === 'female' ? 'родилась' : 'родился'}
                   </button>
                   <span className="sr-only" id="birth-date-label">
-                    Дата рождения
+                    Дата и время рождения
                   </span>
-                  <DatePicker
+                  <DateTimePicker
                     id="birth-date"
                     labelledBy="birth-date-label"
-                    value={birthDate}
+                    dateValue={birthDate}
+                    timeValue={birthTime}
                     max={maxBirthDate}
-                    placeholder="дата рождения"
-                    variant="bare"
-                    onChange={onDateChange}
+                    accuracy={timeAccuracy}
+                    onChangeDate={onDateChange}
+                    onChangeTime={onTimeChange}
+                    onChangeAccuracy={chooseAccuracy}
                   />
-                </div>
-              )}
-
-              {stage >= 3 && (
-                <div className="sentence-part">
-                  {timeAccuracy === 'unknown' ? (
-                    <span className="sentence-word">· время неизвестно</span>
-                  ) : (
-                    <>
-                      <span className="sentence-word">в</span>
-                      <span className="sr-only" id="birth-time-label">
-                        Время рождения
-                      </span>
-                      <TimePicker
-                        id="birth-time"
-                        labelledBy="birth-time-label"
-                        value={birthTime}
-                        placeholder="12:00"
-                        variant="bare"
-                        onChange={onTimeChange}
-                      />
-                    </>
-                  )}
                 </div>
               )}
 
               {stage >= 4 && (
                 <div className="sentence-part">
                   <span className="sentence-word">
-                    {timeAccuracy === 'unknown' ? '· место рождения —' : 'в'}
+                    {timeAccuracy === 'unknown'
+                      ? '· место рождения —'
+                      : selectedPlace
+                        ? `в ${selectedPlace.kind ?? 'городе'}`
+                        : 'в городе'}
                   </span>
                   <label className="sr-only" htmlFor="birth-place">
                     Город и область
@@ -714,33 +697,7 @@ export function PortraitForm({
               {nameReady ? 'Имя заполнено.' : ''}
             </span>
 
-            {stage >= 3 && (
-              <div
-                className="sentence-accuracy"
-                role="radiogroup"
-                aria-label="Точность времени рождения"
-              >
-                <span>точность времени</span>
-                {(
-                  [
-                    ['exact', 'точное'],
-                    ['approximate', '± час'],
-                    ['unknown', 'не знаю'],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={timeAccuracy === value}
-                    className={timeAccuracy === value ? 'is-active' : ''}
-                    onClick={() => chooseAccuracy(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
+
 
             {stage >= 4 && !selectedPlace && timeAccuracy !== 'unknown' && (
               <p className="sentence-hint">
@@ -753,7 +710,7 @@ export function PortraitForm({
               </p>
             )}
 
-            {stage >= 5 ? (
+            {stage >= 5 || (timeAccuracy === 'unknown' && stage >= 4) ? (
               <div className="sentence-finish">
                 {consentRow}
                 {errorAlert}

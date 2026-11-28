@@ -31,10 +31,28 @@ class PlaceResult:
     lon: float
     tz_id: str
     place_id: str
+    kind: str = "городе"
 
 
 def _normalize(value: str) -> str:
     return " ".join(value.replace("ё", "е").replace("Ё", "Е").split()).casefold()
+
+
+def settlement_kind(feature_code: object, population: object, name: str = "") -> str:
+    code = str(feature_code or "").upper()
+    if code in {"PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4", "PPLG"}:
+        return "городе"
+    try:
+        pop = float(population) if population is not None else 0.0
+    except (TypeError, ValueError):
+        pop = 0.0
+    if pop >= 50000:
+        return "городе"
+    if pop >= 5000:
+        return "посёлке"
+    if code == "PPL":
+        return "населённом пункте"
+    return "городе"
 
 
 @dataclass(frozen=True)
@@ -317,6 +335,7 @@ class OpenMeteoClient:
                     lon=lon,
                     tz_id=tz_id,
                     place_id=f"openmeteo-{item.get('id', key)}",
+                    kind=settlement_kind(item.get("feature_code"), item.get("population"), str(item.get("name") or "")),
                 )
             )
             if len(results) >= 6:

@@ -330,6 +330,7 @@ export type Place = {
   lon: number
   tz_id: string
   place_id: string
+  kind?: string
 }
 
 export type PortraitDraft = {

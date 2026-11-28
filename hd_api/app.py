@@ -912,6 +912,7 @@ def create_app() -> FastAPI:
                     "lon": place.lon,
                     "tz_id": place.tz_id,
                     "place_id": place.place_id,
+                    "kind": place.kind,
                 }
                 for place in get_geocoder().search(q)
             ]

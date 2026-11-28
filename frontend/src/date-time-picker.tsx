@@ -1033,3 +1033,253 @@ export function TimePicker({
     </>
   )
 }
+export function DateTimePicker({
+  id,
+  labelledBy,
+  dateValue,
+  timeValue,
+  max,
+  accuracy = "exact",
+  onChangeDate,
+  onChangeTime,
+  onChangeAccuracy,
+}: {
+  id: string
+  labelledBy: string
+  dateValue: string
+  timeValue: string
+  max: string
+  accuracy?: "exact" | "approximate" | "unknown"
+  onChangeDate: (value: string) => void
+  onChangeTime: (value: string) => void
+  onChangeAccuracy: (value: "exact" | "approximate" | "unknown") => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [pointerOpened, setPointerOpened] = useState(false)
+  const wasPointer = usePointerIntent()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const dialogId = `${id}-dialog`
+  const maxDate = parseIso(max) ?? new Date()
+  const selectedDate = parseIso(dateValue)
+  const maxIso = toIso(maxDate)
+  const minIso = `${Math.min(MIN_YEAR, selectedDate?.getFullYear() ?? MIN_YEAR)}-01-01`
+  const [view, setView] = useState(() => startOfMonth(selectedDate ?? maxDate))
+  const [focused, setFocused] = useState(() => dateValue || toIso(maxDate))
+  const [hour, setHour] = useState(() => {
+    const parsed = parseTime(timeValue)
+    return parsed?.hour ?? 12
+  })
+  const [minute, setMinute] = useState(() => {
+    const parsed = parseTime(timeValue)
+    return parsed?.minute ?? 0
+  })
+
+  const close = useCallback(() => setOpen(false), [])
+
+  const openPicker = () => {
+    const base = selectedDate ?? maxDate
+    setView(startOfMonth(base))
+    setFocused(selectedDate ? toIso(selectedDate) : toIso(maxDate))
+    const parsed = parseTime(timeValue)
+    setHour(parsed?.hour ?? 12)
+    setMinute(parsed?.minute ?? 0)
+    setOpen(true)
+  }
+
+  const selectDate = (next: string) => {
+    onChangeDate(next)
+  }
+
+  const confirm = () => {
+    if (accuracy !== "unknown") {
+      onChangeTime(`${pad(hour)}:${pad(minute)}`)
+    }
+    setOpen(false)
+  }
+
+  const cancel = () => {
+    setOpen(false)
+  }
+
+  const viewYear = view.getFullYear()
+  const viewMonth = view.getMonth()
+  const minYear = Math.min(MIN_YEAR, selectedDate?.getFullYear() ?? MIN_YEAR)
+  const maxYear = maxDate.getFullYear()
+  const years: number[] = []
+  for (let year = maxYear; year >= minYear; year -= 1) years.push(year)
+
+  const first = new Date(viewYear, viewMonth, 1, 12)
+  const leading = (first.getDay() + 6) % 7
+  const gridStart = addDays(first, -leading)
+  const days = Array.from({ length: 42 }, (_, index) => addDays(gridStart, index))
+
+  const goToMonth = (year: number, month: number) => {
+    const next = new Date(year, month, 1, 12)
+    setView(next)
+    setFocused(toIso(next))
+  }
+
+  const shiftMonth = (amount: number) => {
+    goToMonth(viewYear, viewMonth + amount)
+  }
+
+  const focusDate = (next: Date) => {
+    const nextIso = toIso(next)
+    if (nextIso > maxIso || nextIso < minIso) return
+    setFocused(nextIso)
+    const nextView = startOfMonth(next)
+    if (nextView.getFullYear() !== viewYear || nextView.getMonth() !== viewMonth) setView(nextView)
+    window.requestAnimationFrame(() => {
+      panelRef.current
+        ?.querySelector<HTMLButtonElement>(`[data-date="${nextIso}"]`)
+        ?.focus({ preventScroll: true })
+    })
+  }
+
+  const onGridKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const iso = (event.target as HTMLElement).dataset.date
+    if (!iso) return
+    const current = parseIso(iso)
+    if (!current) return
+    let next: Date | null = null
+    if (event.key === "ArrowLeft") next = addDays(current, -1)
+    if (event.key === "ArrowRight") next = addDays(current, 1)
+    if (event.key === "ArrowUp") next = addDays(current, -7)
+    if (event.key === "ArrowDown") next = addDays(current, 7)
+    if (!next) return
+    event.preventDefault()
+    focusDate(next)
+  }
+
+  const combinedLabel = selectedDate
+    ? `${formatDate(selectedDate)}${accuracy !== "unknown" ? ", " + (timeValue || `${pad(hour)}:${pad(minute)}`) : ""}`
+    : "дата и время"
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        className={`picker-trigger${selectedDate ? "" : " is-empty"}${open ? " is-open" : ""} is-bare`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? dialogId : undefined}
+        aria-labelledby={labelledBy}
+        onClick={(event) => {
+          setPointerOpened(event.detail > 0 || wasPointer())
+          if (open) setOpen(false)
+          else openPicker()
+        }}
+      >
+        <span>{combinedLabel}</span>
+      </button>
+      <PickerLayer
+        open={open}
+        anchorRef={triggerRef}
+        panelRef={panelRef}
+        dialogId={dialogId}
+        label="Выбор даты и времени рождения"
+        pointerOpened={pointerOpened}
+        onClose={close}
+      >
+        <div className="picker-head">
+          <div className="picker-heading">
+            <p className="picker-kicker">Дата и время рождения</p>
+          </div>
+          <button className="picker-close" type="button" aria-label="Закрыть" onClick={close}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="calendar-nav">
+          <button className="calendar-arrow" type="button" aria-label="Предыдущий месяц" onClick={() => shiftMonth(-1)}>
+            <ChevronLeft size={18} aria-hidden="true" />
+          </button>
+          <div className="calendar-title">
+            <span className="calendar-select">
+              <select aria-label="Месяц" value={viewMonth} onChange={(e) => goToMonth(viewYear, Number(e.target.value))}>
+                {MONTHS.map((month, index) => (
+                  <option key={month} value={index}>{month}</option>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </span>
+            <span className="calendar-select calendar-year">
+              <select aria-label="Год" value={viewYear} onChange={(e) => goToMonth(Number(e.target.value), viewMonth)}>
+                {years.map((year) => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </span>
+          </div>
+          <button className="calendar-arrow" type="button" aria-label="Следующий месяц" onClick={() => shiftMonth(1)}>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="calendar-weekdays" aria-hidden="true">
+          {WEEKDAYS.map((day) => (
+            <span key={day}>{day}</span>
+          ))}
+        </div>
+        <div className="calendar-grid" onKeyDown={onGridKeyDown}>
+          {days.map((day) => {
+            const iso = toIso(day)
+            const outside = day.getMonth() !== viewMonth
+            const disabled = iso > maxIso || iso < minIso
+            const selected = iso === dateValue
+            return (
+              <button
+                key={iso}
+                type="button"
+                className={`calendar-day${outside ? " is-outside" : ""}${selected ? " is-selected" : ""}`}
+                data-date={iso}
+                tabIndex={iso === focused ? 0 : -1}
+                aria-label={formatDate(day)}
+                aria-pressed={selected}
+                disabled={disabled}
+                onClick={() => selectDate(iso)}
+              >
+                {day.getDate()}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="date-time-combined-time">
+          <div className="time-wheels">
+            <TimeWheel label="Часы" max={23} value={hour} onChange={setHour} />
+            <TimeWheel label="Минуты" max={59} value={minute} onChange={setMinute} />
+          </div>
+        </div>
+
+        <div className="sentence-accuracy" role="radiogroup" aria-label="Точность времени рождения" style={{ marginTop: 12 }}>
+          <span>точность времени</span>
+          {(["exact", "approximate", "unknown"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={accuracy === value}
+              className={accuracy === value ? "is-active" : ""}
+              onClick={() => onChangeAccuracy(value)}
+            >
+              {value === "exact" ? "точное" : value === "approximate" ? "± час" : "не знаю"}
+            </button>
+          ))}
+        </div>
+
+        <div className="picker-actions">
+          <button className="picker-cancel" type="button" onClick={cancel}>
+            Отмена
+          </button>
+          <button className="btn btn-primary picker-confirm" type="button" onClick={confirm}>
+            Готово
+          </button>
+        </div>
+      </PickerLayer>
+    </>
+  )
+}
