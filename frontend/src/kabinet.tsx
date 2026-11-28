@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpRight, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowUpRight, Download, FileText, KeyRound, LogOut, Pencil, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import {
   createPortrait,
   deleteAccount,
@@ -93,6 +93,7 @@ export function Kabinet({
   const [profilePhone, setProfilePhone] = useState(user?.phone ?? '')
   const [profileEmail, setProfileEmail] = useState(user?.email ?? '')
   const [profileBusy, setProfileBusy] = useState<'phone' | 'email' | 'vk' | null>(null)
+  const [editingField, setEditingField] = useState<'phone' | 'email' | null>(null)
   const [profileMessage, setProfileMessage] = useState('')
   const [profileError, setProfileError] = useState('')
 
@@ -402,40 +403,62 @@ export function Kabinet({
         <div className="profile-row">
           <label className="field-group" htmlFor="profile-email">
             <span className="field-label">Email</span>
-            <span className="input-wrap">
+            <span className="input-wrap profile-input-wrap">
               <input
                 id="profile-email"
                 type="email"
                 value={profileEmail}
                 onChange={(event) => setProfileEmail(event.target.value)}
+                readOnly={editingField !== 'email'}
                 autoComplete="email"
                 maxLength={254}
               />
+              <button
+                type="button"
+                className="profile-edit-btn"
+                aria-label="Редактировать email"
+                onClick={() => setEditingField('email')}
+              >
+                <Pencil size={15} aria-hidden="true" />
+              </button>
             </span>
           </label>
-          <button className="btn btn-quiet" type="button" onClick={() => void saveEmail()} disabled={profileBusy === 'email'}>
-            {profileBusy === 'email' ? 'Сохраняем…' : 'Сохранить email'}
-          </button>
+          {editingField === 'email' && (
+            <button className="btn btn-quiet" type="button" onClick={() => { void saveEmail(); setEditingField(null) }} disabled={profileBusy === 'email'}>
+              {profileBusy === 'email' ? 'Сохраняем…' : 'Сохранить'}
+            </button>
+          )}
         </div>
 
         <div className="profile-row">
           <label className="field-group" htmlFor="profile-phone">
             <span className="field-label">Телефон</span>
-            <span className="input-wrap">
+            <span className="input-wrap profile-input-wrap">
               <input
                 id="profile-phone"
                 type="tel"
                 value={profilePhone}
                 onChange={(event) => setProfilePhone(event.target.value)}
+                readOnly={editingField !== 'phone'}
                 autoComplete="tel"
                 maxLength={32}
                 placeholder="+7 999 123-45-67"
               />
+              <button
+                type="button"
+                className="profile-edit-btn"
+                aria-label="Редактировать телефон"
+                onClick={() => setEditingField('phone')}
+              >
+                <Pencil size={15} aria-hidden="true" />
+              </button>
             </span>
           </label>
-          <button className="btn btn-quiet" type="button" onClick={() => void savePhone()} disabled={profileBusy === 'phone'}>
-            {profileBusy === 'phone' ? 'Сохраняем…' : 'Сохранить телефон'}
-          </button>
+          {editingField === 'phone' && (
+            <button className="btn btn-quiet" type="button" onClick={() => { void savePhone(); setEditingField(null) }} disabled={profileBusy === 'phone'}>
+              {profileBusy === 'phone' ? 'Сохраняем…' : 'Сохранить'}
+            </button>
+          )}
         </div>
 
         <div className="profile-row profile-row--provider">
@@ -511,13 +534,15 @@ export function Kabinet({
         </aside>
 
         <div className="kabinet-main">
-          <header className="kabinet-head">
-            <p className="eyebrow">Личный кабинет</p>
-            <h1>{activeItem.title}</h1>
-            <p className="kabinet-lede">
-              {activeItem.lede}
-            </p>
-          </header>
+          {activeSidebar !== 'portrait' && (
+            <header className="kabinet-head">
+              <p className="eyebrow">Личный кабинет</p>
+              <h1>{activeItem.title}</h1>
+              <p className="kabinet-lede">
+                {activeItem.lede}
+              </p>
+            </header>
+          )}
 
           {renderPortraitSection()}
           {renderProfileSection()}

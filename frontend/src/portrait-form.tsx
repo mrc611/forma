@@ -406,6 +406,7 @@ export function PortraitForm({
   const [stage, setStage] = useState(() => initialSentenceStage(initial))
   const [gender, setGender] = useState<'male' | 'female'>(() => inferGender(initial?.name ?? ''))
   const [genderTouched, setGenderTouched] = useState(false)
+  const [nameEditing, setNameEditing] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
 
   const nameReady = name.trim().length >= 2
@@ -582,10 +583,12 @@ export function PortraitForm({
       className={`form-card${largeName && !sentence ? ' has-large-name' : ''}${sentence ? ' is-sentence' : ''} ${className}`.trim()}
       id={id}
     >
-      <div className="form-head">
-        <h2 className="form-title">{title}</h2>
-        <p className="form-intro">{intro}</p>
-      </div>
+      {title || intro ? (
+        <div className="form-head">
+          {title ? <h2 className="form-title">{title}</h2> : null}
+          {intro ? <p className="form-intro">{intro}</p> : null}
+        </div>
+      ) : null}
 
       <form
         onSubmit={handleSubmit}
@@ -605,7 +608,11 @@ export function PortraitForm({
                   id="birth-name"
                   value={name}
                   onChange={(event) => onNameChange(event.target.value)}
-                  onBlur={confirmName}
+                  onFocus={() => setNameEditing(true)}
+                  onBlur={() => {
+                    setNameEditing(false)
+                    confirmName()
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault()
@@ -620,7 +627,7 @@ export function PortraitForm({
                   style={{ width: `${name.length === 0 ? 9 : Math.max(4, name.length + 0.5)}ch` }}
                 />
                 <button
-                  className={`sentence-check${nameReady ? ' is-visible' : ''}${stage >= 2 && nameReady ? ' is-confirmed' : ''}`}
+                  className={`sentence-check${nameEditing && nameReady ? ' is-visible' : ''}`}
                   type="button"
                   onClick={confirmName}
                   aria-label={
