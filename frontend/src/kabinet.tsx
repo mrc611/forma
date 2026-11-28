@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowUpRight, Check, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
   deleteAccount,
@@ -425,15 +426,14 @@ export function Kabinet({
           <label className="field-group" htmlFor="profile-phone">
             <span className="field-label">Телефон</span>
             <span className="input-wrap profile-input-wrap">
-              <input
+              <IMaskInput
                 id="profile-phone"
-                type="tel"
+                mask="+7 (000) 000-00-00"
                 value={profilePhone}
-                onChange={(event) => setProfilePhone(event.target.value)}
+                onAccept={(value: string) => setProfilePhone(value)}
                 onBlur={() => void savePhone()}
                 autoComplete="tel"
-                maxLength={32}
-                placeholder="+7 999 123-45-67"
+                placeholder="+7 (999) 123-45-67"
               />
               {profilePhone.trim() && (
                 <span className="profile-check" aria-hidden="true">

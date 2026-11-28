@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { IMaskInput } from 'react-imask'
 import { ArrowRight, Info, LoaderCircle, LockKeyhole, X } from 'lucide-react'
 import {
   ApiError,
@@ -344,22 +345,29 @@ export function AuthSheet({
                   {intent === 'register' || mode === 'email' ? 'Почта' : 'Телефон'}
                 </span>
                 <span className="input-wrap">
-                  <input
-                    id="auth-identifier"
-                    type={intent === 'register' || mode === 'email' ? 'email' : 'tel'}
-                    value={identifier}
-                    onChange={(event) => setIdentifier(event.target.value)}
-                    autoComplete={
-                      intent === 'register' ? 'email' : mode === 'phone' ? 'tel' : 'username'
-                    }
-                    inputMode={intent === 'register' || mode === 'email' ? 'email' : 'tel'}
-                    placeholder={
-                      intent === 'register' || mode === 'email'
-                        ? 'you@example.com'
-                        : 'Например, +7 999 123-45-67'
-                    }
-                    required
-                  />
+                  {intent === 'register' || mode === 'email' ? (
+                    <input
+                      id="auth-identifier"
+                      type="email"
+                      value={identifier}
+                      onChange={(event) => setIdentifier(event.target.value)}
+                      autoComplete={intent === 'register' ? 'email' : 'username'}
+                      inputMode="email"
+                      placeholder="you@example.com"
+                      required
+                    />
+                  ) : (
+                    <IMaskInput
+                      id="auth-identifier"
+                      mask="+7 (000) 000-00-00"
+                      value={identifier}
+                      onAccept={(value: string) => setIdentifier(value)}
+                      autoComplete="tel"
+                      inputMode="tel"
+                      placeholder="+7 (999) 123-45-67"
+                      required
+                    />
+                  )}
                 </span>
               </label>
               <label className="field-group">

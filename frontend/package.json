@@ -12,7 +12,8 @@
   "dependencies": {
     "lucide-react": "^0.577.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-imask": "^7.6.1"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
