@@ -34,6 +34,21 @@ TAROT_TOPICS = {
 }
 TAROT_SPREAD_COUNTS = {"day": 1, "three": 3, "cross": 10}
 
+TAROT_MAJORS = (
+    "Шут", "Маг", "Жрица", "Императрица", "Император", "Иерофант", "Влюблённые",
+    "Колесница", "Сила", "Отшельник", "Колесо Фортуны", "Справедливость",
+    "Повешенный", "Смерть", "Умеренность", "Дьявол", "Башня", "Звезда", "Луна",
+    "Солнце", "Суд", "Мир",
+)
+TAROT_SUITS = ("Жезлы", "Чаши", "Мечи", "Пентакли")
+TAROT_RANKS = (
+    "Туз", "Двойка", "Тройка", "Четвёрка", "Пятёрка", "Шестёрка", "Семёрка",
+    "Восьмёрка", "Девятка", "Десятка", "Паж", "Рыцарь", "Королева", "Король",
+)
+TAROT_CARD_NAMES = frozenset(
+    TAROT_MAJORS + tuple(f"{rank} {suit}" for suit in TAROT_SUITS for rank in TAROT_RANKS)
+)
+
 
 def provider_config() -> tuple[str, str, str, str, dict[str, str]]:
     """Return provider, endpoint, model, API key and extra headers for one call."""
@@ -386,7 +401,7 @@ def sanitize_tarot_context(context: dict[str, Any]) -> dict[str, Any]:
         name = str(item.get("name") or "").strip()[:100]
         meaning = str(item.get("meaning") or "").strip()[:220]
         orientation = "reversed" if item.get("orientation") == "reversed" else "upright"
-        if position and name and meaning:
+        if position and name in TAROT_CARD_NAMES and meaning:
             cards.append(
                 {
                     "position": position,

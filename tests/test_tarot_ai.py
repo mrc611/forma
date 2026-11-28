@@ -79,6 +79,10 @@ def test_sanitize_tarot_context_scrubs_contacts_and_keeps_card_facts():
     assert [card["name"] for card in context["cards"]] == ["Маг", "Жрица"]
     assert context["cards"][1]["orientation"] == "reversed"
 
+    injected = _context()
+    injected["cards"][0]["name"] = "Анна"
+    assert len(ai.sanitize_tarot_context(injected)["cards"]) == 1
+
 
 def test_tarot_prompt_forbids_prediction_and_personal_data():
     assert "ровно один JSON-объект" in ai.TAROT_SYSTEM_PROMPT
