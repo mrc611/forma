@@ -192,8 +192,6 @@ export function AuthSheet({
     }
   }, [initialIntent, open])
 
-  if (!open) return null
-
   const isPhoneLogin = intent === 'login' && mode === 'phone'
 
   const requestCode = async () => {
@@ -229,8 +227,10 @@ export function AuthSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [smsCode])
 
+  const verifyingRef = useRef(false)
   const verifyCode = async () => {
-    if (busy) return
+    if (busy || verifyingRef.current) return
+    verifyingRef.current = true
     setBusy(true)
     setMessage('')
     try {
@@ -240,6 +240,7 @@ export function AuthSheet({
       setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
       setSmsCode('')
     } finally {
+      verifyingRef.current = false
       setBusy(false)
     }
   }
@@ -321,6 +322,8 @@ export function AuthSheet({
   const vkEnabled = providers?.vk ?? false
   const telegramEnabled = Boolean(providers?.telegram && providers.telegram_bot)
   const hasProviders = yandexEnabled || vkEnabled || telegramEnabled
+
+  if (!open) return null
 
   return (
     <div className="sheet-layer" role="presentation" onClick={onClose}>
@@ -457,6 +460,12 @@ export function AuthSheet({
                         inputMode="numeric"
                         value={smsCode}
                         onChange={(event) => setSmsCode(event.target.value.replace(/\\D/g, '').slice(0, 4))}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            if (smsCode.length === 4 && !busy) void verifyCode()
+                          }
+                        }}
                         autoComplete="one-time-code"
                         placeholder="1234"
                         maxLength={4}
