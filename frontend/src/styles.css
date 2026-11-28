@@ -1252,7 +1252,8 @@ input {
 .picker-panel {
   position: fixed;
   z-index: 1;
-  width: 348px;
+  width: 460px;
+  max-width: calc(100vw - 24px);
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -3341,6 +3342,42 @@ body.picker-open {
 .btn-danger:hover:not(:disabled) {
   background: #991b1b;
   border-color: #991b1b;
+}
+
+.picker-combined-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.picker-combined-date .calendar-grid {
+  margin-top: 4px;
+}
+
+.picker-combined-time {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding-top: 4px;
+}
+
+.picker-combined-time .time-wheels {
+  justify-content: center;
+}
+
+.picker-combined-time .sentence-accuracy {
+  justify-content: center;
+}
+
+@media (max-width: 520px) {
+  .picker-combined-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .picker-panel {
+    width: calc(100vw - 24px);
+  }
 }
 
 /* ---------- Cabinet Sidebar ---------- */
