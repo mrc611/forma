@@ -7,9 +7,17 @@ import { Landing } from './landing'
 import { Payment } from './payment'
 import { PortraitView } from './portrait-screen'
 import { Staff } from './staff'
-import { clearPendingOrder, readPendingOrder, type PendingOrder } from './order-storage'
+import {
+  clearPendingOrder,
+  clearSelectedPlan,
+  readPendingOrder,
+  readSelectedPlan,
+  storePlanIntent,
+  storeSelectedPlan,
+  type PendingOrder,
+} from './order-storage'
 import { goBack, navigate, useRoute } from './router'
-import type { PortraitDraft, PortraitResult, SessionUser } from './types'
+import type { PortraitDraft, PortraitPlan, PortraitResult, SessionUser } from './types'
 
 const PORTRAIT_KEY = 'forma.portrait.v2'
 const SAVED_KEY = 'forma.portrait.saved.v2'
@@ -184,6 +192,17 @@ export default function App() {
         setOAuthPending(false)
         setSessionChecked(true)
         setSessionKnown(true)
+        const plan = readSelectedPlan()
+        if (plan && plan !== 'free' && session.entitlement !== 'extended') {
+          const order = storePlanIntent(plan)
+          setPendingOrder(order)
+          navigate('payment', { replace: true })
+          return
+        }
+        if (plan === 'free') {
+          clearPendingOrder()
+          setPendingOrder(null)
+        }
         let target: BaseRoute = baseRoute.current === 'home' ? 'kabinet' : baseRoute.current
         if (target === 'portraits') target = 'kabinet'
         if (target === 'payment' && !readPendingOrder()) target = 'kabinet'
@@ -276,6 +295,17 @@ export default function App() {
       setUser(session)
       setSessionKnown(true)
       setRefreshKey((key) => key + 1)
+      const plan = readSelectedPlan()
+      if (plan && plan !== 'free' && session.entitlement !== 'extended') {
+        const order = storePlanIntent(plan)
+        setPendingOrder(order)
+        navigate('payment')
+        return
+      }
+      if (plan === 'free') {
+        clearPendingOrder()
+        setPendingOrder(null)
+      }
       let target: BaseRoute = baseRoute.current === 'home' ? 'kabinet' : baseRoute.current
       if (target === 'portraits' && !result) target = 'kabinet'
       if (target === 'payment' && !pendingOrder) target = 'kabinet'
@@ -293,11 +323,14 @@ export default function App() {
       clearPortraitSession()
       clearDraft()
       clearPendingOrder()
+      clearSelectedPlan()
       navigate('', { replace: true })
     }
   }, [clearDraft, clearPortraitSession])
 
-  const openLogin = useCallback(() => {
+  const openLogin = useCallback((plan?: PortraitPlan) => {
+    if (plan) storeSelectedPlan(plan)
+    else clearSelectedPlan()
     setAuthIntent('login')
     navigate('vhod')
   }, [])
@@ -320,6 +353,30 @@ export default function App() {
       })
     }, 180)
   }, [openRegister, user])
+
+  const startWithPlan = useCallback((session: SessionUser, plan: PortraitPlan) => {
+    const privileged = session.entitlement === 'extended'
+    const effectivePlan: PortraitPlan = privileged ? 'extended' : plan
+    setUser(session)
+    setSessionKnown(true)
+    setRefreshKey((key) => key + 1)
+    storeSelectedPlan(effectivePlan)
+    if (effectivePlan === 'free' || privileged) {
+      clearPendingOrder()
+      setPendingOrder(null)
+      navigate('kabinet')
+      window.setTimeout(() => {
+        document.getElementById('order-progress')?.scrollIntoView({
+          behavior: scrollBehavior(),
+          block: 'start',
+        })
+      }, 180)
+      return
+    }
+    const order = storePlanIntent(effectivePlan)
+    setPendingOrder(order)
+    navigate('payment')
+  }, [])
 
   const handleCheckout = useCallback(() => {
     const order = readPendingOrder()
@@ -413,6 +470,7 @@ export default function App() {
           clearPortraitSession()
           clearDraft()
           clearPendingOrder()
+          clearSelectedPlan()
           navigate('', { replace: true })
         }}
       />
@@ -429,7 +487,7 @@ export default function App() {
             <button className="btn btn-primary btn-lg" type="button" onClick={openRegister}>
               Создать аккаунт <ArrowRight size={18} aria-hidden="true" />
             </button>
-            <button className="link-button" type="button" onClick={openLogin}>
+            <button className="link-button" type="button" onClick={() => openLogin()}>
               <LogIn size={15} aria-hidden="true" /> Уже есть аккаунт
             </button>
           </div>
@@ -449,10 +507,22 @@ export default function App() {
         onBack={goCabinet}
       />
     ) : (
-      <Landing user={user} onStart={startNew} onLogin={openLogin} />
+      <Landing
+        user={user}
+        onStart={startNew}
+        onStarted={startWithPlan}
+        onLogin={openLogin}
+      />
     )
   } else {
-    page = <Landing user={user} onStart={startNew} onLogin={openLogin} />
+    page = (
+      <Landing
+        user={user}
+        onStart={startNew}
+        onStarted={startWithPlan}
+        onLogin={openLogin}
+      />
+    )
   }
 
   const focused = viewRoute === 'portraits' || viewRoute === 'payment'

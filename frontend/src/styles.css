@@ -5034,15 +5034,22 @@ body.picker-open {
 
 .hero-start {
   display: grid;
-  align-content: start;
-  gap: 14px;
-  max-width: 860px;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 40px);
+  max-width: 1040px;
   margin: clamp(26px, 5vw, 44px) auto 0;
   padding: clamp(24px, 5vw, 40px);
   border-radius: var(--radius-lg);
   background: var(--pine);
   color: var(--paper);
   box-shadow: var(--shadow-soft);
+}
+
+.hero-start-intro {
+  display: grid;
+  align-content: start;
+  gap: 14px;
 }
 
 .hero-start .eyebrow {
@@ -5057,58 +5064,60 @@ body.picker-open {
 }
 
 .hero-start-lead {
-  max-width: 54ch;
+  max-width: 44ch;
   font-size: 15px;
   line-height: 1.62;
   color: rgba(243, 235, 221, 0.78);
 }
 
-.hero-start-list {
+.hero-start-form {
   display: grid;
-  gap: 0;
-  margin: 6px 0;
-  border-top: 1px solid rgba(243, 235, 221, 0.22);
-}
-
-.hero-start-list li {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 11px 0;
-  border-bottom: 1px solid rgba(243, 235, 221, 0.22);
-  font-size: 14px;
-  color: rgba(243, 235, 221, 0.9);
-}
-
-.hero-start-list li span {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 13px;
-  color: var(--signal);
-}
-
-.hero-start .btn-primary {
-  margin-top: 4px;
-  background: var(--signal);
+  gap: 14px;
+  padding: clamp(18px, 3vw, 26px);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
   color: var(--pine);
 }
 
-.hero-start-login {
-  justify-self: start;
-  min-height: 44px;
-  color: var(--paper);
-  border-bottom-color: transparent;
+.hero-plan-field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 
-.hero-start-login:hover {
-  color: var(--signal);
+.hero-plan-field legend {
+  padding: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 21px;
+  color: var(--pine);
+}
+
+.hero-start-form .hero-plan-choice {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.hero-start-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.hero-start-form .btn-primary {
+  margin-top: 2px;
+}
+
+.hero-start-form .link-button {
+  justify-self: start;
+  min-height: 44px;
+  color: var(--pine-72);
 }
 
 .hero-start-note {
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  margin-top: 2px;
+  margin-top: 4px;
   font-size: 12px;
   line-height: 1.5;
   color: rgba(243, 235, 221, 0.68);
@@ -5118,6 +5127,26 @@ body.picker-open {
   flex: none;
   margin-top: 1px;
   color: var(--signal);
+}
+
+@media (max-width: 860px) {
+  .hero-start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-start h2 {
+    max-width: none;
+  }
+
+  .hero-start-lead {
+    max-width: 60ch;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .hero-start {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
 }
 
 /* ---------- Quote swipes and dots ---------- */
@@ -7339,6 +7368,32 @@ body.picker-open {
 
 .payment-summary > .link-button {
   justify-self: start;
+}
+
+.payment-next-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line-strong);
+}
+
+.payment-next-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-strong);
+  font-size: 14.5px;
+}
+
+.payment-next-list span {
+  flex: none;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--signal-ink);
 }
 
 .payment-note {

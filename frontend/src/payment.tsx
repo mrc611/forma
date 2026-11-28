@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUpRight, Check, Info, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Info, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { planById } from './plans'
 import type { PendingOrder } from './order-storage'
 import type { SessionUser } from './types'
@@ -14,6 +14,7 @@ function formatDate(value: string) {
 }
 
 function timeLabel(order: PendingOrder) {
+  if (!order.draft) return '—'
   if (order.draft.timeAccuracy === 'unknown') return 'Время неизвестно'
   const time = order.draft.birthTime?.slice(0, 5) || ''
   if (order.draft.timeAccuracy !== 'approximate') return time
@@ -62,26 +63,45 @@ export function Payment({
       </div>
 
       <header className="payment-head">
-        <p className="eyebrow">Шаг 3 из 3 · Оплата и расчёт</p>
-        <h1>Проверьте заказ</h1>
+        <p className="eyebrow">
+          {order.draft ? 'Шаг 3 из 3 · Оплата и расчёт' : 'Шаг 2 из 3 · Оплата'}
+        </p>
+        <h1>{order.draft ? 'Проверьте заказ' : 'Тариф выбран'}</h1>
         <p>
-          Данные уже сохранены в заказе. Оплата запускает расчёт; до оплаты
-          портрет не рассчитывается.
+          {order.draft
+            ? 'Данные уже сохранены в заказе. Оплата запускает расчёт; до оплаты портрет не рассчитывается.'
+            : 'Оплатите выбранный формат — данные рождения можно будет указать в кабинете после оплаты.'}
         </p>
       </header>
 
       <div className="payment-grid">
         <section className="payment-summary" aria-labelledby="payment-order-title">
-          <h2 id="payment-order-title">Данные рождения</h2>
-          <dl className="review-facts">
-            <div><dt>Имя</dt><dd>{order.draft.name}</dd></div>
-            <div><dt>Дата</dt><dd>{formatDate(order.draft.birthDate)}</dd></div>
-            <div><dt>Время</dt><dd>{timeLabel(order)}</dd></div>
-            <div><dt>Место</dt><dd>{order.draft.place?.label ?? 'Не указано'}</dd></div>
-          </dl>
-          <button className="link-button" type="button" onClick={onBack}>
-            <ArrowLeft size={15} aria-hidden="true" /> Изменить данные
-          </button>
+          {order.draft ? (
+            <>
+              <h2 id="payment-order-title">Данные рождения</h2>
+              <dl className="review-facts">
+                <div><dt>Имя</dt><dd>{order.draft.name}</dd></div>
+                <div><dt>Дата</dt><dd>{formatDate(order.draft.birthDate)}</dd></div>
+                <div><dt>Время</dt><dd>{timeLabel(order)}</dd></div>
+                <div><dt>Место</dt><dd>{order.draft.place?.label ?? 'Не указано'}</dd></div>
+              </dl>
+              <button className="link-button" type="button" onClick={onBack}>
+                <ArrowLeft size={15} aria-hidden="true" /> Изменить данные
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 id="payment-order-title">Что дальше</h2>
+              <ol className="payment-next-list">
+                <li><span>01</span> Оплатить выбранный формат</li>
+                <li><span>02</span> Указать данные рождения в кабинете</li>
+                <li><span>03</span> Получить портрет</li>
+              </ol>
+              <button className="link-button" type="button" onClick={onBack}>
+                Указать данные сейчас <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </>
+          )}
           <div className="payment-note">
             <ShieldCheck size={16} aria-hidden="true" />
             <p>
@@ -115,7 +135,8 @@ export function Payment({
                 <LockKeyhole size={18} aria-hidden="true" />
                 <p>
                   <strong>Онлайн-оплата ещё не подключена.</strong> Заказ сохранён в этой
-                  сессии — вернитесь в кабинет, чтобы изменить данные или выбрать другой формат.
+                  сессии — вернитесь в кабинет, чтобы {order.draft ? 'изменить данные' : 'указать данные'} или
+                  выбрать другой формат.
                 </p>
               </div>
               <button className="btn btn-block payment-return" type="button" onClick={onBack}>

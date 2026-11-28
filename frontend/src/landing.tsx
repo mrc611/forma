@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react'
+import { ArrowRight, LoaderCircle, ShieldCheck } from 'lucide-react'
+import { ApiError, register } from './api'
 import { QuoteRotator } from './quote-rotator'
 import { PLANS } from './plans'
-import type { SessionUser } from './types'
+import type { PortraitPlan, SessionUser } from './types'
+import { isValidEmail, normalizeEmail } from './validation'
 
 const SYSTEMS = [
   {
@@ -192,6 +200,219 @@ const QUOTES = [
 ]
 
 
+type StartErrors = {
+  email?: string
+  password?: string
+  confirm?: string
+  form?: string
+}
+
+function StartForm({
+  user,
+  onStarted,
+  onLogin,
+}: {
+  user: SessionUser | null
+  onStarted: (session: SessionUser, plan: PortraitPlan) => void
+  onLogin: (plan?: PortraitPlan) => void
+}) {
+  const [plan, setPlan] = useState<PortraitPlan>('free')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [errors, setErrors] = useState<StartErrors>({})
+  const [busy, setBusy] = useState(false)
+
+  const fieldError = (field: 'email' | 'password' | 'confirm'): string | undefined => {
+    if (field === 'email') {
+      return isValidEmail(email.trim()) ? undefined : 'Введите корректный email.'
+    }
+    if (field === 'password') {
+      return password.length >= 8 ? undefined : 'Пароль — минимум 8 символов.'
+    }
+    return confirm === password ? undefined : 'Пароли не совпадают.'
+  }
+
+  const checkField = (field: 'email' | 'password' | 'confirm') => {
+    setErrors((current) => ({ ...current, [field]: fieldError(field) }))
+  }
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (busy) return
+    if (user) {
+      onStarted(user, plan)
+      return
+    }
+    const next: StartErrors = {
+      email: fieldError('email'),
+      password: fieldError('password'),
+      confirm: fieldError('confirm'),
+    }
+    if (next.email || next.password || next.confirm) {
+      setErrors(next)
+      const firstInvalid = next.email ? 'start-email' : next.password ? 'start-password' : 'start-confirm'
+      window.setTimeout(() => document.getElementById(firstInvalid)?.focus(), 0)
+      return
+    }
+    setBusy(true)
+    setErrors({})
+    try {
+      const session = await register(normalizeEmail(email), password)
+      onStarted(session, plan)
+    } catch (cause) {
+      setErrors({
+        form:
+          cause instanceof ApiError
+            ? cause.detail
+            : 'Не удалось создать аккаунт. Попробуйте ещё раз.',
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const privileged = user?.entitlement === 'extended'
+  const paid = plan !== 'free' && !privileged
+  const actionLabel = user
+    ? paid
+      ? 'Перейти к оплате'
+      : 'Продолжить в кабинете'
+    : paid
+      ? 'Создать аккаунт и перейти к оплате'
+      : 'Создать аккаунт и начать'
+
+  return (
+    <form
+      className="hero-start-form"
+      noValidate
+      onSubmit={(event) => void submit(event)}
+    >
+      <fieldset className="plan-field hero-plan-field">
+        <legend>Выберите формат</legend>
+        <div className="plan-choice hero-plan-choice">
+          {PLANS.map((item) => (
+            <label
+              key={item.id}
+              className={`plan-option ${item.featured ? 'is-featured' : ''} ${plan === item.id ? 'is-active' : ''}`}
+            >
+              <input
+                type="radio"
+                name="start-plan"
+                value={item.id}
+                checked={plan === item.id}
+                onChange={() => setPlan(item.id)}
+              />
+              <span className="plan-option-top">
+                <strong>{item.name}</strong>
+                <span>{item.price}</span>
+              </span>
+              <small>{item.note}</small>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {!user && (
+        <div className="hero-start-fields">
+          <label className="field-group" htmlFor="start-email">
+            <span className="field-label">Email</span>
+            <span className="input-wrap">
+              <input
+                id="start-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                  setErrors((current) => ({ ...current, email: undefined, form: undefined }))
+                }}
+                onBlur={() => checkField('email')}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'start-email-error' : undefined}
+              />
+            </span>
+            {errors.email && (
+              <span className="field-error" id="start-email-error" role="alert">
+                {errors.email}
+              </span>
+            )}
+          </label>
+          <label className="field-group" htmlFor="start-password">
+            <span className="field-label">Пароль <em>от 8 символов</em></span>
+            <span className="input-wrap">
+              <input
+                id="start-password"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                  setErrors((current) => ({ ...current, password: undefined, form: undefined }))
+                }}
+                onBlur={() => checkField('password')}
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={errors.password ? 'start-password-error' : undefined}
+              />
+            </span>
+            {errors.password && (
+              <span className="field-error" id="start-password-error" role="alert">
+                {errors.password}
+              </span>
+            )}
+          </label>
+          <label className="field-group" htmlFor="start-confirm">
+            <span className="field-label">Повторите пароль</span>
+            <span className="input-wrap">
+              <input
+                id="start-confirm"
+                type="password"
+                autoComplete="new-password"
+                minLength={8}
+                required
+                value={confirm}
+                onChange={(event) => {
+                  setConfirm(event.target.value)
+                  setErrors((current) => ({ ...current, confirm: undefined, form: undefined }))
+                }}
+                onBlur={() => checkField('confirm')}
+                aria-invalid={Boolean(errors.confirm)}
+                aria-describedby={errors.confirm ? 'start-confirm-error' : undefined}
+              />
+            </span>
+            {errors.confirm && (
+              <span className="field-error" id="start-confirm-error" role="alert">
+                {errors.confirm}
+              </span>
+            )}
+          </label>
+        </div>
+      )}
+
+      {errors.form && (
+        <p className="inline-alert" role="alert">{errors.form}</p>
+      )}
+
+      <button className="btn btn-primary btn-lg btn-block" type="submit" disabled={busy}>
+        {busy ? (
+          <>Создаём аккаунт… <LoaderCircle size={18} aria-hidden="true" /></>
+        ) : (
+          <>{actionLabel} <ArrowRight size={18} aria-hidden="true" /></>
+        )}
+      </button>
+
+      {!user && (
+        <button className="link-button hero-start-login" type="button" onClick={() => onLogin(plan)}>
+          Уже есть аккаунт? Войти
+        </button>
+      )}
+    </form>
+  )
+}
+
 function useReveal(rootRef: { current: HTMLElement | null }) {
   useEffect(() => {
     const root = rootRef.current
@@ -221,11 +442,13 @@ function useReveal(rootRef: { current: HTMLElement | null }) {
 export function Landing({
   user,
   onStart,
+  onStarted,
   onLogin,
 }: {
   user: SessionUser | null
   onStart: () => void
-  onLogin: () => void
+  onStarted: (session: SessionUser, plan: PortraitPlan) => void
+  onLogin: (plan?: PortraitPlan) => void
 }) {
   const [active, setActive] = useState(0)
   const landingRef = useRef<HTMLElement>(null)
@@ -325,43 +548,20 @@ export function Landing({
         </div>
 
         <aside className="hero-start" id="create" aria-labelledby="start-title">
-          <p className="eyebrow">Шаг 1 · Аккаунт</p>
-          <h2 id="start-title">Сначала аккаунт. Потом — портрет.</h2>
-          <p className="hero-start-lead">
-            Заказ открывается в личном кабинете. Так данные рождения и готовый разбор
-            остаются только у вас и доступны с любого устройства.
-          </p>
-          <ul className="hero-start-list">
-            <li><span>01</span> Создайте аккаунт</li>
-            <li><span>02</span> Проверьте данные и выберите формат</li>
-            <li><span>03</span> Получите портрет в кабинете</li>
-          </ul>
-          <button className="btn btn-primary btn-lg btn-block" type="button" onClick={start}>
-            {user ? 'Перейти в кабинет' : 'Создать аккаунт'} <ArrowRight size={18} aria-hidden="true" />
-          </button>
-          {!user && (
-            <button className="link-button hero-start-login" type="button" onClick={onLogin}>
-              Уже есть аккаунт? Войти
-            </button>
-          )}
-          <p className="hero-start-note">
-            <ShieldCheck size={14} aria-hidden="true" />
-            Бесплатный расчёт тоже доступен только после регистрации.
-          </p>
+          <div className="hero-start-intro">
+            <p className="eyebrow">Шаг 1 · Аккаунт</p>
+            <h2 id="start-title">Сначала аккаунт. Потом — портрет.</h2>
+            <p className="hero-start-lead">
+              Выберите формат и создайте аккаунт. Данные рождения и готовый разбор
+              останутся в кабинете и будут доступны с любого устройства.
+            </p>
+            <p className="hero-start-note">
+              <ShieldCheck size={14} aria-hidden="true" />
+              Бесплатный расчёт тоже доступен только после регистрации.
+            </p>
+          </div>
+          <StartForm user={user} onStarted={onStarted} onLogin={onLogin} />
         </aside>
-      </section>
-
-      <section className="section section-sample" aria-labelledby="sample-title">
-        <div className="section-head" data-reveal>
-          <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
-          <p>
-            Шесть фрагментов из разных разделов портрета — от чисел до ворот. Каждый говорит о
-            конкретной ситуации и узнаваемом опыте.
-          </p>
-        </div>
-        <div className="sample-stage" data-reveal>
-          <QuoteRotator quotes={QUOTES} />
-        </div>
       </section>
 
       <section className="section section-inside" id="inside" aria-labelledby="inside-title">
@@ -384,6 +584,19 @@ export function Landing({
             </li>
           ))}
         </ol>
+      </section>
+
+      <section className="section section-sample" aria-labelledby="sample-title">
+        <div className="section-head" data-reveal>
+          <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
+          <p>
+            Шесть фрагментов из разных разделов портрета — от чисел до ворот. Каждый говорит о
+            конкретной ситуации и узнаваемом опыте.
+          </p>
+        </div>
+        <div className="sample-stage" data-reveal>
+          <QuoteRotator quotes={QUOTES} />
+        </div>
       </section>
 
       <section className="section section-plans" id="plans" aria-labelledby="plans-title">

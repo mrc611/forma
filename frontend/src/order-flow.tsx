@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Info, LoaderCircle } from 'lucide-react'
+import { clearSelectedPlan, readSelectedPlan } from './order-storage'
 import { PLANS, type Plan } from './plans'
 import { PortraitForm } from './portrait-form'
 import type { PortraitDraft, PortraitPlan } from './types'
@@ -23,7 +24,7 @@ export function OrderFlow({
 }) {
   const [step, setStep] = useState<'data' | 'review'>('data')
   const [draft, setDraft] = useState<PortraitDraft | null>(initialDraft)
-  const [plan, setPlan] = useState<PortraitPlan>('free')
+  const [plan, setPlan] = useState<PortraitPlan>(() => readSelectedPlan() ?? 'free')
   const [localError, setLocalError] = useState('')
 
   useEffect(() => {
@@ -56,6 +57,7 @@ export function OrderFlow({
   const submit = async () => {
     if (!draft || busy) return
     setLocalError('')
+    clearSelectedPlan()
     const privileged = entitlement === 'extended' && plan === 'extended'
     if (plan !== 'free' && !privileged) {
       onCheckout(draft, plan)
