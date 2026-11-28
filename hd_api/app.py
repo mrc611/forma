@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections import deque
 from datetime import date, datetime, time
@@ -32,6 +33,8 @@ from hd_core.natal import SIGN_NAMES_RU, natal_chart
 from hd_core.numerology import NameSet, NameVariant, NumerologyError, full_numerology
 from hd_core.portrait import build_portrait
 from hd_core.range import range_analysis
+
+logger = logging.getLogger(__name__)
 
 
 def _ephemeris_path() -> Path:
@@ -617,6 +620,7 @@ def create_app() -> FastAPI:
 
             return {"summary": fetch_ai_summary(body.portrait)}
         except Exception:
+            logger.exception("AI summary failed")
             raise HTTPException(status_code=503, detail="Общий вывод временно недоступен") from None
 
     def _current_user(request: Request):
