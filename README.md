@@ -197,9 +197,17 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_YANDEX_CLIENT_ID` / `HD_YANDEX_CLIENT_SECRET` | вход через Яндекс |
 | `HD_VK_CLIENT_ID` | ID приложения VK ID, обмен кода идёт по PKCE без секрета |
 | `HD_TELEGRAM_BOT_TOKEN` / `HD_TELEGRAM_BOT_USERNAME` | Telegram Login Widget |
+| `HD_NOTIFICORE_API_KEY` | Live/Test API Key Notificore для SMS-кодов входа |
+| `HD_NOTIFICORE_ORIGINATOR` | альфа-имя отправителя, по умолчанию `Forma` |
+| `HD_NOTIFICORE_BASE_URL` | база REST API, по умолчанию `https://api.notificore.ru/rest` |
 | `MISTRAL_API_KEY` | ключ Mistral для одного запроса на портрет (`POST /portraits/ai-summary`) |
 | `FORMA_AI_PROXY` | SOCKS5h-прокси только для AI-запроса, например `socks5h://127.0.0.1:1080` |
 | `FORMA_AI_CACHE_DIR` | каталог кэша ответов по хэшу обезличенного контекста |
+
+SMS-коды уходят через `POST https://api.notificore.ru/rest/sms/create` с заголовком `X-API-KEY`.
+Без `HD_NOTIFICORE_API_KEY` работает локальный mock с кодом `1234` (только вне production);
+тестовый ключ Notificore не отправляет реальные SMS, но уже использует случайный код, который
+возвращается в `dev_code` для разработки. Ошибка провайдера не открывает вход по запасному коду.
 
 Блок «Общий вывод» запрашивает модель один раз и кэшируется. В модель уходят только тексты
 утверждений, темы и уровень точности — без имени, даты, города и email. Прокси поднимается

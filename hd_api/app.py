@@ -189,43 +189,15 @@ def _normalize_phone_for_sms(phone: str) -> str:
 
 
 def _sms_mock_mode() -> bool:
-    return not os.getenv("HD_NOTIFICORE_API_KEY", "").strip()
+    from .sms import mock_mode
+
+    return mock_mode()
 
 
-def _send_sms_code(phone: str, code: str) -> bool:
-    """Send (or mock) an SMS code. Returns True on success."""
-    api_key = os.getenv("HD_NOTIFICORE_API_KEY", "").strip()
-    if not api_key:
-        # Mock mode: log the code, accept it locally.
-        print(f"[SMS-MOCK] code for {phone}: {code}", flush=True)
-        return True
-    originator = os.getenv("HD_NOTIFICORE_ORIGINATOR", "Forma").strip() or "Forma"
-    import json as _json
-    import urllib.request as _urllib
+def _send_sms_code(phone: str, code: str) -> None:
+    from .sms import send_code
 
-    base = os.getenv("HD_NOTIFICORE_BASE_URL", "https://api.notificore.ru").rstrip("/")
-    payload = {
-        "msisdn": phone.lstrip("+"),
-        "body": f"Код входа в Forma: {code}. Действителен 3 минуты.",
-        "originator": originator,
-    }
-    data = _json.dumps(payload).encode("utf-8")
-    request = _urllib.Request(
-        f"{base}/sms/send",
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-            "Accept": "application/json",
-        },
-        method="POST",
-    )
-    try:
-        with _urllib.urlopen(request, timeout=10) as response:
-            return 200 <= response.status < 300
-    except Exception as exc:  # noqa: BLE001
-        print(f"[SMS] send failed for {phone}: {exc}", flush=True)
-        return False
+    send_code(phone, code)
 
 
 def create_app() -> FastAPI:
@@ -825,7 +797,7 @@ def create_app() -> FastAPI:
     @app.post("/auth/sms/send")
     def sms_send(body: dict[str, Any]) -> dict[str, object]:
         """Отправить 4-значный код подтверждения на номер телефона."""
-        from .auth import AuthError, AuthUnavailable
+        from .auth import AuthError
 
         phone_raw = body.get("phone")
         if not isinstance(phone_raw, str) or not phone_raw.strip():
@@ -842,30 +814,25 @@ def create_app() -> FastAPI:
                 raise HTTPException(
                     status_code=429, detail="Код уже отправлен. Повторите через минуту."
                 )
-            import secrets as _secrets
+            from .sms import make_code
 
-            if _sms_mock_mode():
-                code = "1234"
-            else:
-                code = "".join(str(_secrets.randbelow(10)) for _ in range(4))
+            code = make_code()
             _SMS_CODES[phone] = {
                 "code": code,
                 "expires_at": now + 180,
                 "sent_at": now,
                 "attempts": 0,
             }
-        sent = _send_sms_code(phone, code)
-        if not sent and not _sms_mock_mode():
-            # Fallback to mock so login keeps working if the provider is unavailable.
-            print(f"[SMS-FALLBACK] provider failed for {phone}; accepting code {code}", flush=True)
-            sent = True
-        if not sent:
+        try:
+            _send_sms_code(phone, code)
+        except Exception:  # noqa: BLE001
             with _SMS_LOCK:
                 _SMS_CODES.pop(phone, None)
-            raise HTTPException(status_code=503, detail="Не удалось отправить SMS. Попробуйте позже.")
+            raise HTTPException(
+                status_code=503, detail="Не удалось отправить SMS. Попробуйте позже."
+            ) from None
         result: dict[str, object] = {"ok": True}
-        # Expose the code only in mock mode or when the provider failed (fallback),
-        # so the flow stays testable without leaking real codes.
+        # A provider key may be a test key during development; never expose it in production.
         if _sms_mock_mode() and os.getenv("HD_ENV", "").lower() != "production":
             result["dev_code"] = code
         return result
@@ -897,7 +864,9 @@ def create_app() -> FastAPI:
             attempts = int(entry.get("attempts", 0))
             if attempts >= 5:
                 _SMS_CODES.pop(phone, None)
-                raise HTTPException(status_code=429, detail="Слишком много попыток. Запросите новый код.")
+                raise HTTPException(
+                    status_code=429, detail="Слишком много попыток. Запросите новый код."
+                )
             entry["attempts"] = attempts + 1
             expected = str(entry.get("code", ""))
         if code.strip() != expected:
