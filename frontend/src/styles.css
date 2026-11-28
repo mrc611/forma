@@ -3228,39 +3228,40 @@ body.picker-open {
   color: var(--pine);
 }
 
-.profile-edit-btn {
+.profile-input-wrap input {
+  padding-right: 34px;
+}
+
+.profile-input-wrap input:not(:placeholder-shown) {
+  color: var(--pine);
+  font-weight: 500;
+}
+
+.profile-check {
   position: absolute;
-  right: 6px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
-  background: transparent;
-  color: var(--pine-34);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 160ms var(--ease), color 160ms var(--ease), background-color 160ms var(--ease);
+  background: var(--signal-soft);
+  color: var(--signal-ink);
+  pointer-events: none;
+  animation: profileCheckIn 200ms var(--ease-out) both;
 }
 
-.profile-input-wrap:hover .profile-edit-btn,
-.profile-input-wrap:focus-within .profile-edit-btn {
-  opacity: 1;
-}
-
-.profile-edit-btn:hover {
-  color: var(--pine);
-  background-color: var(--pine-06);
-}
-
-.profile-edit-btn:focus-visible {
-  opacity: 1;
-  outline: 2px solid var(--signal);
-  outline-offset: 2px;
+@keyframes profileCheckIn {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
 }
 
 .profile-row--provider {

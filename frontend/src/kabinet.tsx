@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpRight, Download, FileText, KeyRound, LogOut, Pencil, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowUpRight, Check, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import {
   createPortrait,
   deleteAccount,
@@ -93,7 +93,6 @@ export function Kabinet({
   const [profilePhone, setProfilePhone] = useState(user?.phone ?? '')
   const [profileEmail, setProfileEmail] = useState(user?.email ?? '')
   const [profileBusy, setProfileBusy] = useState<'phone' | 'email' | 'vk' | null>(null)
-  const [editingField, setEditingField] = useState<'phone' | 'email' | null>(null)
   const [profileMessage, setProfileMessage] = useState('')
   const [profileError, setProfileError] = useState('')
 
@@ -408,26 +407,18 @@ export function Kabinet({
                 type="email"
                 value={profileEmail}
                 onChange={(event) => setProfileEmail(event.target.value)}
-                onBlur={() => { if (editingField === 'email') { void saveEmail(); setEditingField(null) } }}
-                readOnly={editingField !== 'email'}
+                onBlur={() => void saveEmail()}
                 autoComplete="email"
                 maxLength={254}
+                placeholder="email@example.com"
               />
-              <button
-                type="button"
-                className="profile-edit-btn"
-                aria-label="Редактировать email"
-                onClick={() => setEditingField('email')}
-              >
-                <Pencil size={15} aria-hidden="true" />
-              </button>
+              {profileEmail.trim() && (
+                <span className="profile-check" aria-hidden="true">
+                  <Check size={12} strokeWidth={2.6} />
+                </span>
+              )}
             </span>
           </label>
-          {editingField === 'email' && (
-            <button className="btn btn-quiet" type="button" onClick={() => { void saveEmail(); setEditingField(null) }} disabled={profileBusy === 'email'}>
-              {profileBusy === 'email' ? 'Сохраняем…' : 'Сохранить'}
-            </button>
-          )}
         </div>
 
         <div className="profile-row">
@@ -439,27 +430,18 @@ export function Kabinet({
                 type="tel"
                 value={profilePhone}
                 onChange={(event) => setProfilePhone(event.target.value)}
-                onBlur={() => { if (editingField === 'phone') { void savePhone(); setEditingField(null) } }}
-                readOnly={editingField !== 'phone'}
+                onBlur={() => void savePhone()}
                 autoComplete="tel"
                 maxLength={32}
                 placeholder="+7 999 123-45-67"
               />
-              <button
-                type="button"
-                className="profile-edit-btn"
-                aria-label="Редактировать телефон"
-                onClick={() => setEditingField('phone')}
-              >
-                <Pencil size={15} aria-hidden="true" />
-              </button>
+              {profilePhone.trim() && (
+                <span className="profile-check" aria-hidden="true">
+                  <Check size={12} strokeWidth={2.6} />
+                </span>
+              )}
             </span>
           </label>
-          {editingField === 'phone' && (
-            <button className="btn btn-quiet" type="button" onClick={() => { void savePhone(); setEditingField(null) }} disabled={profileBusy === 'phone'}>
-              {profileBusy === 'phone' ? 'Сохраняем…' : 'Сохранить'}
-            </button>
-          )}
         </div>
 
         <div className="profile-row profile-row--provider">
