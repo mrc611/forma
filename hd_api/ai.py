@@ -21,7 +21,7 @@ PROMPT_VERSION = "ai-summary-v1"
 MISTRAL_ENDPOINT = "https://api.mistral.ai/v1/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MISTRAL_MODEL = "mistral-small-latest"
-DEFAULT_OPENROUTER_MODEL = "google/gemini-4-neon"
+DEFAULT_OPENROUTER_MODEL = "mistralai/mistral-small-3.2-24b-instruct"
 
 
 def provider_config() -> tuple[str, str, str, str, dict[str, str]]:

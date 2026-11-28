@@ -203,7 +203,7 @@ chart = calculate_chart(birth, ephemeris)
 | `OPENROUTER_API_KEY` | ключ OpenRouter для одного запроса на портрет (`POST /portraits/ai-summary`) |
 | `MISTRAL_API_KEY` | запасной ключ Mistral, если OpenRouter не настроен |
 | `FORMA_AI_PROXY` | HTTP-прокси только для AI-запроса, например `http://127.0.0.1:1080` |
-| `HD_AI_MODEL` | модель провайдера, по умолчанию `google/gemini-4-neon` (OpenRouter) или `mistral-small-latest` |
+| `HD_AI_MODEL` | модель провайдера, по умолчанию `mistralai/mistral-small-3.2-24b-instruct` (OpenRouter) или `mistral-small-latest` |
 | `HD_AI_REFERER` | `HTTP-Referer` для OpenRouter, по умолчанию `https://611.su` |
 | `FORMA_AI_CACHE_DIR` | каталог кэша ответов по хэшу провайдера, модели и обезличенного контекста |
 
