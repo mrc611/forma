@@ -347,7 +347,7 @@ function initialSentenceStage(initial: PortraitDraft | null): number {
   if (!initial || initial.name.trim().length < 2) return 1
   if (!initial.birthDate) return 2
   if (initial.timeAccuracy !== 'unknown' && !initial.birthTime) return 3
-  if (initial.timeAccuracy !== 'unknown' && !initial.place) return 4
+  if (!initial.place) return 4
   return 5
 }
 
