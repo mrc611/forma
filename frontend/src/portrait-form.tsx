@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowRight,
+  Check,
   ChevronRight,
   Globe2,
   Info,
@@ -28,12 +29,16 @@ function PlacePicker({
   onSelect,
   error,
   required = true,
+  placeholder = 'Например, Рига',
+  variant = 'default',
 }: {
   value: string
   onChange: (value: string) => void
   onSelect: (place: Place) => void
   error: string
   required?: boolean
+  placeholder?: string
+  variant?: 'default' | 'sentence'
 }) {
   const [results, setResults] = useState<Place[]>([])
   const [loading, setLoading] = useState(false)
@@ -146,7 +151,7 @@ function PlacePicker({
       : ''
 
   return (
-    <div className="place-picker" ref={rootRef}>
+    <div className={`place-picker${variant === 'sentence' ? ' is-sentence' : ''}`} ref={rootRef}>
       <div className={`input-wrap ${error ? 'has-error' : ''}`}>
         <MapPin size={17} aria-hidden="true" />
         <input
@@ -171,7 +176,7 @@ function PlacePicker({
           }}
           autoComplete="off"
           maxLength={120}
-          placeholder="Например, Рига"
+          placeholder={placeholder}
           role="combobox"
           aria-autocomplete="list"
           aria-haspopup="listbox"
@@ -271,6 +276,89 @@ export function toBirthInput(draft: PortraitDraft): BirthInput {
   }
 }
 
+const MALE_NAME_EXCEPTIONS = new Set([
+  'илья',
+  'никита',
+  'кузьма',
+  'фома',
+  'лука',
+  'савва',
+  'гоша',
+  'миша',
+  'паша',
+  'саша',
+  'женя',
+  'валя',
+  'дима',
+  'лёша',
+  'леша',
+  'ваня',
+  'петя',
+  'витя',
+  'вова',
+  'коля',
+  'толя',
+  'юра',
+  'гена',
+  'слава',
+  'боря',
+  'гриша',
+  'стёпа',
+  'степа',
+  'федя',
+  'яша',
+  'сеня',
+  'сёма',
+  'сема',
+  'тёма',
+  'тема',
+  'костя',
+  'рома',
+  'серёжа',
+  'сережа',
+  'лёва',
+  'лева',
+  'митя',
+  'илюша',
+])
+
+const FEMALE_NAME_EXCEPTIONS = new Set([
+  'любовь',
+  'нинель',
+  'рахиль',
+  'эсфирь',
+  'суламифь',
+  'юдифь',
+  'руфь',
+  'агарь',
+  'мирьям',
+  'мириам',
+])
+
+function inferGender(name: string): 'male' | 'female' {
+  const first = name.trim().split(/\s+/)[0]?.toLowerCase().replace(/ё/g, 'е') ?? ''
+  if (!first) return 'male'
+  if (FEMALE_NAME_EXCEPTIONS.has(first)) return 'female'
+  if (MALE_NAME_EXCEPTIONS.has(first)) return 'male'
+  return /[ая]$/.test(first) ? 'female' : 'male'
+}
+
+function initialSentenceStage(initial: PortraitDraft | null): number {
+  if (!initial || initial.name.trim().length < 2) return 1
+  if (!initial.birthDate) return 2
+  if (initial.timeAccuracy !== 'unknown' && !initial.birthTime) return 3
+  if (initial.timeAccuracy !== 'unknown' && !initial.place) return 4
+  return 5
+}
+
+function focusSoon(id: string) {
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      document.getElementById(id)?.focus({ preventScroll: true })
+    })
+  })
+}
+
 export function PortraitForm({
   id = 'portrait-form',
   initial = null,
@@ -284,6 +372,7 @@ export function PortraitForm({
   className = '',
   largeName = false,
   showLatin = true,
+  variant = 'default',
   onSubmit,
 }: {
   id?: string
@@ -298,8 +387,10 @@ export function PortraitForm({
   className?: string
   largeName?: boolean
   showLatin?: boolean
+  variant?: 'default' | 'sentence'
   onSubmit: (draft: PortraitDraft) => void
 }) {
+  const sentence = variant === 'sentence'
   const [name, setName] = useState(initial?.name ?? '')
   const [nameLatin, setNameLatin] = useState(initial?.nameLatin ?? '')
   const [birthDate, setBirthDate] = useState(initial?.birthDate ?? '')
@@ -312,6 +403,20 @@ export function PortraitForm({
   const [consent, setConsent] = useState(initial?.consent ?? false)
   const [formError, setFormError] = useState('')
   const [placeError, setPlaceError] = useState('')
+  const [stage, setStage] = useState(() => initialSentenceStage(initial))
+  const [gender, setGender] = useState<'male' | 'female'>(() => inferGender(initial?.name ?? ''))
+  const [genderTouched, setGenderTouched] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  const nameReady = name.trim().length >= 2
+
+  useEffect(() => {
+    if (!sentence || initial?.name) return
+    const timer = window.setTimeout(() => {
+      nameRef.current?.focus({ preventScroll: true })
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [initial?.name, sentence])
 
   const today = new Date()
   const maxBirthDate = [
@@ -323,6 +428,64 @@ export function PortraitForm({
   const choosePlace = (place: Place) => {
     setSelectedPlace(place)
     setPlaceText(place.label)
+    setPlaceError('')
+    if (sentence) setStage((current) => Math.max(current, 5))
+  }
+
+  const confirmName = () => {
+    if (!nameReady || stage >= 2) return
+    setStage(2)
+    focusSoon('birth-date')
+  }
+
+  const onNameChange = (value: string) => {
+    setName(value)
+    if (!genderTouched) setGender(inferGender(value))
+    if (formError) setFormError('')
+  }
+
+  const toggleGender = () => {
+    setGenderTouched(true)
+    setGender((current) => (current === 'female' ? 'male' : 'female'))
+  }
+
+  const onDateChange = (next: string) => {
+    setBirthDate(next)
+    if (formError) setFormError('')
+    setStage((current) => Math.max(current, 3))
+    focusSoon('birth-time')
+  }
+
+  const onTimeChange = (next: string) => {
+    setBirthTime(next)
+    if (formError) setFormError('')
+    setStage((current) => Math.max(current, 4))
+    focusSoon('birth-place')
+  }
+
+  const chooseAccuracy = (value: PortraitAccuracy) => {
+    setTimeAccuracy(value)
+    setFormError('')
+    if (value === 'unknown') {
+      setBirthTime('')
+      setStage(5)
+      return
+    }
+    if (!birthTime) {
+      setStage(3)
+    } else if (!selectedPlace) {
+      setStage(4)
+    } else {
+      setStage(5)
+    }
+  }
+
+  const onPlaceTextChange = (value: string) => {
+    setPlaceText(value)
+    if (selectedPlace && value !== selectedPlace.label) {
+      setSelectedPlace(null)
+      if (timeAccuracy !== 'unknown') setStage((current) => Math.min(current, 4))
+    }
     setPlaceError('')
   }
 
@@ -367,9 +530,56 @@ export function PortraitForm({
     })
   }
 
+  const consentRow = (
+    <label className="check-row">
+      <input
+        type="checkbox"
+        checked={consent}
+        onChange={(event) => setConsent(event.target.checked)}
+        required
+      />
+      <span>
+        Разрешаю обработку даты, времени и места рождения для расчёта. Портрет не
+        публикуется и доступен только в моём кабинете.
+      </span>
+    </label>
+  )
+
+  const submitButton = (
+    <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={busy}>
+      {busy ? (
+        <>
+          <LoaderCircle className="spin" size={18} aria-hidden="true" /> {busyLabel}
+        </>
+      ) : (
+        <>
+          {submitLabel} <ArrowRight size={18} aria-hidden="true" />
+        </>
+      )}
+    </button>
+  )
+
+  const footNote = (
+    <p className="form-foot">
+      {foot ?? (
+        <>
+          <ShieldCheck size={14} aria-hidden="true" />
+          Портрет не публикуется и доступен только в кабинете.
+        </>
+      )}
+    </p>
+  )
+
+  const errorAlert =
+    error || formError ? (
+      <p className="inline-alert" role="alert">
+        <Info size={16} aria-hidden="true" /> {error || formError}
+      </p>
+    ) : null
+
   return (
     <div
-      className={`form-card${largeName ? ' has-large-name' : ''} ${className}`.trim()}
+      className={`form-card${largeName && !sentence ? ' has-large-name' : ''}${sentence ? ' is-sentence' : ''} ${className}`.trim()}
       id={id}
     >
       <div className="form-head">
@@ -377,181 +587,316 @@ export function PortraitForm({
         <p className="form-intro">{intro}</p>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate aria-busy={busy}>
-        <div className="form-row">
-          <label className="field-group name-field" htmlFor="birth-name">
-            <span className="field-label">Имя</span>
-            <span className="input-wrap">
-              <input
-                id="birth-name"
-                value={name}
-                onChange={(event) => {
-                  setName(event.target.value)
-                  if (formError) setFormError('')
-                }}
-                autoComplete="given-name"
-                maxLength={120}
-                placeholder="Как в свидетельстве"
-                required
-              />
-            </span>
-          </label>
-          {showLatin && (
-            <label className="field-group" htmlFor="birth-name-latin">
-              <span className="field-label">
-                Латиницей <em>необязательно</em>
-              </span>
-              <span className="input-wrap">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        aria-busy={busy}
+        className={sentence ? 'sentence-form' : undefined}
+      >
+        {sentence ? (
+          <>
+            <div className="sentence">
+              <div className="sentence-name">
+                <label className="sr-only" htmlFor="birth-name">
+                  Ваше имя
+                </label>
                 <input
-                  id="birth-name-latin"
-                  value={nameLatin}
-                  onChange={(event) => setNameLatin(event.target.value)}
-                  autoComplete="off"
-                  maxLength={120}
-                  placeholder="Mark"
-                />
-              </span>
-            </label>
-          )}
-        </div>
-
-        <div className="form-row">
-          <div className="field-group">
-            <label className="field-label" id="birth-date-label" htmlFor="birth-date">
-              Дата рождения
-            </label>
-            <DatePicker
-              id="birth-date"
-              labelledBy="birth-date-label"
-              value={birthDate}
-              max={maxBirthDate}
-              onChange={(next) => {
-                setBirthDate(next)
-                if (formError) setFormError('')
-              }}
-            />
-          </div>
-          <div className="field-group">
-            <label className="field-label" id="birth-time-label" htmlFor="birth-time">
-              Время рождения <em>необязательно</em>
-            </label>
-            <TimePicker
-              id="birth-time"
-              labelledBy="birth-time-label"
-              value={birthTime}
-              disabled={timeAccuracy === 'unknown'}
-              invalid={Boolean(birthTime) && !isValidLocalTime(birthTime)}
-              onChange={(next) => {
-                setBirthTime(next)
-                if (formError) setFormError('')
-              }}
-            />
-          </div>
-        </div>
-
-        <fieldset className="accuracy-field">
-          <legend className="field-label">Насколько точно известно время</legend>
-          <div className="accuracy-options">
-            {(
-              [
-                ['exact', 'Точное', 'До минуты'],
-                ['approximate', 'Примерное', '± 1 час'],
-                ['unknown', 'Не знаю', 'Без времени'],
-              ] as const
-            ).map(([value, label, hint]) => (
-              <label
-                key={value}
-                className={`accuracy-option ${timeAccuracy === value ? 'is-active' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name="time-accuracy"
-                  value={value}
-                  checked={timeAccuracy === value}
-                  onChange={() => {
-                    setTimeAccuracy(value)
-                    setFormError('')
+                  ref={nameRef}
+                  id="birth-name"
+                  value={name}
+                  onChange={(event) => onNameChange(event.target.value)}
+                  onBlur={confirmName}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      confirmName()
+                    }
                   }}
+                  autoComplete="given-name"
+                  maxLength={120}
+                  placeholder="Ваше имя"
+                  required
+                  aria-invalid={(name.length > 0 && !nameReady) || undefined}
+                  style={{ width: `${name.length === 0 ? 9 : Math.max(4, name.length + 0.5)}ch` }}
                 />
-                <span>
-                  <strong>{label}</strong>
-                  <small>{hint}</small>
+                <button
+                  className={`sentence-check${nameReady ? ' is-visible' : ''}${stage >= 2 && nameReady ? ' is-confirmed' : ''}`}
+                  type="button"
+                  onClick={confirmName}
+                  aria-label={
+                    stage >= 2
+                      ? 'Имя подтверждено. Перейти к дате рождения'
+                      : 'Подтвердить имя'
+                  }
+                  aria-hidden={!nameReady}
+                  tabIndex={nameReady ? 0 : -1}
+                >
+                  <Check size={18} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </div>
+
+              {stage >= 2 && (
+                <div className="sentence-part">
+                  <button
+                    className="sentence-word sentence-gender"
+                    type="button"
+                    onClick={toggleGender}
+                    title="Переключить род"
+                  >
+                    {gender === 'female' ? 'родилась' : 'родился'}
+                  </button>
+                  <span className="sr-only" id="birth-date-label">
+                    Дата рождения
+                  </span>
+                  <DatePicker
+                    id="birth-date"
+                    labelledBy="birth-date-label"
+                    value={birthDate}
+                    max={maxBirthDate}
+                    placeholder="дата рождения"
+                    variant="bare"
+                    onChange={onDateChange}
+                  />
+                </div>
+              )}
+
+              {stage >= 3 && (
+                <div className="sentence-part">
+                  {timeAccuracy === 'unknown' ? (
+                    <span className="sentence-word">· время неизвестно</span>
+                  ) : (
+                    <>
+                      <span className="sentence-word">в</span>
+                      <span className="sr-only" id="birth-time-label">
+                        Время рождения
+                      </span>
+                      <TimePicker
+                        id="birth-time"
+                        labelledBy="birth-time-label"
+                        value={birthTime}
+                        placeholder="12:00"
+                        variant="bare"
+                        onChange={onTimeChange}
+                      />
+                    </>
+                  )}
+                </div>
+              )}
+
+              {stage >= 4 && (
+                <div className="sentence-part">
+                  <span className="sentence-word">
+                    {timeAccuracy === 'unknown' ? '· место рождения —' : 'в'}
+                  </span>
+                  <label className="sr-only" htmlFor="birth-place">
+                    Город и область
+                  </label>
+                  <PlacePicker
+                    value={placeText}
+                    onChange={onPlaceTextChange}
+                    onSelect={choosePlace}
+                    error={placeError}
+                    required={timeAccuracy !== 'unknown'}
+                    placeholder="город и область"
+                    variant="sentence"
+                  />
+                </div>
+              )}
+            </div>
+
+            <span className="sr-only" aria-live="polite">
+              {nameReady ? 'Имя заполнено.' : ''}
+            </span>
+
+            {stage >= 3 && (
+              <div
+                className="sentence-accuracy"
+                role="radiogroup"
+                aria-label="Точность времени рождения"
+              >
+                <span>точность времени</span>
+                {(
+                  [
+                    ['exact', 'точное'],
+                    ['approximate', '± час'],
+                    ['unknown', 'не знаю'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={timeAccuracy === value}
+                    className={timeAccuracy === value ? 'is-active' : ''}
+                    onClick={() => chooseAccuracy(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {stage >= 4 && !selectedPlace && timeAccuracy !== 'unknown' && (
+              <p className="sentence-hint">
+                Начните вводить город и выберите вариант из списка.
+              </p>
+            )}
+            {stage >= 4 && !selectedPlace && timeAccuracy === 'unknown' && (
+              <p className="sentence-hint">
+                Город можно не указывать — расчёт проверит все часовые пояса даты.
+              </p>
+            )}
+
+            {stage >= 5 ? (
+              <div className="sentence-finish">
+                {consentRow}
+                {errorAlert}
+                {submitButton}
+                {footNote}
+              </div>
+            ) : (
+              errorAlert
+            )}
+          </>
+        ) : (
+          <>
+            <div className="form-row">
+              <label className="field-group name-field" htmlFor="birth-name">
+                <span className="field-label">Имя</span>
+                <span className="input-wrap">
+                  <input
+                    id="birth-name"
+                    value={name}
+                    onChange={(event) => {
+                      setName(event.target.value)
+                      if (formError) setFormError('')
+                    }}
+                    autoComplete="given-name"
+                    maxLength={120}
+                    placeholder="Как в свидетельстве"
+                    required
+                  />
                 </span>
               </label>
-            ))}
-          </div>
-          <p className="field-hint" id="time-hint">
-            {timeAccuracy === 'unknown'
-              ? 'Покажем только устойчивые элементы: асцендент, дома и часть карты не рассчитываются. Время можно уточнить позже.'
-              : 'Время местное, в городе рождения.'}
-          </p>
-        </fieldset>
+              {showLatin && (
+                <label className="field-group" htmlFor="birth-name-latin">
+                  <span className="field-label">
+                    Латиницей <em>необязательно</em>
+                  </span>
+                  <span className="input-wrap">
+                    <input
+                      id="birth-name-latin"
+                      value={nameLatin}
+                      onChange={(event) => setNameLatin(event.target.value)}
+                      autoComplete="off"
+                      maxLength={120}
+                      placeholder="Mark"
+                    />
+                  </span>
+                </label>
+              )}
+            </div>
 
-        <div className="field-group">
-          <label className="field-label" htmlFor="birth-place">
-            Место рождения{' '}
-            {timeAccuracy === 'unknown' && <em>необязательно</em>}
-          </label>
-          <PlacePicker
-            value={placeText}
-            onChange={(value) => {
-              setPlaceText(value)
-              if (selectedPlace && value !== selectedPlace.label) setSelectedPlace(null)
-              setPlaceError('')
-            }}
-            onSelect={choosePlace}
-            error={placeError}
-            required={timeAccuracy !== 'unknown'}
-          />
-          {timeAccuracy === 'unknown' && !selectedPlace && (
-            <p className="field-hint">Без города расчёт проверит все часовые пояса даты.</p>
-          )}
-        </div>
-        {selectedPlace && (
-          <p className="timezone-chip">
-            <Globe2 size={15} aria-hidden="true" />
-            Часовой пояс <strong>{selectedPlace.tz_id}</strong>
-          </p>
+            <div className="form-row">
+              <div className="field-group">
+                <label className="field-label" id="birth-date-label" htmlFor="birth-date">
+                  Дата рождения
+                </label>
+                <DatePicker
+                  id="birth-date"
+                  labelledBy="birth-date-label"
+                  value={birthDate}
+                  max={maxBirthDate}
+                  onChange={(next) => {
+                    setBirthDate(next)
+                    if (formError) setFormError('')
+                  }}
+                />
+              </div>
+              <div className="field-group">
+                <label className="field-label" id="birth-time-label" htmlFor="birth-time">
+                  Время рождения <em>необязательно</em>
+                </label>
+                <TimePicker
+                  id="birth-time"
+                  labelledBy="birth-time-label"
+                  value={birthTime}
+                  disabled={timeAccuracy === 'unknown'}
+                  invalid={Boolean(birthTime) && !isValidLocalTime(birthTime)}
+                  onChange={(next) => {
+                    setBirthTime(next)
+                    if (formError) setFormError('')
+                  }}
+                />
+              </div>
+            </div>
+
+            <fieldset className="accuracy-field">
+              <legend className="field-label">Насколько точно известно время</legend>
+              <div className="accuracy-options">
+                {(
+                  [
+                    ['exact', 'Точное', 'До минуты'],
+                    ['approximate', 'Примерное', '± 1 час'],
+                    ['unknown', 'Не знаю', 'Без времени'],
+                  ] as const
+                ).map(([value, label, hint]) => (
+                  <label
+                    key={value}
+                    className={`accuracy-option ${timeAccuracy === value ? 'is-active' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="time-accuracy"
+                      value={value}
+                      checked={timeAccuracy === value}
+                      onChange={() => {
+                        setTimeAccuracy(value)
+                        setFormError('')
+                      }}
+                    />
+                    <span>
+                      <strong>{label}</strong>
+                      <small>{hint}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="field-hint" id="time-hint">
+                {timeAccuracy === 'unknown'
+                  ? 'Покажем только устойчивые элементы: асцендент, дома и часть карты не рассчитываются. Время можно уточнить позже.'
+                  : 'Время местное, в городе рождения.'}
+              </p>
+            </fieldset>
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="birth-place">
+                Место рождения {timeAccuracy === 'unknown' && <em>необязательно</em>}
+              </label>
+              <PlacePicker
+                value={placeText}
+                onChange={onPlaceTextChange}
+                onSelect={choosePlace}
+                error={placeError}
+                required={timeAccuracy !== 'unknown'}
+              />
+              {timeAccuracy === 'unknown' && !selectedPlace && (
+                <p className="field-hint">Без города расчёт проверит все часовые пояса даты.</p>
+              )}
+            </div>
+            {selectedPlace && (
+              <p className="timezone-chip">
+                <Globe2 size={15} aria-hidden="true" />
+                Часовой пояс <strong>{selectedPlace.tz_id}</strong>
+              </p>
+            )}
+
+            {consentRow}
+            {errorAlert}
+            {submitButton}
+            {footNote}
+          </>
         )}
-
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(event) => setConsent(event.target.checked)}
-            required
-          />
-          <span>
-            Разрешаю обработку даты, времени и места рождения для расчёта. Портрет не
-            публикуется и доступен только в моём кабинете.
-          </span>
-        </label>
-
-        {(error || formError) && (
-          <p className="inline-alert" role="alert">
-            <Info size={16} aria-hidden="true" /> {error || formError}
-          </p>
-        )}
-
-        <button className="btn btn-primary btn-block btn-lg" type="submit" disabled={busy}>
-          {busy ? (
-            <>
-              <LoaderCircle className="spin" size={18} aria-hidden="true" /> {busyLabel}
-            </>
-          ) : (
-            <>
-              {submitLabel} <ArrowRight size={18} aria-hidden="true" />
-            </>
-          )}
-        </button>
-        <p className="form-foot">
-          {foot ?? (
-            <>
-              <ShieldCheck size={14} aria-hidden="true" />
-              Портрет не публикуется и доступен только в кабинете.
-            </>
-          )}
-        </p>
       </form>
     </div>
   )

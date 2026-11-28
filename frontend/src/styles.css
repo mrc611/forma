@@ -4092,6 +4092,433 @@ body.picker-open {
   color: var(--pine-56);
 }
 
+/* ---------- Sentence request form ---------- */
+
+.form-card.is-sentence {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.form-card.is-sentence .form-head {
+  gap: 5px;
+}
+
+.form-card.is-sentence .form-title {
+  font-size: clamp(23px, 4vw, 29px);
+}
+
+.form-card.is-sentence form {
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.36em;
+  row-gap: 0.3em;
+  font-family: var(--serif);
+  font-size: clamp(17px, 2.1vw, 22px);
+  line-height: 1.4;
+  color: var(--pine);
+}
+
+.sentence-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sentence-name input {
+  width: auto;
+  min-width: 3ch;
+  max-width: calc(100% - 3rem);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--signal);
+  caret-color: var(--signal);
+  font-family: var(--serif);
+  font-size: clamp(30px, 5.2vw, 46px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  outline: none;
+  transition: color 180ms var(--ease);
+}
+
+.sentence-name input::placeholder {
+  color: var(--pine);
+  opacity: 0.46;
+}
+
+.sentence-name input:focus-visible {
+  outline: none;
+}
+
+.sentence-check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.1em;
+  height: 2.1em;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--signal-soft);
+  color: var(--signal-ink);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.86);
+  pointer-events: none;
+  transition:
+    opacity 180ms var(--ease),
+    transform 240ms var(--ease-out),
+    background-color 180ms var(--ease),
+    color 180ms var(--ease);
+}
+
+.sentence-check.is-visible {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.sentence-check.is-confirmed {
+  background: var(--signal);
+  color: var(--pine);
+}
+
+.sentence-check:active {
+  transform: scale(0.94);
+}
+
+.sentence-check:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sentence-check.is-visible:hover {
+    background: var(--signal);
+    color: var(--pine);
+  }
+}
+
+.sentence-part {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3em;
+  min-width: 0;
+  animation: sentenceReveal 340ms var(--ease-out) both;
+}
+
+@keyframes sentenceReveal {
+  from {
+    opacity: 0;
+    transform: translateY(0.3em);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+.sentence-word {
+  color: var(--pine);
+  white-space: nowrap;
+}
+
+.sentence-gender {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition:
+    color 160ms var(--ease),
+    text-decoration-color 160ms var(--ease);
+}
+
+.sentence-gender:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sentence-gender:hover {
+    color: var(--signal-ink);
+    text-decoration-color: currentColor;
+  }
+}
+
+.sentence .picker-trigger.is-bare {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--signal);
+  font-family: var(--serif);
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  transform: none;
+  transition: color 160ms var(--ease);
+}
+
+.sentence .picker-trigger.is-bare::after {
+  content: '';
+  position: absolute;
+  inset: -0.45em -0.3em;
+}
+
+.sentence .picker-trigger.is-bare span {
+  overflow: visible;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+.sentence .picker-trigger.is-bare.is-empty span {
+  color: var(--pine);
+  opacity: 0.46;
+}
+
+.sentence .picker-trigger.is-bare svg {
+  display: none;
+}
+
+.sentence .picker-trigger.is-bare:active {
+  transform: none;
+}
+
+.sentence .picker-trigger.is-bare:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sentence .picker-trigger.is-bare:hover {
+    color: var(--signal-ink);
+  }
+
+  .sentence .picker-trigger.is-bare.is-empty:hover span {
+    opacity: 0.66;
+  }
+}
+
+.sentence .place-picker {
+  display: inline-flex;
+  flex: 1 1 10ch;
+  flex-wrap: wrap;
+  min-width: 8ch;
+  max-width: 100%;
+}
+
+.sentence .place-picker .input-wrap {
+  display: inline-flex;
+  width: 100%;
+  min-height: 0;
+  padding: 0.15em 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: none;
+}
+
+.sentence .place-picker .input-wrap:focus-within,
+.sentence .place-picker .input-wrap.has-error {
+  border: 0;
+  box-shadow: none;
+}
+
+.sentence .place-picker .input-wrap > svg {
+  display: none;
+}
+
+.sentence .place-picker input {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--signal);
+  caret-color: var(--signal);
+  font-family: var(--serif);
+  font-size: inherit;
+  line-height: inherit;
+  outline: none;
+}
+
+.sentence .place-picker input::placeholder {
+  color: var(--pine);
+  opacity: 0.46;
+}
+
+.sentence .place-picker .field-error {
+  flex-basis: 100%;
+  margin-top: 0.25em;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--signal-ink);
+}
+
+.sentence .place-picker .place-menu {
+  right: auto;
+  left: 0;
+  width: min(340px, calc(100vw - 40px));
+  font-family: var(--sans);
+  font-size: 14px;
+}
+
+.sentence-accuracy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25em 0.9em;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--pine-56);
+  animation: sentenceReveal 300ms var(--ease-out) both;
+}
+
+.sentence-accuracy > span {
+  letter-spacing: 0.06em;
+}
+
+.sentence-accuracy button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pine-56);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 0.2em;
+  transition:
+    color 160ms var(--ease),
+    text-decoration-color 160ms var(--ease);
+}
+
+.sentence-accuracy button.is-active {
+  color: var(--signal-ink);
+  text-decoration-color: currentColor;
+}
+
+.sentence-accuracy button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sentence-accuracy button:hover {
+    color: var(--signal-ink);
+    text-decoration-color: currentColor;
+  }
+}
+
+.sentence-hint {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--pine-56);
+  animation: sentenceReveal 300ms var(--ease-out) both;
+}
+
+.sentence-finish {
+  display: grid;
+  gap: 14px;
+  animation: sentenceFinish 340ms var(--ease-out) both;
+}
+
+@keyframes sentenceFinish {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.form-card.is-sentence .check-row {
+  font-size: 13px;
+  color: var(--pine-72);
+}
+
+.form-card.is-sentence .check-row input {
+  width: 21px;
+  height: 21px;
+  border: 1.5px solid var(--pine-34);
+  background: transparent;
+}
+
+.form-card.is-sentence .check-row input:checked {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.form-card.is-sentence .check-row input:checked::after {
+  border-color: var(--pine);
+}
+
+.form-card.is-sentence .form-foot {
+  margin-top: -2px;
+}
+
+@media (max-width: 620px) {
+  .sentence {
+    font-size: 17px;
+  }
+
+  .sentence-name input {
+    max-width: calc(100% - 2.8rem);
+    font-size: 32px;
+  }
+
+  .sentence-check {
+    width: 2.4em;
+    height: 2.4em;
+  }
+
+  .sentence .place-picker {
+    flex-basis: 100%;
+  }
+}
+
 .field-hint {
   margin-top: 2px;
   font-size: 12.5px;

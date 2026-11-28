@@ -369,12 +369,16 @@ export function DatePicker({
   labelledBy,
   value,
   max,
+  placeholder = "дд.мм.гггг",
+  variant = "default",
   onChange,
 }: {
   id: string
   labelledBy: string
   value: string
   max: string
+  placeholder?: string
+  variant?: "default" | "bare"
   onChange: (value: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -535,7 +539,7 @@ export function DatePicker({
         ref={triggerRef}
         id={id}
         type="button"
-        className={`picker-trigger${selectedDate ? "" : " is-empty"}${open ? " is-open" : ""}`}
+        className={`picker-trigger${selectedDate ? "" : " is-empty"}${open ? " is-open" : ""}${variant === "bare" ? " is-bare" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? dialogId : undefined}
@@ -546,7 +550,7 @@ export function DatePicker({
           else openCalendar()
         }}
       >
-        <span>{selectedDate ? formatDate(selectedDate) : "дд.мм.гггг"}</span>
+        <span>{selectedDate ? formatDate(selectedDate) : placeholder}</span>
         <CalendarDays size={17} aria-hidden="true" />
       </button>
       <PickerLayer
@@ -577,7 +581,8 @@ export function DatePicker({
               onChange={(event) => onDraftChange(event.target.value)}
               onFocus={(event) => {
                 setEditing(true)
-                window.requestAnimationFrame(() => event.currentTarget.select())
+                const input = event.currentTarget
+                window.requestAnimationFrame(() => input.select())
               }}
               onBlur={onDraftBlur}
               onKeyDown={(event) => {
@@ -828,6 +833,8 @@ export function TimePicker({
   id,
   labelledBy,
   value,
+  placeholder = "чч:мм",
+  variant = "default",
   onChange,
   invalid = false,
   disabled = false,
@@ -835,6 +842,8 @@ export function TimePicker({
   id: string
   labelledBy: string
   value: string
+  placeholder?: string
+  variant?: "default" | "bare"
   onChange: (value: string) => void
   invalid?: boolean
   disabled?: boolean
@@ -941,7 +950,7 @@ export function TimePicker({
         ref={triggerRef}
         id={id}
         type="button"
-        className={`picker-trigger${parsed ? "" : " is-empty"}${open ? " is-open" : ""}${invalid ? " has-error" : ""}${disabled ? " is-disabled" : ""}`}
+        className={`picker-trigger${parsed ? "" : " is-empty"}${open ? " is-open" : ""}${invalid ? " has-error" : ""}${disabled ? " is-disabled" : ""}${variant === "bare" ? " is-bare" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? dialogId : undefined}
@@ -955,7 +964,7 @@ export function TimePicker({
           else openClock()
         }}
       >
-        <span>{parsed ? formatTime(parsed.hour, parsed.minute) : value || "чч:мм"}</span>
+        <span>{parsed ? formatTime(parsed.hour, parsed.minute) : value || placeholder}</span>
         <Clock3 size={17} aria-hidden="true" />
       </button>
       <PickerLayer
@@ -986,7 +995,8 @@ export function TimePicker({
               onChange={(event) => onDraftChange(event.target.value)}
               onFocus={(event) => {
                 setEditing(true)
-                window.requestAnimationFrame(() => event.currentTarget.select())
+                const input = event.currentTarget
+                window.requestAnimationFrame(() => input.select())
               }}
               onBlur={onDraftBlur}
               onKeyDown={(event) => {

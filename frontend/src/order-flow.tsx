@@ -111,10 +111,10 @@ export function OrderFlow({
           key={draft ? 'draft-' + draft.birthDate + draft.name : 'empty'}
           initial={draft}
           className="is-plain"
-          largeName
+          variant="sentence"
           showLatin={false}
-          title="Данные для портрета"
-          intro="Имя и дата обязательны. Время и город можно не указывать, если время неизвестно."
+          title="Заявка на разбор"
+          intro="Начните с имени — дата, время и место появятся по ходу."
           submitLabel="Проверить данные"
           busyLabel="Проверяем…"
           busy={busy}
