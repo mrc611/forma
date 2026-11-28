@@ -27,6 +27,10 @@ class OAuthError(RuntimeError):
     """Raised when a provider is not configured or its response is unusable."""
 
 
+class OAuthConflict(OAuthError):
+    """Raised when a login would merge two different accounts."""
+
+
 @dataclass(frozen=True)
 class Provider:
     slug: str
@@ -138,8 +142,20 @@ def verify_state(
     return nonce
 
 
-def new_state() -> str:
-    return sign_state(state_secret(), secrets.token_urlsafe(24))
+def new_state(link_user_id: str | None = None) -> str:
+    nonce = secrets.token_urlsafe(24)
+    if link_user_id:
+        nonce = f"link:{link_user_id}:{nonce}"
+    return sign_state(state_secret(), nonce)
+
+
+def linked_user_from_state(state: str) -> str | None:
+    """Return the account id encoded in a signed link state, if any."""
+    nonce = verify_state(state_secret(), state)
+    parts = nonce.split(":", 2)
+    if len(parts) == 3 and parts[0] == "link" and parts[1]:
+        return parts[1]
+    return None
 
 
 def oauth_redirect_uri(provider_slug: str, origin: str) -> str:
@@ -167,7 +183,9 @@ def _pkce_challenge(verifier: str) -> str:
     return _b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
 
 
-def widget_config(provider_slug: str, origin: str) -> dict[str, Any]:
+def widget_config(
+    provider_slug: str, origin: str, link_user_id: str | None = None
+) -> dict[str, Any]:
     """Параметры VK ID SDK: state и PKCE считает сервер, код обменивает тоже он."""
     provider = PROVIDERS.get(provider_slug)
     if provider is None or not provider.pkce:
@@ -175,7 +193,7 @@ def widget_config(provider_slug: str, origin: str) -> dict[str, Any]:
     client_id = os.getenv(provider.client_id_env, "").strip()
     if not client_id:
         raise OAuthError(f"Вход через {provider.label} не настроен на сервере.")
-    state = new_state()
+    state = new_state(link_user_id)
     return {
         "app": int(client_id) if client_id.isdigit() else client_id,
         "redirect_uri": oauth_redirect_uri(provider_slug, origin),
@@ -185,14 +203,16 @@ def widget_config(provider_slug: str, origin: str) -> dict[str, Any]:
     }
 
 
-def build_authorize_url(provider_slug: str, redirect_uri: str) -> str:
+def build_authorize_url(
+    provider_slug: str, redirect_uri: str, link_user_id: str | None = None
+) -> str:
     provider = PROVIDERS.get(provider_slug)
     if provider is None:
         raise OAuthError("Неизвестный провайдер входа.")
     client_id = os.getenv(provider.client_id_env, "").strip()
     if not client_id:
         raise OAuthError(f"Вход через {provider.label} не настроен на сервере.")
-    state = new_state()
+    state = new_state(link_user_id)
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -275,14 +295,17 @@ def exchange_code(
     return token
 
 
-def fetch_identity(provider_slug: str, access_token: str) -> tuple[str, str]:
-    """Вернуть (email, отображаемое имя) для успешного входа."""
+def fetch_identity(provider_slug: str, access_token: str) -> tuple[str, str, str]:
+    """Вернуть (устойчивый id провайдера, email-подсказку, имя)."""
     if provider_slug == "yandex":
         request = Request(
             "https://login.yandex.ru/info?format=json",
             headers={"Authorization": f"OAuth {access_token}", "Accept": "application/json"},
         )
         payload = _http_json(request)
+        subject = payload.get("id") or payload.get("user_id")
+        if not subject:
+            raise OAuthError("Яндекс не передал идентификатор. Повторите вход.")
         email = payload.get("default_email")
         if not email:
             emails = payload.get("emails") or []
@@ -290,7 +313,7 @@ def fetch_identity(provider_slug: str, access_token: str) -> tuple[str, str]:
         if not email:
             raise OAuthError("Яндекс не передал email. Разрешите доступ к почте и повторите вход.")
         name = payload.get("real_name") or payload.get("display_name") or payload.get("login") or ""
-        return str(email), str(name)
+        return str(subject), str(email), str(name)
     if provider_slug == "vk":
         client_id = os.getenv("HD_VK_CLIENT_ID", "").strip()
         if not client_id:
@@ -315,7 +338,7 @@ def fetch_identity(provider_slug: str, access_token: str) -> tuple[str, str]:
         email = user.get("email")
         if not email:
             email = f"vk_{user['user_id']}@users.forma.local"
-        return str(email), name
+        return str(user["user_id"]), str(email), name
     raise OAuthError("Неизвестный провайдер входа.")
 
 
@@ -329,8 +352,8 @@ def telegram_check_hash(bot_token: str, data: dict[str, str]) -> bool:
     return hmac.compare_digest(expected, received)
 
 
-def telegram_identity(data: dict[str, str], *, max_age: int = 86_400) -> tuple[str, str]:
-    """Проверить Login Widget и вернуть (email, имя)."""
+def telegram_identity(data: dict[str, str], *, max_age: int = 86_400) -> tuple[str, str, str]:
+    """Проверить Login Widget и вернуть (устойчивый id, email-подсказку, имя)."""
     bot_token = telegram_bot_token()
     if not bot_token:
         raise OAuthError("Вход через Telegram не настроен на сервере.")
@@ -349,4 +372,4 @@ def telegram_identity(data: dict[str, str], *, max_age: int = 86_400) -> tuple[s
     first_name = data.get("first_name", "").strip()
     name = " ".join(part for part in (first_name, data.get("last_name", "").strip()) if part)
     email = f"telegram_{telegram_id}@users.forma.local"
-    return email, name or username or f"Telegram {telegram_id}"
+    return telegram_id, email, name or username or f"Telegram {telegram_id}"

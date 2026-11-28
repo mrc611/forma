@@ -59,27 +59,50 @@ USER_TEMPLATE = """Уровень точности: {level}
 Соберите один общий вывод по правилам выше."""
 
 
+MAX_SECTIONS = 8
+MAX_CLAIMS_PER_SECTION = 18
+MAX_CLAIM_CHARS = 600
+MAX_THEMES = 8
+
+
+def _claim_text(value: Any) -> str:
+    return str(value).strip()[:MAX_CLAIM_CHARS] if value else ""
+
+
 def sanitize_context(portrait: dict[str, Any]) -> dict[str, Any]:
-    """Keep only claim texts, themes and accuracy level — no profile or identity."""
+    """Keep only bounded claim texts, themes and accuracy — no identity data."""
     sections = []
-    for section in portrait.get("sections") or []:
-        claims = [
-            {
-                "system": claim.get("system_label") or claim.get("system") or "—",
-                "text": claim.get("text", ""),
-            }
-            for claim in section.get("claims") or []
-            if isinstance(claim, dict) and claim.get("text")
-        ]
+    for section in (portrait.get("sections") or [])[:MAX_SECTIONS]:
+        if not isinstance(section, dict):
+            continue
+        claims = []
+        for claim in (section.get("claims") or [])[:MAX_CLAIMS_PER_SECTION]:
+            if not isinstance(claim, dict):
+                continue
+            text = _claim_text(claim.get("text"))
+            if text:
+                claims.append(
+                    {
+                        "system": claim.get("system_label") or claim.get("system") or "—",
+                        "text": text,
+                    }
+                )
         if claims:
-            sections.append({"title": section.get("title", ""), "claims": claims})
-    themes = [
-        {"title": theme.get("title", ""), "claims": [
-            block.get("text", "") for block in theme.get("blocks") or [] if isinstance(block, dict)
-        ]}
-        for theme in portrait.get("themes") or []
-        if isinstance(theme, dict)
-    ]
+            sections.append({"title": str(section.get("title", ""))[:120], "claims": claims})
+    themes = []
+    for theme in (portrait.get("themes") or [])[:MAX_THEMES]:
+        if not isinstance(theme, dict):
+            continue
+        themes.append(
+            {
+                "title": str(theme.get("title", ""))[:120],
+                "claims": [
+                    _claim_text(block.get("text"))
+                    for block in (theme.get("blocks") or [])[:MAX_CLAIMS_PER_SECTION]
+                    if isinstance(block, dict) and _claim_text(block.get("text"))
+                ],
+            }
+        )
     method = portrait.get("method") or {}
     if not isinstance(method, dict):
         method = {}
@@ -88,8 +111,8 @@ def sanitize_context(portrait: dict[str, Any]) -> dict[str, Any]:
         "calc_version": portrait.get("calc_version") or method.get("calc_version") or "",
         "content_version": portrait.get("content_version") or method.get("content_version") or "",
         "locale": portrait.get("locale") or "ru",
-        "level": portrait.get("level") or "unknown",
-        "missing": portrait.get("missing") or [],
+        "level": str(portrait.get("level") or "unknown")[:40],
+        "missing": [str(item)[:120] for item in (portrait.get("missing") or [])[:20]],
         "sections": sections,
         "themes": themes,
     }
@@ -119,7 +142,9 @@ def _store(digest: str, payload: dict[str, Any]) -> None:
         directory = _cache_dir()
         directory.mkdir(parents=True, exist_ok=True)
         target = directory / f"{digest}.json"
-        target.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        temporary = target.with_suffix(f".{os.getpid()}.tmp")
+        temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(target)
     except OSError:
         pass
 
@@ -219,10 +244,22 @@ def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
         response.raise_for_status()
         payload = response.json()
 
-    content = payload.get("choices", [{}])[0].get("message", {}).get("content")
+    choices = payload.get("choices")
+    content = None
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        message = choices[0].get("message")
+        if isinstance(message, dict):
+            content = message.get("content")
     if not isinstance(content, str):
         raise RuntimeError("AI summary response is empty")
-    normalized = _normalize(json.loads(content))
+    content = content.strip()
+    if content.startswith("```"):
+        content = content.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+    try:
+        raw = json.loads(content)
+    except ValueError as exc:
+        raise RuntimeError("AI summary response is not JSON") from exc
+    normalized = _normalize(raw)
     if normalized is None:
         raise RuntimeError("AI summary response is invalid")
     _store(digest, normalized)

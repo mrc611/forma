@@ -6,6 +6,7 @@ export type PendingOrder = {
   draft: PortraitDraft
   plan: Exclude<PortraitPlan, 'free'>
   created_at: string
+  approximateHours?: number
 }
 
 export function readPendingOrder(): PendingOrder | null {
@@ -13,10 +14,36 @@ export function readPendingOrder(): PendingOrder | null {
     const raw = sessionStorage.getItem(PENDING_ORDER_KEY)
     if (!raw) return null
     const value = JSON.parse(raw) as Partial<PendingOrder>
-    if (!value?.draft || typeof value.draft.name !== 'string' || typeof value.draft.birthDate !== 'string') {
+    const draft = value?.draft
+    if (!draft) return null
+    if (
+      typeof draft.name !== 'string' ||
+      typeof draft.nameLatin !== 'string' ||
+      typeof draft.birthDate !== 'string' ||
+      typeof draft.birthTime !== 'string' ||
+      typeof draft.consent !== 'boolean' ||
+      (draft.timeAccuracy !== 'exact' &&
+        draft.timeAccuracy !== 'approximate' &&
+        draft.timeAccuracy !== 'unknown') ||
+      (draft.place !== null &&
+        (!draft.place ||
+          typeof draft.place.label !== 'string' ||
+          typeof draft.place.lat !== 'number' ||
+          typeof draft.place.lon !== 'number'))
+    ) {
       return null
     }
     if (value.plan !== 'full' && value.plan !== 'extended') return null
+    if (typeof value.created_at !== 'string') return null
+    if (
+      value.approximateHours !== undefined &&
+      (typeof value.approximateHours !== 'number' ||
+        !Number.isInteger(value.approximateHours) ||
+        value.approximateHours < 1 ||
+        value.approximateHours > 6)
+    ) {
+      return null
+    }
     return value as PendingOrder
   } catch {
     return null

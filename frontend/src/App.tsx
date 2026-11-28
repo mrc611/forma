@@ -120,6 +120,7 @@ export default function App() {
   const route = useRoute()
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionChecked, setSessionChecked] = useState(false)
+  const [sessionKnown, setSessionKnown] = useState(false)
   const [result, setResult] = useState<PortraitResult | null>(() => readStored<PortraitResult>(PORTRAIT_KEY))
   const [savedId, setSavedId] = useState<string | null>(() => readStored<string>(SAVED_KEY))
   const [draft, setDraft] = useState<PortraitDraft | null>(() => readDraft())
@@ -137,10 +138,9 @@ export default function App() {
     let cancelled = false
     void fetchSession()
       .then((session) => {
-        if (!cancelled) setUser(session)
-      })
-      .catch(() => {
-        if (!cancelled) setUser(null)
+        if (cancelled || session === undefined) return
+        setUser(session)
+        setSessionKnown(true)
       })
       .finally(() => {
         if (!cancelled) setSessionChecked(true)
@@ -172,6 +172,7 @@ export default function App() {
         setRefreshKey((key) => key + 1)
         setOAuthPending(false)
         setSessionChecked(true)
+        setSessionKnown(true)
         let target: BaseRoute = baseRoute.current === 'home' ? 'kabinet' : baseRoute.current
         if (target === 'portraits') target = 'kabinet'
         if (target === 'payment' && !readPendingOrder()) target = 'kabinet'
@@ -253,13 +254,14 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!sessionChecked || user || (!result && !savedId)) return
+    if (!sessionChecked || !sessionKnown || user || (!result && !savedId)) return
     clearPortraitSession()
-  }, [clearPortraitSession, result, savedId, sessionChecked, user])
+  }, [clearPortraitSession, result, savedId, sessionChecked, sessionKnown, user])
 
   const handleLogin = useCallback(
     (session: SessionUser) => {
       setUser(session)
+      setSessionKnown(true)
       setRefreshKey((key) => key + 1)
       let target: BaseRoute = baseRoute.current === 'home' ? 'kabinet' : baseRoute.current
       if (target === 'portraits' && !result) target = 'kabinet'

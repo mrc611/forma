@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -98,7 +98,9 @@ function timeText(result: PortraitResult) {
   const accuracy = accuracyOf(result)
   if (accuracy === 'unknown' || !result.subject?.birth_time) return 'Время не указано'
   const time = result.subject.birth_time.slice(0, 5)
-  return accuracy === 'approximate' ? time + ' ± 1 час' : time
+  if (accuracy !== 'approximate') return time
+  const hours = result.subject.approximate_hours ?? 1
+  return `${time} ± ${hours} ${hours === 1 ? 'час' : 'ч'}`
 }
 
 function sourceLabel(system?: string) {
@@ -126,7 +128,9 @@ function aiCacheKey(portrait: PortraitResult['portrait']): string {
   return JSON.stringify([
     portrait.calc_version,
     portrait.content_version,
+    'ru',
     portrait.level,
+    portrait.missing,
     portrait.sections,
     portrait.themes,
   ])
@@ -500,7 +504,7 @@ export function PortraitDocument({
   const { portrait, numerology, astrology, design, reading } = result
   const subject = result.subject
   const name = subject?.name || numerology.primary_writing || 'Ваш портрет'
-  const plan = result.order?.plan ?? 'full'
+  const plan = result.order?.plan ?? 'free'
   const isFree = plan === 'free'
   const accuracy = accuracyOf(result)
   const city = subject?.place_label
@@ -565,30 +569,70 @@ export function PortraitDocument({
     .map((system) => ({ system, rows: passport.filter((row) => row.system === system) }))
     .filter((group) => group.rows.length > 0)
 
-  const [aiSummary, setAiSummary] = useState<AiSummary | null>(result.ai_summary ?? null)
-  const [aiStatus, setAiStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(
-    result.ai_summary ? 'ready' : 'idle',
-  )
-  const aiRequested = useRef(false)
+  const aiKey = aiCacheKey(result.portrait)
+  const [aiState, setAiState] = useState<{
+    key: string
+    summary: AiSummary | null
+    status: 'idle' | 'loading' | 'ready' | 'error'
+  }>(() => ({
+    key: aiKey,
+    summary: result.ai_summary ?? null,
+    status: result.ai_summary ? 'ready' : 'idle',
+  }))
+  const [aiRetry, setAiRetry] = useState(0)
+  const aiAttemptRef = useRef<string | null>(null)
+  const aiSummary = aiState.key === aiKey ? aiState.summary : null
+  const aiStatus = aiState.key === aiKey ? aiState.status : 'idle'
+
   useEffect(() => {
-    if (isFree || aiRequested.current || aiSummary) return
-    aiRequested.current = true
-    const key = aiCacheKey(result.portrait)
-    const cached = aiSummaryCache.get(key)
+    if (aiState.key === aiKey) return
+    setAiState({
+      key: aiKey,
+      summary: result.ai_summary ?? null,
+      status: result.ai_summary ? 'ready' : 'idle',
+    })
+  }, [aiKey, aiState.key, result.ai_summary])
+
+  useEffect(() => {
+    const attemptId = `${aiKey}:${aiRetry}`
+    if (isFree || aiSummary || aiStatus === 'loading' || aiAttemptRef.current === attemptId) return
+    aiAttemptRef.current = attemptId
+    let cancelled = false
+    const cached = aiSummaryCache.get(aiKey)
     if (cached) {
-      setAiSummary(cached)
-      setAiStatus('ready')
+      setAiState({ key: aiKey, summary: cached, status: 'ready' })
       return
     }
-    setAiStatus('loading')
+    setAiState({ key: aiKey, summary: null, status: 'loading' })
     fetchAiSummary(result)
       .then((summary) => {
-        aiSummaryCache.set(key, summary)
-        setAiSummary(summary)
-        setAiStatus('ready')
+        if (cancelled) return
+        aiSummaryCache.set(aiKey, summary)
+        setAiState({ key: aiKey, summary, status: 'ready' })
       })
-      .catch(() => setAiStatus('error'))
-  }, [aiSummary, isFree, result])
+      .catch(() => {
+        if (!cancelled) setAiState({ key: aiKey, summary: null, status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [aiKey, aiRetry, aiStatus, aiSummary, isFree, result])
+
+  const retryAiSummary = () => setAiRetry((value) => value + 1)
+
+  const onSystemKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const index = systems.findIndex(item => item.id === currentSystem.id)
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % systems.length
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + systems.length) % systems.length
+    if (event.key === 'Home') nextIndex = 0
+    if (event.key === 'End') nextIndex = systems.length - 1
+    if (nextIndex === null) return
+    event.preventDefault()
+    const next = systems[nextIndex]
+    setActiveSystem(next.id)
+    document.getElementById(`system-tab-${next.id}`)?.focus()
+  }
 
   return (
     <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
@@ -707,9 +751,14 @@ export function PortraitDocument({
                   <LoaderCircle size={16} aria-hidden="true" /> Собираем общий вывод…
                 </p>
               ) : (
-                <p className="ai-note">
-                  Общий вывод временно недоступен. Полный разбор по системам ниже.
-                </p>
+                <div className="ai-error">
+                  <p className="ai-note">
+                    Общий вывод временно недоступен. Полный разбор по системам ниже.
+                  </p>
+                  <button className="btn btn-quiet" type="button" onClick={retryAiSummary}>
+                    Повторить
+                  </button>
+                </div>
               )}
             </section>
           )}
@@ -759,21 +808,26 @@ export function PortraitDocument({
                       id={`system-tab-${item.id}`}
                       aria-selected={currentSystem.id === item.id}
                       aria-controls={`system-panel-${item.id}`}
+                      tabIndex={currentSystem.id === item.id ? 0 : -1}
                       onClick={() => setActiveSystem(item.id)}
+                      onKeyDown={onSystemKeyDown}
                     >
                       {item.label}
                     </button>
                   ))}
                 </div>
-                <div
-                  className="portrait-panel"
-                  role="tabpanel"
-                  id={`system-panel-${currentSystem.id}`}
-                  aria-labelledby={`system-tab-${currentSystem.id}`}
-                  key={currentSystem.id}
-                >
-                  {currentSystem.node}
-                </div>
+                {systems.map((item) => (
+                  <div
+                    className="portrait-panel"
+                    role="tabpanel"
+                    id={`system-panel-${item.id}`}
+                    aria-labelledby={`system-tab-${item.id}`}
+                    hidden={currentSystem.id !== item.id}
+                    key={item.id}
+                  >
+                    {item.node}
+                  </div>
+                ))}
               </>
             )}
           </section>

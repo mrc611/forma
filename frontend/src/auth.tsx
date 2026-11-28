@@ -3,9 +3,7 @@ import { IMaskInput } from 'react-imask'
 import { ArrowRight, Info, LoaderCircle, LockKeyhole, X } from 'lucide-react'
 import {
   ApiError,
-  exchangeOAuthCode,
   fetchProviders,
-  fetchVkWidgetConfig,
   login,
   oauthStartUrl,
   register,
@@ -13,7 +11,7 @@ import {
   verifySmsCode,
 } from './api'
 import type { Providers, SessionUser } from './types'
-import { renderVkOneTap, type VkLoginPayload } from './vkid'
+import { isValidEmail } from './validation'
 
 type AuthSheetProps = {
   open: boolean
@@ -30,6 +28,28 @@ type AuthSheetProps = {
 const PROVIDER_LABEL: Record<'yandex' | 'vk', string> = {
   yandex: 'Яндекс',
   vk: 'VK',
+}
+
+function YandexMark() {
+  return (
+    <svg className="provider-logo is-yandex" viewBox="0 0 64 64" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M49.07 0c.524.405.262.88.095 1.333l-6.643 18.095-8.047 22.12a4.21 4.21 0 0 0-.262 1.429v19.81c0 1.2-.024 1.2-1.214 1.2-1.238 0-2.476-.048-3.714.024-.786.024-1.07-.238-1.048-1.024l.024-7.333V42.928c0-.5-.07-1.048-.262-1.524L14.976 7.333c-.095-.262-.238-.476-.357-.714v-.5c.38-.12.762-.3 1.143-.3l4.12-.024s1.357 0 1.81 1.286l9.7 27.31.405.976.333-1.095 1.905-6.976 8.5-26.31c.12-.333.405-.62.62-.93L49.07 0z"
+      />
+    </svg>
+  )
+}
+
+function VkMark() {
+  return (
+    <svg className="provider-logo is-vk" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="m9.489.004.729-.003h3.564l.73.003.914.01.433.007.418.011.403.014.388.016.374.021.36.025.345.03.333.033c1.74.196 2.933.616 3.833 1.516.9.9 1.32 2.092 1.516 3.833l.034.333.029.346.025.36.02.373.025.588.012.41.013.644.009.915.004.98-.001 3.313-.003.73-.01.914-.007.433-.011.418-.014.403-.016.388-.021.374-.025.36-.03.345-.033.333c-.196 1.74-.616 2.933-1.516 3.833-.9.9-2.092 1.32-3.833 1.516l-.333.034-.346.029-.36.025-.373.02-.588.025-.41.012-.644.013-.915.009-.98.004-3.313-.001-.73-.003-.914-.01-.433-.007-.418-.011-.403-.014-.388-.016-.374-.021-.36-.025-.345-.03-.333-.033c-1.74-.196-2.933-.616-3.833-1.516-.9-.9-1.32-2.092-1.516-3.833l-.034-.333-.029-.346-.025-.36-.02-.373-.025-.588-.012-.41-.013-.644-.009-.915-.004-.98.001-3.313.003-.73.01-.914.007-.433.011-.418.014-.403.016-.388.021-.374.025-.36.03-.345.033-.333c.196-1.74.616-2.933 1.516-3.833.9-.9 2.092-1.32 3.833-1.516l.333-.034.346-.029.36-.025.373-.02.588-.025.41-.012.644-.013.915-.009ZM6.79 7.3H4.05c.13 6.24 3.25 9.99 8.72 9.99h.31v-3.57c2.01.2 3.53 1.67 4.14 3.57h2.84c-.78-2.84-2.83-4.41-4.11-5.01 1.28-.74 3.08-2.54 3.51-4.98h-2.58c-.56 1.98-2.22 3.78-3.8 3.95V7.3H10.5v6.92c-1.6-.4-3.62-2.34-3.71-6.92Z"
+      />
+    </svg>
+  )
 }
 
 type LoginMode = 'phone' | 'email'
@@ -58,10 +78,9 @@ export function AuthSheet({
   const [smsCountdown, setSmsCountdown] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [vkReady, setVkReady] = useState(false)
+  const [emailError, setEmailError] = useState('')
   const sheetRef = useRef<HTMLDivElement>(null)
   const telegramRef = useRef<HTMLDivElement>(null)
-  const vkRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -96,41 +115,6 @@ export function AuthSheet({
       container.innerHTML = ''
     }
   }, [open, providers])
-
-  useEffect(() => {
-    if (!open || !providers?.vk || !vkRef.current) return
-    const container = vkRef.current
-    let cancelled = false
-    let dispose: (() => void) | null = null
-    setVkReady(false)
-    void fetchVkWidgetConfig()
-      .then((config) =>
-        renderVkOneTap(container, config, {
-          onLogin: (payload) => {
-            void finishVkLogin(payload)
-          },
-          onError: () => {
-            if (!cancelled) setVkReady(true)
-          },
-        }),
-      )
-      .then((cleanup) => {
-        if (cancelled) {
-          cleanup()
-          return
-        }
-        dispose = cleanup
-        setVkReady(true)
-      })
-      .catch(() => {
-        // SDK или конфигурация недоступны — остаётся обычная ссылка на вход.
-        if (!cancelled) setVkReady(false)
-      })
-    return () => {
-      cancelled = true
-      dispose?.()
-    }
-  }, [open, providers?.vk])
 
   useEffect(() => {
     if (!open) return
@@ -256,6 +240,11 @@ export function AuthSheet({
       await verifyCode()
       return
     }
+    if (!isValidEmail(identifier)) {
+      setEmailError('Введите корректный email, например name@example.com.')
+      setMessage('')
+      return
+    }
     if (intent === 'register' && password !== confirm) {
       setMessage('Пароли не совпадают.')
       return
@@ -281,26 +270,10 @@ export function AuthSheet({
     }
   }
 
-  const finishVkLogin = async (payload: VkLoginPayload) => {
-    setBusy(true)
-    setMessage('')
-    try {
-      const session = await exchangeOAuthCode('vk', payload.code, payload.state, payload.device_id)
-      onLogin(session)
-    } catch (cause) {
-      setMessage(
-        cause instanceof ApiError
-          ? cause.detail
-          : 'Не удалось войти через VK. Попробуйте ещё раз.',
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const switchMode = (next: LoginMode) => {
     setMode(next)
     setIdentifier('')
+    setEmailError('')
     setMessage('')
     setSmsStage('phone')
     setSmsCode('')
@@ -310,6 +283,7 @@ export function AuthSheet({
   const switchIntent = (next: AuthIntent) => {
     setIntent(next)
     setIdentifier('')
+    setEmailError('')
     setPassword('')
     setConfirm('')
     setMessage('')
@@ -384,6 +358,11 @@ export function AuthSheet({
                 Вход через сервис не завершился. Попробуйте снова.
               </p>
             )}
+            {error === 'conflict' && (
+              <p className="inline-alert" role="alert">
+                Этот вход уже связан с другим аккаунтом. Войдите в свой аккаунт и подключите сервис в личных данных.
+              </p>
+            )}
             {error === 'storage' && (
               <p className="inline-alert" role="alert">
                 Хранилище аккаунтов временно недоступно. Попробуйте позже.
@@ -421,13 +400,23 @@ export function AuthSheet({
                 <span className="field-label">
                   {intent === 'register' || mode === 'email' ? 'Почта' : 'Телефон'}
                 </span>
-                <span className="input-wrap">
+                <span className={`input-wrap ${emailError ? 'has-error' : ''}`}>
                   {intent === 'register' || mode === 'email' ? (
                     <input
                       id="auth-identifier"
                       type="email"
                       value={identifier}
-                      onChange={(event) => setIdentifier(event.target.value)}
+                      onChange={(event) => {
+                        setIdentifier(event.target.value)
+                        setEmailError('')
+                      }}
+                      onBlur={() => {
+                        if (identifier.trim() && !isValidEmail(identifier)) {
+                          setEmailError('Введите корректный email, например name@example.com.')
+                        }
+                      }}
+                      aria-invalid={emailError ? true : undefined}
+                      aria-describedby={emailError ? 'auth-email-error' : undefined}
                       autoComplete={intent === 'register' ? 'email' : 'username'}
                       inputMode="email"
                       placeholder="you@example.com"
@@ -448,6 +437,9 @@ export function AuthSheet({
                     />
                   )}
                 </span>
+                {emailError && (
+                  <span className="field-error" id="auth-email-error" role="alert">{emailError}</span>
+                )}
               </label>
               )} 
 
@@ -587,8 +579,8 @@ export function AuthSheet({
                       href={oauthStartUrl('yandex')}
                       aria-label="Продолжить через Яндекс"
                     >
-                      <span className="provider-badge is-yandex" aria-hidden="true">
-                        Я
+                      <span className="provider-logo-slot">
+                        <YandexMark />
                       </span>
                       <strong>{PROVIDER_LABEL.yandex}</strong>
                       <ArrowRight size={17} aria-hidden="true" />
@@ -599,16 +591,14 @@ export function AuthSheet({
                       className="provider-row"
                       href={oauthStartUrl('vk')}
                       aria-label="Продолжить через VK"
-                      hidden={vkReady}
                     >
-                      <span className="provider-badge is-vk" aria-hidden="true">
-                        VK
+                      <span className="provider-logo-slot">
+                        <VkMark />
                       </span>
                       <strong>{PROVIDER_LABEL.vk}</strong>
                       <ArrowRight size={17} aria-hidden="true" />
                     </a>
                   )}
-                  {vkEnabled && <div className="provider-vk-widget" ref={vkRef} />}
                   {telegramEnabled && (
                     <div className="provider-row provider-telegram">
                       <span className="provider-badge is-telegram" aria-hidden="true">

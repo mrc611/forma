@@ -1066,6 +1066,8 @@ export function DateTimePicker({
     const parsed = parseTime(timeValue)
     return parsed?.minute ?? 0
   })
+  const [draftDate, setDraftDate] = useState(dateValue)
+  const [draftAccuracy, setDraftAccuracy] = useState(accuracy)
 
   const close = useCallback(() => setOpen(false), [])
 
@@ -1076,15 +1078,20 @@ export function DateTimePicker({
     const parsed = parseTime(timeValue)
     setHour(parsed?.hour ?? 12)
     setMinute(parsed?.minute ?? 0)
+    setDraftDate(dateValue)
+    setDraftAccuracy(accuracy)
     setOpen(true)
   }
 
   const selectDate = (next: string) => {
-    onChangeDate(next)
+    setDraftDate(next)
+    setFocused(next)
   }
 
   const confirm = () => {
-    if (accuracy !== "unknown") {
+    if (draftDate) onChangeDate(draftDate)
+    onChangeAccuracy(draftAccuracy)
+    if (draftAccuracy !== "unknown") {
       onChangeTime(`${pad(hour)}:${pad(minute)}`)
     }
     setOpen(false)
@@ -1144,8 +1151,12 @@ export function DateTimePicker({
     focusDate(next)
   }
 
-  const combinedLabel = selectedDate
-    ? `${formatDate(selectedDate)}${accuracy !== "unknown" ? ", " + (timeValue || `${pad(hour)}:${pad(minute)}`) : ""}`
+  const activeDateIso = open ? draftDate : dateValue
+  const activeDate = parseIso(activeDateIso)
+  const activeAccuracy = open ? draftAccuracy : accuracy
+  const activeTime = open && activeAccuracy !== "unknown" ? `${pad(hour)}:${pad(minute)}` : timeValue
+  const combinedLabel = activeDate
+    ? `${formatDate(activeDate)}${activeAccuracy !== "unknown" ? ", " + (activeTime || `${pad(hour)}:${pad(minute)}`) : ""}`
     : "дата и время"
 
   return (
@@ -1154,7 +1165,7 @@ export function DateTimePicker({
         ref={triggerRef}
         id={id}
         type="button"
-        className={`picker-trigger${selectedDate ? "" : " is-empty"}${open ? " is-open" : ""} is-bare`}
+        className={`picker-trigger${activeDate ? "" : " is-empty"}${open ? " is-open" : ""} is-bare`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? dialogId : undefined}
@@ -1223,7 +1234,7 @@ export function DateTimePicker({
                 const iso = toIso(day)
                 const outside = day.getMonth() !== viewMonth
                 const disabled = iso > maxIso || iso < minIso
-                const selected = iso === dateValue
+                const selected = iso === activeDateIso
                 return (
                   <button
                     key={iso}
@@ -1254,9 +1265,9 @@ export function DateTimePicker({
                   key={value}
                   type="button"
                   role="radio"
-                  aria-checked={accuracy === value}
-                  className={accuracy === value ? "is-active" : ""}
-                  onClick={() => onChangeAccuracy(value)}
+                  aria-checked={activeAccuracy === value}
+                  className={activeAccuracy === value ? "is-active" : ""}
+                  onClick={() => setDraftAccuracy(value)}
                 >
                   {value === "exact" ? "точное" : value === "approximate" ? "± час" : "не знаю"}
                 </button>

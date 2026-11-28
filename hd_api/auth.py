@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import os
+import re
 import secrets
 import sqlite3
 from dataclasses import dataclass
@@ -30,6 +31,10 @@ class PhoneAlreadyUsed(AuthError):
     """Raised when an account with this phone already exists."""
 
 
+class IdentityConflict(AuthError):
+    """Raised when a link would merge two different accounts."""
+
+
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8
 _SCRYPT_P = 1
@@ -44,24 +49,20 @@ def _unb64(value: str) -> bytes:
     return base64.urlsafe_b64decode(value.encode("ascii"))
 
 
+_EMAIL_RE = re.compile(
+    r"^[a-z0-9!#$%&'*+/=?^_`{|}~_-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~_-]+)*"
+    r"@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$"
+)
+
+
 def normalize_email(email: str) -> str:
+    """Validate and canonicalize an email address used as a login alias.
+
+    Provider-supplied addresses are hints, but every address stored as a
+    unique login alias must still pass this conservative check.
+    """
     value = email.strip().casefold()
-    if (
-        value.count("@") != 1
-        or any(character.isspace() for character in value)
-        or value.startswith("@")
-        or value.endswith("@")
-    ):
-        raise AuthError("Введите корректный email.")
-    local, domain = value.split("@", 1)
-    if (
-        not 1 <= len(local) <= 64
-        or not 1 <= len(domain) <= 189
-        or "." not in domain
-        or domain.startswith(".")
-        or domain.endswith(".")
-        or ".." in domain
-    ):
+    if len(value) > 254 or not _EMAIL_RE.fullmatch(value):
         raise AuthError("Введите корректный email.")
     return value
 
@@ -141,7 +142,7 @@ _PRIVILEGED_IDENTIFIERS = {
 }
 
 
-def user_entitlement(user: "User") -> str | None:
+def user_entitlement(user: User) -> str | None:
     if user.email in _PRIVILEGED_IDENTIFIERS:
         return "extended"
     if user.phone and user.phone in _PRIVILEGED_IDENTIFIERS:
@@ -297,9 +298,22 @@ class AuthStore:
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
-    def find_or_create_oauth_user(self, provider: str, subject: str, email: str) -> User:
-        """Найти аккаунт по внешнему входу, связать его или создать новый."""
-        normalized = normalize_email(email)
+    @staticmethod
+    def _placeholder_email(provider: str, subject: str) -> str:
+        safe_subject = "".join(char for char in subject if char.isalnum() or char in "_-")[:64]
+        return f"{provider}_{safe_subject or 'unknown'}@users.forma.local"
+
+    def find_or_create_oauth_user(self, provider: str, subject: str, email_hint: str) -> User:
+        """Resolve a provider login by its stable ``(provider, subject)`` key.
+
+        Email is a verified contact hint, not an identity. If the hint points at
+        an existing account, the user must sign in and link the provider from
+        the cabinet; an anonymous OAuth callback never merges accounts by email.
+        """
+        try:
+            initial_email = normalize_email(email_hint)
+        except AuthError:
+            initial_email = self._placeholder_email(provider, subject)
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
@@ -310,36 +324,45 @@ class AuthStore:
                 ).fetchone()
                 if row is not None:
                     return self._user(row)
-                row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
-                    (normalized,),
+
+                existing = connection.execute(
+                    "SELECT id FROM users WHERE email = ?", (initial_email,)
                 ).fetchone()
-                if row is not None:
-                    user = self._user(row)
+                if existing is not None:
+                    raise IdentityConflict(
+                        "Этот email уже привязан к аккаунту. Войдите в него и подключите "
+                        "внешний вход в личных данных."
+                    )
+
+                # A provider id is stable; a fallback address never becomes a login alias.
+                if initial_email == email_hint.strip().casefold():
+                    account_email = initial_email
                 else:
-                    user = User(
-                        id=secrets.token_urlsafe(12),
-                        email=normalized,
-                        created_at=_now().isoformat(),
-                    )
-                    # У внешнего входа нет пароля: храним недоступный случайный хеш.
-                    connection.execute(
-                        "INSERT INTO users (id, email, phone, password_hash, created_at) "
-                        "VALUES (?, ?, ?, ?, ?)",
-                        (
-                            user.id,
-                            user.email,
-                            None,
-                            hash_password(secrets.token_urlsafe(32)),
-                            user.created_at,
-                        ),
-                    )
+                    account_email = self._placeholder_email(provider, subject)
+                user = User(
+                    id=secrets.token_urlsafe(12),
+                    email=account_email,
+                    created_at=_now().isoformat(),
+                )
                 connection.execute(
-                    "INSERT OR IGNORE INTO identities (provider, subject, user_id, created_at) "
+                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        user.id,
+                        user.email,
+                        None,
+                        hash_password(secrets.token_urlsafe(32)),
+                        user.created_at,
+                    ),
+                )
+                connection.execute(
+                    "INSERT INTO identities (provider, subject, user_id, created_at) "
                     "VALUES (?, ?, ?, ?)",
                     (provider, subject, user.id, _now().isoformat()),
                 )
                 return user
+        except IdentityConflict:
+            raise
         except (sqlite3.Error, AuthError) as exc:
             raise AuthUnavailable("Не удалось войти через внешний сервис.") from exc
 
@@ -374,15 +397,14 @@ class AuthStore:
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
-    def set_phone(self, email: str, phone: str) -> User:
+    def set_phone(self, user_id: str, phone: str) -> User:
         """Attach or replace a phone that can be used as a login alias."""
-        normalized = normalize_email(email)
         normalized_phone = normalize_phone(phone)
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
-                    (normalized,),
+                    "SELECT id, email, phone, created_at FROM users WHERE id = ?",
+                    (user_id,),
                 ).fetchone()
                 if row is None:
                     raise AuthError("Аккаунт не найден.")
@@ -446,32 +468,46 @@ class AuthStore:
         except sqlite3.Error:
             return []
 
-    def link_identity(self, provider: str, subject: str, user_id: str) -> User:
+    def link_identity(
+        self, provider: str, subject: str, user_id: str, email_hint: str | None = None
+    ) -> User:
+        """Attach a verified provider identity to the authenticated account only."""
+        try:
+            hint = normalize_email(email_hint) if email_hint else None
+        except AuthError:
+            hint = None
         try:
             with self._lock, self._connect() as connection:
                 existing = connection.execute(
                     "SELECT user_id FROM identities WHERE provider = ? AND subject = ?",
                     (provider, subject),
                 ).fetchone()
-                if existing is not None:
-                    if existing["user_id"] == user_id:
-                        row = connection.execute(
-                            "SELECT id, email, phone, created_at FROM users WHERE id = ?",
-                            (user_id,),
-                        ).fetchone()
-                        return self._user(row)
-                    raise AuthError("Этот аккаунт уже привязан к другому пользователю.")
+                if existing is not None and existing["user_id"] != user_id:
+                    raise IdentityConflict("Этот вход уже привязан к другому аккаунту.")
                 row = connection.execute(
                     "SELECT id, email, phone, created_at FROM users WHERE id = ?", (user_id,)
                 ).fetchone()
                 if row is None:
                     raise AuthError("Пользователь не найден.")
-                connection.execute(
-                    "INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)",
-                    (provider, subject, user_id, _now().isoformat()),
-                )
+                if hint is not None and hint != row["email"]:
+                    contact = connection.execute(
+                        "SELECT id FROM users WHERE email = ?", (hint,)
+                    ).fetchone()
+                    if contact is not None:
+                        raise IdentityConflict(
+                            "Этот email уже используется другим аккаунтом. "
+                            "Освободите его или войдите в тот аккаунт."
+                        )
+                if existing is None:
+                    connection.execute(
+                        "INSERT INTO identities (provider, subject, user_id, created_at) "
+                        "VALUES (?, ?, ?, ?)",
+                        (provider, subject, user_id, _now().isoformat()),
+                    )
                 return self._user(row)
-        except sqlite3.Error as exc:
+        except IdentityConflict:
+            raise
+        except (sqlite3.Error, AuthError) as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
     def ensure_phone_user(self, phone: str) -> User:
@@ -493,7 +529,13 @@ class AuthStore:
                 connection.execute(
                     "INSERT INTO users (id, email, phone, password_hash, created_at) "
                     "VALUES (?, ?, ?, ?, ?)",
-                    (user.id, user.email, user.phone, hash_password(secrets.token_urlsafe(32)), user.created_at),
+                    (
+                        user.id,
+                        user.email,
+                        user.phone,
+                        hash_password(secrets.token_urlsafe(32)),
+                        user.created_at,
+                    ),
                 )
                 return user
         except sqlite3.Error as exc:
@@ -610,7 +652,7 @@ def seed_from_env() -> User | None:
     store = get_auth_store()
     user = store.ensure_user(email, password)
     if phone:
-        user = store.set_phone(email, phone)
+        user = store.set_phone(user.id, phone)
     return user
 
 
@@ -637,7 +679,7 @@ def _main() -> None:
         else store.ensure_user(args.email, args.password)
     )
     if args.phone:
-        user = store.set_phone(args.email, args.phone)
+        user = store.set_phone(user.id, args.phone)
     print(f"account ready: {user.email}")
 
 

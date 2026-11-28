@@ -97,7 +97,7 @@ def test_content_registry_covers_every_element() -> None:
     for key in CENTER_KEYS:
         for state in ("defined", "open"):
             assert f"center.{key}.{state}" in CONTENT, f"{key}.{state}"
-    for number in (*range(1, 10), 11, 22):
+    for number in (*range(1, 10), 11, 22, 33):
         assert f"num.{number}" in CONTENT, number
     for sign in (
         "aries taurus gemini cancer leo virgo libra scorpio sagittarius capricorn aquarius pisces"

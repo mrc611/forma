@@ -15,8 +15,10 @@ function formatDate(value: string) {
 
 function timeLabel(order: PendingOrder) {
   if (order.draft.timeAccuracy === 'unknown') return 'Время неизвестно'
-  const time = order.draft.birthTime.slice(0, 5)
-  return order.draft.timeAccuracy === 'approximate' ? time + ' ± 1 час' : time
+  const time = order.draft.birthTime?.slice(0, 5) || ''
+  if (order.draft.timeAccuracy !== 'approximate') return time
+  const hours = order.approximateHours ?? 1
+  return `${time} ± ${hours} ${hours === 1 ? 'час' : 'ч'}`
 }
 
 export function Payment({

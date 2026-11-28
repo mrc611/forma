@@ -11,7 +11,7 @@ from unittest import mock
 import httpx
 
 from hd_api.app import create_app
-from hd_api.auth import AuthStore, hash_password, reset_auth_store_for_tests
+from hd_api.auth import AuthStore, IdentityConflict, hash_password, reset_auth_store_for_tests
 
 
 class AuthStoreTests(unittest.TestCase):
@@ -62,6 +62,28 @@ class AuthStoreTests(unittest.TestCase):
                     "UPDATE sessions SET expires_at = ? WHERE user_id = ?", (expired, user.id)
                 )
             self.assertIsNone(store.user_for_session(token))
+
+    def test_oauth_identity_is_keyed_by_subject_not_by_email(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            store = AuthStore(Path(tempdir) / "auth.sqlite3")
+            local = store.create_user("shared@example.com", "Tpmndf123")
+
+            with self.assertRaises(IdentityConflict):
+                store.find_or_create_oauth_user("vk", "vk-42", "shared@example.com")
+
+            oauth = store.find_or_create_oauth_user("vk", "vk-42", "fresh@example.com")
+            self.assertEqual(oauth.email, "fresh@example.com")
+            self.assertEqual(store.find_or_create_oauth_user("vk", "vk-42", "").id, oauth.id)
+            self.assertEqual(store.list_identities(oauth.id), ["vk"])
+
+            linked = store.link_identity("yandex", "ya-7", oauth.id)
+            self.assertEqual(linked.id, oauth.id)
+            self.assertEqual(set(store.list_identities(oauth.id)), {"vk", "yandex"})
+
+            with self.assertRaises(IdentityConflict):
+                store.link_identity("vk", "vk-42", local.id)
+            with self.assertRaises(IdentityConflict):
+                store.link_identity("telegram", "tg-1", local.id, "fresh@example.com")
 
 
 class AuthApiTests(unittest.TestCase):
@@ -183,6 +205,69 @@ class AuthApiTests(unittest.TestCase):
             ) as client:
                 me = await client.get("/auth/me")
                 self.assertEqual(me.status_code, 200, me.text)
+
+        asyncio.run(flow())
+
+    def test_profile_updates_validate_and_never_auto_merge(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                await client.post(
+                    "/auth/login",
+                    json={"email": "markazhusin@gmail.com", "password": "Tpmndf123"},
+                )
+                bad_email = await client.post("/me/email", json={"email": "bad@@mail"})
+                self.assertEqual(bad_email.status_code, 400, bad_email.text)
+                bad_phone = await client.post("/me/phone", json={"phone": "123"})
+                self.assertEqual(bad_phone.status_code, 400, bad_phone.text)
+
+                other = await client.post(
+                    "/auth/register",
+                    json={"email": "other@example.com", "password": "Tpmndf123"},
+                )
+                other_token = other.cookies["forma_session"]
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app),
+                base_url="http://test",
+                cookies={"forma_session": other_token},
+            ) as client:
+                phone_conflict = await client.post(
+                    "/me/phone", json={"phone": "+7 (999) 123-45-67"}
+                )
+                self.assertEqual(phone_conflict.status_code, 409, phone_conflict.text)
+                email_conflict = await client.post(
+                    "/me/email", json={"email": "markazhusin@gmail.com"}
+                )
+                self.assertEqual(email_conflict.status_code, 409, email_conflict.text)
+
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                await client.post(
+                    "/auth/login",
+                    json={"email": "markazhusin@gmail.com", "password": "Tpmndf123"},
+                )
+                updated = await client.post("/me/email", json={"email": "New.Address@Example.com"})
+                self.assertEqual(updated.status_code, 200, updated.text)
+                self.assertEqual(updated.json()["user"]["email"], "new.address@example.com")
+
+        asyncio.run(flow())
+
+    def test_privileged_phone_grants_extended_entitlement(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                await client.post(
+                    "/auth/login",
+                    json={"email": "markazhusin@gmail.com", "password": "Tpmndf123"},
+                )
+                updated = await client.post("/me/phone", json={"phone": "+7 912 245-55-21"})
+                self.assertEqual(updated.status_code, 200, updated.text)
+                self.assertEqual(updated.json()["user"]["phone"], "+79122455521")
+                self.assertEqual(updated.json()["user"]["entitlement"], "extended")
 
         asyncio.run(flow())
 

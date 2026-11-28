@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { ArrowUpRight, Check, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
@@ -17,6 +17,7 @@ import { PortraitDocument } from './portrait-screen'
 import { OrderFlow } from './order-flow'
 import { toBirthInput } from './portrait-form'
 import { storePendingOrder } from './order-storage'
+import { isValidEmail, isValidPhone, normalizeEmail } from './validation'
 import type {
   PortraitDraft,
   PortraitPlan,
@@ -125,6 +126,8 @@ export function Kabinet({
   const [profileBusy, setProfileBusy] = useState<'phone' | 'email' | 'vk' | null>(null)
   const [profileMessage, setProfileMessage] = useState('')
   const [profileError, setProfileError] = useState('')
+  const [emailError, setEmailError] = useState('')
+  const [phoneError, setPhoneError] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -196,6 +199,7 @@ export function Kabinet({
       draft: next,
       plan,
       created_at: new Date().toISOString(),
+      approximateHours: latest?.subject?.approximate_hours,
     })
     onCheckout()
   }
@@ -366,33 +370,68 @@ export function Kabinet({
     </section>
   )
 
+  const savedEmail = user?.email ?? ''
+  const savedPhone = user?.phone ?? ''
+  const emailDirty = normalizeEmail(profileEmail) !== normalizeEmail(savedEmail)
+  const phoneDirty = profilePhone !== savedPhone
+  const emailValid = isValidEmail(profileEmail)
+  const phoneValid = isValidPhone(profilePhone)
+
   const savePhone = async () => {
+    if (!phoneValid) {
+      setPhoneError('Введите номер полностью: +7 (999) 123-45-67.')
+      return
+    }
+    if (!phoneDirty) return
     setProfileBusy('phone')
     setProfileError('')
     setProfileMessage('')
+    setPhoneError('')
     try {
       const updated = await updatePhone(profilePhone)
       onUserChange?.(updated)
       setProfileMessage('Номер телефона обновлён.')
     } catch (cause) {
-      setProfileError(cause instanceof Error ? cause.message : 'Не удалось обновить номер.')
+      setPhoneError(cause instanceof Error ? cause.message : 'Не удалось обновить номер.')
     } finally {
       setProfileBusy(null)
     }
   }
 
   const saveEmail = async () => {
+    if (!emailValid) {
+      setEmailError('Введите корректный email, например name@example.com.')
+      return
+    }
+    if (!emailDirty) return
     setProfileBusy('email')
     setProfileError('')
     setProfileMessage('')
+    setEmailError('')
     try {
-      const updated = await updateEmail(profileEmail)
+      const updated = await updateEmail(normalizeEmail(profileEmail))
       onUserChange?.(updated)
       setProfileMessage('Email обновлён.')
     } catch (cause) {
-      setProfileError(cause instanceof Error ? cause.message : 'Не удалось обновить email.')
+      setEmailError(cause instanceof Error ? cause.message : 'Не удалось обновить email.')
     } finally {
       setProfileBusy(null)
+    }
+  }
+
+  const validateEmailOnBlur = () => {
+    if (profileEmail.trim() && !emailValid) {
+      setEmailError('Введите корректный email, например name@example.com.')
+    } else {
+      setEmailError('')
+    }
+  }
+
+  const validatePhoneOnBlur = () => {
+    if (profilePhone.trim() && !phoneValid) {
+      setPhoneError('Введите номер полностью: +7 (999) 123-45-67.')
+    } else {
+      setPhoneError('')
     }
   }
 
@@ -413,46 +452,78 @@ export function Kabinet({
         <div className="profile-row">
           <label className="field-group" htmlFor="profile-email">
             <span className="field-label">Email</span>
-            <span className="input-wrap profile-input-wrap">
+            <span className={`input-wrap profile-input-wrap ${emailError ? 'has-error' : ''}`}>
               <input
                 id="profile-email"
                 type="email"
                 value={profileEmail}
-                onChange={(event) => setProfileEmail(event.target.value)}
-                onBlur={() => void saveEmail()}
+                onChange={(event) => {
+                  setProfileEmail(event.target.value)
+                  setEmailError('')
+                }}
+                onBlur={validateEmailOnBlur}
                 autoComplete="off"
                 maxLength={254}
                 placeholder="email@example.com"
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? 'profile-email-error' : undefined}
               />
-              {profileEmail.trim() && (
+              {!emailDirty && emailValid && (
                 <span className="profile-check" aria-hidden="true">
                   <Check size={12} strokeWidth={2.6} />
                 </span>
               )}
             </span>
+            {emailError && (
+              <span className="field-error" id="profile-email-error" role="alert">{emailError}</span>
+            )}
           </label>
+          <button
+            className="btn btn-quiet"
+            type="button"
+            onClick={() => void saveEmail()}
+            disabled={!emailDirty || !emailValid || profileBusy !== null}
+          >
+            {profileBusy === 'email' ? 'Сохраняем…' : 'Сохранить email'}
+          </button>
         </div>
 
         <div className="profile-row">
           <label className="field-group" htmlFor="profile-phone">
             <span className="field-label">Телефон</span>
-            <span className="input-wrap profile-input-wrap">
+            <span className={`input-wrap profile-input-wrap ${phoneError ? 'has-error' : ''}`}>
               <IMaskInput
                 id="profile-phone"
                 mask="+7 (000) 000-00-00"
                 value={profilePhone}
-                onAccept={(value: string) => setProfilePhone(value)}
-                onBlur={() => void savePhone()}
+                onAccept={(value: string) => {
+                  setProfilePhone(value)
+                  setPhoneError('')
+                }}
+                onBlur={validatePhoneOnBlur}
                 autoComplete="off"
                 placeholder="+7 (999) 123-45-67"
+                aria-invalid={phoneError ? true : undefined}
+                aria-describedby={phoneError ? 'profile-phone-error' : undefined}
               />
-              {profilePhone.trim() && (
+              {!phoneDirty && phoneValid && (
                 <span className="profile-check" aria-hidden="true">
                   <Check size={12} strokeWidth={2.6} />
                 </span>
               )}
             </span>
+            {phoneError && (
+              <span className="field-error" id="profile-phone-error" role="alert">{phoneError}</span>
+            )}
           </label>
+          <button
+            className="btn btn-quiet"
+            type="button"
+            onClick={() => void savePhone()}
+            disabled={!phoneDirty || !phoneValid || profileBusy !== null}
+          >
+            {profileBusy === 'phone' ? 'Сохраняем…' : 'Сохранить телефон'}
+          </button>
         </div>
 
         <div className="profile-row profile-row--provider">
@@ -514,11 +585,25 @@ export function Kabinet({
 
   const activeItem = SIDEBAR_ITEMS.find(item => item.id === activeSidebar)!
 
+  const onSidebarKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const index = SIDEBAR_ITEMS.findIndex(item => item.id === activeSidebar)
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (index + 1) % SIDEBAR_ITEMS.length
+    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = (index - 1 + SIDEBAR_ITEMS.length) % SIDEBAR_ITEMS.length
+    if (event.key === 'Home') nextIndex = 0
+    if (event.key === 'End') nextIndex = SIDEBAR_ITEMS.length - 1
+    if (nextIndex === null) return
+    event.preventDefault()
+    const next = SIDEBAR_ITEMS[nextIndex]
+    setActiveSidebar(next.id)
+    document.querySelector<HTMLButtonElement>(`[data-sidebar-tab="${next.id}"]`)?.focus()
+  }
+
   return (
     <main className="kabinet">
       <div className="kabinet-layout">
         <aside className="kabinet-sidebar" aria-label="Навигация кабинета">
-          <nav className="kabinet-sidebar-list" role="navigation">
+          <div className="kabinet-sidebar-list" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">
             {SIDEBAR_ITEMS.map((item) => {
               const Icon = item.icon
               const isActive = activeSidebar === item.id
@@ -527,18 +612,22 @@ export function Kabinet({
                   key={item.id}
                   type="button"
                   role="tab"
+                  id={`kabinet-tab-${item.id}`}
+                  data-sidebar-tab={item.id}
+                  aria-label={item.label}
                   aria-selected={isActive}
                   aria-controls={`kabinet-panel-${item.id}`}
                   tabIndex={isActive ? 0 : -1}
                   className={`kabinet-sidebar-item ${isActive ? 'is-active' : ''}`}
                   onClick={() => setActiveSidebar(item.id as typeof activeSidebar)}
+                  onKeyDown={onSidebarKeyDown}
                 >
                   <Icon className="kabinet-sidebar-icon" aria-hidden="true" size={22} />
                   <span className="kabinet-sidebar-label">{item.label}</span>
                 </button>
               )
             })}
-          </nav>
+          </div>
         </aside>
 
         <div className="kabinet-main">

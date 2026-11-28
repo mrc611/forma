@@ -3686,14 +3686,30 @@ body.picker-open {
   letter-spacing: -0.02em;
 }
 
-.provider-badge.is-yandex {
-  background: #fc3f1d;
-  color: #ffffff;
+.provider-logo-slot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
 }
 
-.provider-badge.is-vk {
-  background: #0077ff;
-  color: #ffffff;
+.provider-logo {
+  display: block;
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+
+.provider-logo.is-yandex {
+  color: #fc3f1d;
+}
+
+.provider-logo.is-vk {
+  color: #0077ff;
 }
 
 .provider-badge.is-telegram {
@@ -3704,19 +3720,6 @@ body.picker-open {
 
 .provider-row[hidden] {
   display: none;
-}
-
-.provider-vk-widget {
-  width: 100%;
-}
-
-.provider-vk-widget:empty {
-  display: none;
-}
-
-.provider-vk-widget iframe {
-  display: block;
-  border-radius: 10px;
 }
 
 .provider-telegram {
@@ -5336,6 +5339,17 @@ body.picker-open {
 
 .ai-pending svg {
   animation: spin 900ms linear infinite;
+}
+
+.ai-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-error .ai-note {
+  margin: 14px 0 0;
 }
 
 @media (max-width: 640px) {

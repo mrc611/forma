@@ -9,7 +9,6 @@ import type {
   Providers,
   Reading,
   SessionUser,
-  VkWidgetConfig,
 } from './types'
 
 export class ApiError extends Error {
@@ -41,15 +40,20 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
   return response.json() as Promise<Place[]>
 }
 
-export async function fetchSession(): Promise<SessionUser | null> {
-  const response = await fetch('/api/auth/me', {
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  })
-  if (response.status === 401) return null
-  if (!response.ok) throw await readError(response)
-  const payload = (await response.json()) as { user: SessionUser }
-  return payload.user
+export async function fetchSession(): Promise<SessionUser | null | undefined> {
+  try {
+    const response = await fetch('/api/auth/me', {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+    if (response.status === 401) return null
+    if (!response.ok) return undefined
+    const payload = (await response.json()) as { user: SessionUser }
+    return payload.user
+  } catch {
+    // Сеть или сервер временно недоступны: сессия остаётся неизвестной.
+    return undefined
+  }
 }
 
 export async function login(identifier: string, password: string): Promise<SessionUser> {
@@ -152,10 +156,13 @@ export async function createPortrait(input: BirthInput): Promise<PortraitResult>
 }
 
 export async function fetchAiSummary(portrait: PortraitResult): Promise<AiSummary> {
+  const { calc_version, content_version, level, missing, sections, themes } = portrait.portrait
   const response = await fetch('/api/portraits/ai-summary', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ portrait }),
+    body: JSON.stringify({
+      portrait: { calc_version, content_version, level, missing, sections, themes },
+    }),
   })
   if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as { summary: AiSummary }
@@ -166,14 +173,6 @@ export async function fetchProviders(): Promise<Providers> {
   const response = await fetch('/api/auth/providers', { headers: { Accept: 'application/json' } })
   if (!response.ok) throw await readError(response)
   return response.json() as Promise<Providers>
-}
-
-export async function fetchVkWidgetConfig(): Promise<VkWidgetConfig> {
-  const response = await fetch('/api/auth/oauth/vk/widget', {
-    headers: { Accept: 'application/json' },
-  })
-  if (!response.ok) throw await readError(response)
-  return response.json() as Promise<VkWidgetConfig>
 }
 
 export async function loginWithTelegram(data: Record<string, string>): Promise<SessionUser> {

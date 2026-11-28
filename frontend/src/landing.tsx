@@ -353,7 +353,7 @@ export function Landing({
 
       <section className="section section-sample" aria-labelledby="sample-title">
         <div className="section-head" data-reveal>
-          <h2 id="sample-title">Не «вы интроверт», а&nbsp;«вам нужен свой ритм»</h2>
+          <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
           <p>
             Шесть фрагментов из разных разделов портрета — от чисел до ворот. Каждый говорит о
             конкретной ситуации и узнаваемом опыте.

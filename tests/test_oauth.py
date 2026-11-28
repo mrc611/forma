@@ -10,11 +10,12 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 
 from hd_api.app import create_app
-from hd_api.auth import reset_auth_store_for_tests
+from hd_api.auth import get_auth_store, reset_auth_store_for_tests
 from hd_api.oauth import (
     OAuthError,
     build_authorize_url,
@@ -87,7 +88,8 @@ class TelegramTests(unittest.TestCase):
 
     def test_identity_uses_placeholder_email_and_checks_age(self) -> None:
         with mock.patch.dict(os.environ, {"HD_TELEGRAM_BOT_TOKEN": BOT_TOKEN}):
-            email, name = telegram_identity(_telegram_payload())
+            subject, email, name = telegram_identity(_telegram_payload())
+            self.assertEqual(subject, "777000")
             self.assertEqual(email, "telegram_777000@users.forma.local")
             self.assertEqual(name, "Марк")
             old = _telegram_payload(auth_date=str(int(time.time()) - 90_000))
@@ -251,7 +253,7 @@ class VkWidgetApiTests(unittest.TestCase):
                     ) as exchange,
                     mock.patch(
                         "hd_api.oauth.fetch_identity",
-                        return_value=("vk_42@users.forma.local", "Марк"),
+                        return_value=("42", "vk_42@users.forma.local", "Марк"),
                     ),
                 ):
                     response = await client.post(
@@ -292,6 +294,119 @@ class VkWidgetApiTests(unittest.TestCase):
                     },
                 )
                 self.assertEqual(response.status_code, 401, response.text)
+
+        asyncio.run(flow())
+
+    def test_link_flow_keeps_session_and_signs_in_by_subject(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                created = await client.post(
+                    "/auth/register",
+                    json={"email": "owner@example.com", "password": "Tpmndf123"},
+                )
+                user_id = created.json()["user"]["id"]
+                start = await client.get(
+                    "/auth/oauth/vk/start?link=1", follow_redirects=False
+                )
+                self.assertEqual(start.status_code, 302, start.text)
+                state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+
+                with mock.patch(
+                    "hd_api.oauth.exchange_code", return_value="access-token"
+                ), mock.patch(
+                    "hd_api.oauth.fetch_identity",
+                    return_value=("42", "shared@example.com", "Марк"),
+                ):
+                    linked = await client.post(
+                        "/auth/oauth/vk/exchange",
+                        json={"code": "auth-code", "state": state, "device_id": ""},
+                    )
+                self.assertEqual(linked.status_code, 200, linked.text)
+                self.assertNotIn("set-cookie", linked.headers)
+                self.assertEqual(linked.json()["user"]["id"], user_id)
+                self.assertIn("vk", linked.json()["user"]["linked_providers"])
+
+            config = widget_config("vk", "https://611.su")
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                with mock.patch(
+                    "hd_api.oauth.exchange_code", return_value="access-token"
+                ), mock.patch(
+                    "hd_api.oauth.fetch_identity",
+                    return_value=("42", "other@example.com", "Марк"),
+                ):
+                    signed_in = await client.post(
+                        "/auth/oauth/vk/exchange",
+                        json={
+                            "code": "auth-code",
+                            "state": config["state"],
+                            "device_id": "device-2",
+                        },
+                    )
+                self.assertEqual(signed_in.status_code, 200, signed_in.text)
+                self.assertIn("forma_session=", signed_in.headers["set-cookie"])
+                self.assertEqual(signed_in.json()["user"]["id"], user_id)
+
+        asyncio.run(flow())
+
+    def test_anonymous_oauth_does_not_merge_by_email(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                created = await client.post(
+                    "/auth/register",
+                    json={"email": "shared@example.com", "password": "Tpmndf123"},
+                )
+                user_id = created.json()["user"]["id"]
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                config = widget_config("vk", "https://611.su")
+                with mock.patch(
+                    "hd_api.oauth.exchange_code", return_value="access-token"
+                ), mock.patch(
+                    "hd_api.oauth.fetch_identity",
+                    return_value=("99", "shared@example.com", "Марк"),
+                ):
+                    response = await client.post(
+                        "/auth/oauth/vk/exchange",
+                        json={
+                            "code": "auth-code",
+                            "state": config["state"],
+                            "device_id": "device-3",
+                        },
+                    )
+                self.assertEqual(response.status_code, 409, response.text)
+                self.assertIn("Войдите", response.json()["detail"])
+            self.assertEqual(get_auth_store().get_user_by_id(user_id).email, "shared@example.com")  # type: ignore[union-attr]
+
+        asyncio.run(flow())
+
+    def test_link_state_requires_the_original_session(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                await client.post(
+                    "/auth/register",
+                    json={"email": "owner@example.com", "password": "Tpmndf123"},
+                )
+                start = await client.get(
+                    "/auth/oauth/vk/start?link=1", follow_redirects=False
+                )
+                state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                response = await client.post(
+                    "/auth/oauth/vk/exchange",
+                    json={"code": "auth-code", "state": state, "device_id": ""},
+                )
+            self.assertEqual(response.status_code, 401, response.text)
 
         asyncio.run(flow())
 

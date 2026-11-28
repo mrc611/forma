@@ -28,7 +28,7 @@ from hd_core import (
     calculate_chart,
 )
 from hd_core.interpretation import build_interpretation
-from hd_core.natal import natal_chart
+from hd_core.natal import SIGN_NAMES_RU, natal_chart
 from hd_core.numerology import NameSet, NameVariant, NumerologyError, full_numerology
 from hd_core.portrait import build_portrait
 from hd_core.range import range_analysis
@@ -521,10 +521,16 @@ def create_app() -> FastAPI:
         else:
             stable = analysis["stable"]
             planets: list[dict[str, object]] = []
-            if "sun_sign" in stable:
-                planets.append({"body": "sun", "sign": stable["sun_sign"]})
-            if "moon_sign" in stable:
-                planets.append({"body": "moon", "sign": stable["moon_sign"]})
+            for body_name, key in (("sun", "sun_sign"), ("moon", "moon_sign")):
+                if key in stable:
+                    sign = str(stable[key])
+                    planets.append(
+                        {
+                            "body": body_name,
+                            "sign": sign,
+                            "sign_name": SIGN_NAMES_RU.get(sign, sign),
+                        }
+                    )
             if planets:
                 natal = {
                     "system": "astrology",
@@ -640,8 +646,8 @@ def create_app() -> FastAPI:
         return provider_status()
 
     @app.get("/auth/oauth/{provider}/start")
-    def oauth_start(provider: str):
-        """Начать вход через Яндекс или VK."""
+    def oauth_start(request: Request, provider: str, link: bool = False):
+        """Начать вход или привязку провайдера к текущему аккаунту."""
         from fastapi.responses import RedirectResponse
 
         from .oauth import OAuthError, build_authorize_url, oauth_redirect_uri, public_origin
@@ -651,14 +657,17 @@ def create_app() -> FastAPI:
             raise HTTPException(
                 status_code=503, detail="Внешний вход не настроен: задайте HD_PUBLIC_ORIGIN."
             )
+        link_user_id = _current_user(request).id if link else None
         try:
-            target = build_authorize_url(provider, oauth_redirect_uri(provider, origin))
+            target = build_authorize_url(
+                provider, oauth_redirect_uri(provider, origin), link_user_id=link_user_id
+            )
         except OAuthError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return RedirectResponse(target, status_code=302)
 
     @app.get("/auth/oauth/{provider}/widget")
-    def oauth_widget(provider: str) -> dict[str, object]:
+    def oauth_widget(request: Request, provider: str, link: bool = False) -> JSONResponse:
         """Параметры для VK ID SDK: state и PKCE-челлендж на один вход."""
         from .oauth import OAuthError, public_origin, widget_config
 
@@ -667,8 +676,9 @@ def create_app() -> FastAPI:
             raise HTTPException(
                 status_code=503, detail="Внешний вход не настроен: задайте HD_PUBLIC_ORIGIN."
             )
+        link_user_id = _current_user(request).id if link else None
         try:
-            config = widget_config(provider, origin)
+            config = widget_config(provider, origin, link_user_id=link_user_id)
         except OAuthError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         response = JSONResponse(config)
@@ -676,41 +686,54 @@ def create_app() -> FastAPI:
         return response
 
     def _finish_oauth(
-        provider: str, code: str, state: str, device_id: str = "", link_user_id: str | None = None
+        provider: str,
+        code: str,
+        state: str,
+        device_id: str = "",
+        request: Request | None = None,
     ) -> tuple[dict[str, object], str]:
-        """Проверить ответ провайдера, связать аккаунт и открыть сессию."""
+        """Verify the provider, then sign in or link to the authenticated account."""
+        from .auth import AuthUnavailable, IdentityConflict
         from .oauth import (
+            OAuthConflict,
             OAuthError,
             exchange_code,
             fetch_identity,
+            linked_user_from_state,
             oauth_redirect_uri,
             public_origin,
-            state_secret,
-            verify_state,
         )
 
         origin = public_origin()
         if not origin:
             raise OAuthError("Внешний вход не настроен.")
-        verify_state(state_secret(), state)
+        link_user_id = linked_user_from_state(state)
+        if link_user_id:
+            if request is None or _current_user(request).id != link_user_id:
+                raise OAuthError("Привязку можно завершить только в том же аккаунте.")
         if not code:
             raise OAuthError("Провайдер не вернул код авторизации.")
         redirect_uri = oauth_redirect_uri(provider, origin)
         access_token = exchange_code(provider, code, redirect_uri, device_id=device_id, state=state)
-        email, _display_name = fetch_identity(provider, access_token)
-        if link_user_id:
-            user = _store().link_identity(provider, email, link_user_id)
-            payload = user.as_dict()
-            payload["linked_providers"] = _store().list_identities(user.id)
-            return payload, ""
-        user = _store().find_or_create_oauth_user(provider, email, email)
-        token = _store().create_session(user.id)
+        subject, email_hint, _display_name = fetch_identity(provider, access_token)
+        try:
+            if link_user_id:
+                user = _store().link_identity(provider, subject, link_user_id, email_hint)
+                token = ""
+            else:
+                user = _store().find_or_create_oauth_user(provider, subject, email_hint)
+                token = _store().create_session(user.id)
+        except IdentityConflict as exc:
+            raise OAuthConflict(str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise OAuthError("Хранилище аккаунтов временно недоступно.") from exc
         payload = user.as_dict()
         payload["linked_providers"] = _store().list_identities(user.id)
         return payload, token
 
     @app.get("/auth/oauth/{provider}/callback")
     def oauth_callback(
+        request: Request,
         provider: str,
         code: str = Query(default=""),
         state: str = Query(default=""),
@@ -720,52 +743,62 @@ def create_app() -> FastAPI:
         from fastapi.responses import RedirectResponse
 
         from .auth import AuthUnavailable
-        from .oauth import OAuthError, public_origin
+        from .oauth import OAuthConflict, OAuthError, public_origin
 
         origin = public_origin()
         if not origin:
             raise HTTPException(status_code=503, detail="Внешний вход не настроен.")
         try:
-            _user, token = _finish_oauth(provider, code, state, device_id)
+            _user, token = _finish_oauth(provider, code, state, device_id, request=request)
+        except OAuthConflict:
+            return RedirectResponse(f"{origin}/vhod?error=conflict", status_code=303)
         except OAuthError:
             return RedirectResponse(f"{origin}/vhod?error=provider", status_code=303)
         except AuthUnavailable:
             return RedirectResponse(f"{origin}/vhod?error=storage", status_code=303)
         response = RedirectResponse(f"{origin}/kabinet", status_code=303)
-        _set_session_cookie(response, token)
+        if token:
+            _set_session_cookie(response, token)
         return response
 
     @app.post("/auth/oauth/{provider}/exchange")
     def oauth_exchange(
-        provider: str, body: OAuthExchangeRequest, response: Response
+        provider: str, body: OAuthExchangeRequest, request: Request, response: Response
     ) -> dict[str, object]:
         """Обменять код, пришедший на SPA-страницу, и открыть cookie-сессию."""
         from .auth import AuthUnavailable
-        from .oauth import OAuthError
+        from .oauth import OAuthConflict, OAuthError
 
         try:
-            user, token = _finish_oauth(provider, body.code, body.state, body.device_id)
+            user, token = _finish_oauth(
+                provider, body.code, body.state, body.device_id, request=request
+            )
+        except OAuthConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except OAuthError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        _set_session_cookie(response, token)
+        if token:
+            _set_session_cookie(response, token)
         response.headers["Cache-Control"] = "no-store"
         return {"user": user}
 
     @app.post("/auth/telegram")
     def telegram_login(request: Request, body: dict[str, Any] | None = None) -> dict[str, object]:
         """Проверить подпись Telegram Login Widget и открыть сессию."""
-        from .auth import AuthUnavailable
+        from .auth import AuthUnavailable, IdentityConflict
         from .oauth import OAuthError, telegram_identity
 
         data = {key: value for key, value in request.query_params.items()}
         if body:
             data.update({str(key): str(value) for key, value in body.items()})
         try:
-            email, _display_name = telegram_identity(data)
-            user = _store().find_or_create_oauth_user("telegram", email, email)
+            subject, email_hint, _display_name = telegram_identity(data)
+            user = _store().find_or_create_oauth_user("telegram", subject, email_hint)
             token = _store().create_session(user.id)
+        except IdentityConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         except OAuthError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
         except AuthUnavailable as exc:
@@ -779,14 +812,16 @@ def create_app() -> FastAPI:
         """Вход через Telegram Login Widget: браузер возвращается на фронтенд."""
         from fastapi.responses import RedirectResponse
 
-        from .auth import AuthUnavailable
+        from .auth import AuthUnavailable, IdentityConflict
         from .oauth import OAuthError, public_origin, telegram_identity
 
         origin = public_origin() or str(request.base_url).rstrip("/")
         try:
-            email, _display_name = telegram_identity(dict(request.query_params))
-            user = _store().find_or_create_oauth_user("telegram", email, email)
+            subject, email_hint, _display_name = telegram_identity(dict(request.query_params))
+            user = _store().find_or_create_oauth_user("telegram", subject, email_hint)
             token = _store().create_session(user.id)
+        except IdentityConflict:
+            return RedirectResponse(f"{origin}/vhod?error=conflict", status_code=303)
         except (OAuthError, AuthUnavailable):
             return RedirectResponse(f"{origin}/vhod?error=telegram", status_code=303)
         response = RedirectResponse(f"{origin}/kabinet", status_code=303)
@@ -914,28 +949,40 @@ def create_app() -> FastAPI:
 
     @app.post("/me/phone")
     def update_phone(body: dict[str, Any], request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable, PhoneAlreadyUsed
+
         user = _current_user(request)
         phone = body.get("phone")
         if not isinstance(phone, str) or not phone.strip():
             raise HTTPException(status_code=400, detail="Укажите номер телефона.")
         try:
-            updated = _store().set_phone(user.email, phone)
-        except Exception as exc:  # noqa: BLE001
+            updated = _store().set_phone(user.id, phone)
+        except PhoneAlreadyUsed as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except AuthError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         payload = updated.as_dict()
         payload["linked_providers"] = _store().list_identities(updated.id)
         return {"user": payload}
 
     @app.post("/me/email")
     def update_email(body: dict[str, Any], request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable, EmailAlreadyUsed
+
         user = _current_user(request)
         email = body.get("email")
         if not isinstance(email, str) or not email.strip():
             raise HTTPException(status_code=400, detail="Укажите email.")
         try:
             updated = _store().set_email(user.id, email)
-        except Exception as exc:  # noqa: BLE001
+        except EmailAlreadyUsed as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except AuthError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         payload = updated.as_dict()
         payload["linked_providers"] = _store().list_identities(updated.id)
         return {"user": payload}
