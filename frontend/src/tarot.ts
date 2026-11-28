@@ -1,8 +1,9 @@
 /**
  * Tarot lives only inside the free "Исследовать" cabinet tab. It is a separate
  * reflective language: no birth data, no account data, no link to the three
- * systems behind the portrait. The deck is shuffled once, then cards are drawn
- * from that shuffled queue without repeats or re-rolling an orientation.
+ * systems behind the portrait. For now the deck is the 22 major arcana with
+ * branded artwork. It is shuffled once, then cards are drawn from that queue
+ * without repeats or re-rolling an orientation.
  */
 
 export type TarotTopicId = 'relations' | 'work' | 'self' | 'custom'
@@ -36,6 +37,15 @@ export type DrawnTarotCard = {
   card: TarotCard
   orientation: TarotOrientation
   position: string
+}
+
+export const TAROT_CARD_BACK_IMAGE = '/tarot/card-backside.webp'
+
+const TAROT_MAJOR_IMAGE_BASE = '/tarot/major-'
+
+export function tarotCardImage(card: TarotCard): string {
+  const number = /^major-(\d+)$/.exec(card.id)?.[1]
+  return number ? `${TAROT_MAJOR_IMAGE_BASE}${number.padStart(2, '0')}.webp` : TAROT_CARD_BACK_IMAGE
 }
 
 export type TarotReading = {
@@ -131,42 +141,7 @@ const MAJOR_ARCANA: TarotCard[] = [
   { id: 'major-21', name: 'Мир', type: 'major', upright: 'целостность, итог', reversed: 'незавершённость', question: 'Что уже сложилось?' },
 ]
 
-const SUITS = [
-  { id: 'wands', name: 'Жезлы', theme: 'энергия и намерение', upright: 'инициатива', reversed: 'растрата энергии' },
-  { id: 'cups', name: 'Чаши', theme: 'чувства и отклик', upright: 'открытость', reversed: 'закрытость' },
-  { id: 'swords', name: 'Мечи', theme: 'мысли и слова', upright: 'ясность', reversed: 'внутренний шум' },
-  { id: 'pentacles', name: 'Пентакли', theme: 'практика и ресурсы', upright: 'опора', reversed: 'неустойчивость' },
-]
-
-const RANKS = [
-  { name: 'Туз', upright: 'новый импульс', reversed: 'непроявленный потенциал' },
-  { name: 'Двойка', upright: 'выбор, сопоставление', reversed: 'колебание' },
-  { name: 'Тройка', upright: 'первый результат, поддержка', reversed: 'разрозненность' },
-  { name: 'Четвёрка', upright: 'опора, пауза', reversed: 'застой' },
-  { name: 'Пятёрка', upright: 'испытание, коррекция', reversed: 'застревание' },
-  { name: 'Шестёрка', upright: 'поддержка, передача опыта', reversed: 'неравновесие' },
-  { name: 'Семёрка', upright: 'проверка, стратегия', reversed: 'утомление' },
-  { name: 'Восьмёрка', upright: 'движение, уточнение', reversed: 'суета' },
-  { name: 'Девятка', upright: 'выдержка, почти итог', reversed: 'истощение' },
-  { name: 'Десятка', upright: 'завершение цикла', reversed: 'перегрузка' },
-  { name: 'Паж', upright: 'любопытство, послание', reversed: 'незрелость' },
-  { name: 'Рыцарь', upright: 'действие, порыв', reversed: 'импульсивность' },
-  { name: 'Королева', upright: 'внимание, зрелость', reversed: 'чрезмерная отдача' },
-  { name: 'Король', upright: 'ответственность, влияние', reversed: 'давление' },
-]
-
-const MINOR_ARCANA: TarotCard[] = SUITS.flatMap((suit) =>
-  RANKS.map((rank) => ({
-    id: `${suit.id}-${rank.name}`,
-    name: `${rank.name} ${suit.name}`,
-    type: 'minor' as const,
-    upright: `${suit.upright} · ${rank.upright}`,
-    reversed: `${suit.reversed} · ${rank.reversed}`,
-    question: `Что в этой теме связано с ${suit.theme}?`,
-  })),
-)
-
-export const TAROT_DECK: TarotCard[] = [...MAJOR_ARCANA, ...MINOR_ARCANA]
+export const TAROT_DECK: TarotCard[] = MAJOR_ARCANA
 
 function browserRandom(): number {
   if (typeof crypto !== 'undefined' && 'getRandomValues' in crypto) {
@@ -177,7 +152,7 @@ function browserRandom(): number {
   return Math.random()
 }
 
-/** Fisher–Yates over the full deck, with each card's orientation fixed once. */
+/** Fisher–Yates over the 22 major arcana, with each orientation fixed once. */
 export function createShuffledDeck(
   allowReversed: boolean,
   random: () => number = browserRandom,

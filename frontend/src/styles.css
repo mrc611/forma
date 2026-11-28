@@ -2750,12 +2750,13 @@ body.picker-open {
 }
 
 .tarot-card {
+  position: relative;
   min-width: 0;
   aspect-ratio: 2 / 3.1;
   padding: 0;
   border: 0;
   background: transparent;
-  perspective: 1000px;
+  perspective: 1100px;
   cursor: pointer;
 }
 
@@ -2763,12 +2764,25 @@ body.picker-open {
   cursor: default;
 }
 
+.tarot-card-deal,
+.tarot-card-tilt,
 .tarot-card-inner {
-  position: relative;
   display: block;
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
+}
+
+.tarot-card.is-revealed .tarot-card-deal {
+  animation: tarot-deal 280ms var(--ease-out) both;
+}
+
+.tarot-card-tilt {
+  transition: transform 180ms var(--ease);
+}
+
+.tarot-card-inner {
+  position: relative;
   transition: transform 420ms var(--ease-out);
 }
 
@@ -2779,40 +2793,13 @@ body.picker-open {
 .tarot-face {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  padding: 14px;
+  overflow: hidden;
   border: var(--border);
   border-radius: var(--radius);
+  background: var(--pine);
+  box-shadow: 0 14px 28px -20px rgba(1, 50, 48, 0.75);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-}
-
-.tarot-face-back {
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--pine);
-  color: var(--paper);
-  text-align: center;
-}
-
-.tarot-back-mark {
-  color: var(--paper-72);
-  font-family: var(--serif);
-  font-size: 30px;
-  line-height: 1;
-}
-
-.tarot-back-label {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.tarot-back-hint {
-  color: var(--paper-72);
-  font-size: 11px;
-  line-height: 1.4;
 }
 
 .tarot-face-front {
@@ -2821,32 +2808,193 @@ body.picker-open {
   color: var(--pine);
 }
 
+.tarot-card-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  user-select: none;
+}
+
+.tarot-card.is-reversed .tarot-face-front .tarot-card-image {
+  transform: rotate(180deg);
+}
+
+.tarot-card-overlay {
+  position: absolute;
+  inset: auto 8px 8px;
+  display: grid;
+  gap: 1px;
+  padding: 8px 9px;
+  border-radius: var(--radius-sm);
+  background: rgba(1, 50, 48, 0.82);
+  color: var(--paper);
+  text-align: center;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.tarot-card-overlay-front {
+  background: rgba(243, 235, 221, 0.92);
+  color: var(--pine);
+}
+
+.tarot-back-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tarot-back-hint {
+  color: var(--paper-72);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
 .tarot-card-position {
   color: var(--pine-56);
-  font-size: 10.5px;
+  font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .tarot-face-front strong {
-  margin-top: 8px;
   font-family: var(--serif);
-  font-size: 18px;
+  font-size: 15px;
   line-height: 1.2;
 }
 
 .tarot-card-orientation {
-  margin-top: 4px;
   color: var(--signal-ink);
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .tarot-card-meaning {
-  margin-top: auto;
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--pine-72);
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 10.5px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.tarot-shuffle {
+  position: relative;
+  height: 104px;
+  margin-top: 14px;
+  pointer-events: none;
+}
+
+.tarot-shuffle-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 62px;
+  aspect-ratio: 2 / 3.1;
+  margin: -48px 0 0 -31px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  box-shadow: var(--shadow-soft);
+  opacity: 0;
+  animation-duration: 620ms;
+  animation-timing-function: var(--ease-in-out);
+  animation-fill-mode: both;
+}
+
+.tarot-shuffle-card-0 {
+  animation-name: tarot-shuffle-left;
+}
+
+.tarot-shuffle-card-1 {
+  animation-name: tarot-shuffle-right;
+}
+
+.tarot-shuffle-card-2 {
+  animation-name: tarot-shuffle-center;
+}
+
+@keyframes tarot-deal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 9%, -12px) rotate(-3deg) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0) scale(1);
+  }
+}
+
+@keyframes tarot-shuffle-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(-64px, 14px, 0) rotate(-14deg);
+  }
+  24% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate3d(12px, -6px, 0) rotate(6deg);
+  }
+  78% {
+    transform: translate3d(-14px, 5px, 0) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0);
+  }
+}
+
+@keyframes tarot-shuffle-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(64px, 14px, 0) rotate(14deg);
+  }
+  24% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate3d(-12px, -6px, 0) rotate(-6deg);
+  }
+  78% {
+    transform: translate3d(14px, 5px, 0) rotate(4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0);
+  }
+}
+
+@keyframes tarot-shuffle-center {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) rotate(3deg);
+  }
+  30% {
+    opacity: 1;
+  }
+  70% {
+    transform: translate3d(0, -4px, 0) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tarot-card:hover .tarot-card-tilt {
+    transform: rotateX(3deg) rotateY(-5deg) translateZ(6px);
+  }
+
+  .tarot-card:nth-child(even):hover .tarot-card-tilt {
+    transform: rotateX(3deg) rotateY(5deg) translateZ(6px);
+  }
+
+  .tarot-card:active .tarot-card-tilt {
+    transform: rotateX(0) rotateY(0) translateZ(0) scale(0.985);
+  }
 }
 
 .tarot-result {
@@ -3032,8 +3180,37 @@ body.picker-open {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tarot-card-inner {
-    transition: none;
+  .tarot-card-inner,
+  .tarot-card-tilt {
+    transition-duration: 0.01ms !important;
+  }
+
+  .tarot-card.is-revealed .tarot-card-deal {
+    animation: tarot-fade-in 160ms var(--ease-out) both !important;
+  }
+
+  .tarot-shuffle-card {
+    animation-name: tarot-shuffle-fade !important;
+    animation-duration: 160ms !important;
+  }
+}
+
+@keyframes tarot-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tarot-shuffle-fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
   }
 }
 

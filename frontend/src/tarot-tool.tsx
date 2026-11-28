@@ -1,12 +1,14 @@
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { RotateCcw, Shuffle, Sparkles, Trash2 } from 'lucide-react'
 import { fetchTarotReading } from './api'
 import {
+  TAROT_CARD_BACK_IMAGE,
   TAROT_SPREADS,
   TAROT_TOPICS,
   buildLocalReading,
   cardMeaning,
   createShuffledDeck,
+  tarotCardImage,
   toTarotAiContext,
   topicLabel,
   type DrawnTarotCard,
@@ -29,6 +31,7 @@ type JournalEntry = {
 
 const JOURNAL_KEY = 'forma.tarot.journal.v1'
 const JOURNAL_LIMIT = 20
+const SHUFFLE_MS = 620
 
 function journalKey(userId: string) {
   return `${JOURNAL_KEY}.${userId}`
@@ -96,9 +99,19 @@ export function TarotTool({ user }: { user: SessionUser }) {
   const [shareQuestion, setShareQuestion] = useState(false)
   const [note, setNote] = useState('')
   const [journal, setJournal] = useState<JournalEntry[]>(() => readJournal(user.id))
+  const [shuffleRun, setShuffleRun] = useState(0)
+  const [shuffling, setShuffling] = useState(false)
+  const shuffleTimer = useRef<number | null>(null)
   const questionId = useId()
   const noteId = useId()
   const shareId = useId()
+
+  useEffect(
+    () => () => {
+      if (shuffleTimer.current !== null) window.clearTimeout(shuffleTimer.current)
+    },
+    [],
+  )
 
   const spread = TAROT_SPREADS.find((item) => item.id === spreadId) ?? TAROT_SPREADS[1]
   const complete = drawn.length === spread.positions.length && drawn.every(Boolean)
@@ -121,12 +134,21 @@ export function TarotTool({ user }: { user: SessionUser }) {
   }, [spreadId])
 
   const shuffle = () => {
+    if (shuffleTimer.current !== null) window.clearTimeout(shuffleTimer.current)
     setDeck(createShuffledDeck(allowReversed))
     setDrawn(Array(spread.positions.length).fill(null))
-    setNotice('Колода перемешана один раз. Вытяните карты по одной — повторов не будет.')
+    setNotice(
+      'Колода из 22 старших арканов перемешана один раз. Вытяните карты по одной — повторов не будет.',
+    )
     setAiReading(null)
     setAiError('')
     setNote('')
+    setShuffleRun((run) => run + 1)
+    setShuffling(true)
+    shuffleTimer.current = window.setTimeout(() => {
+      setShuffling(false)
+      shuffleTimer.current = null
+    }, SHUFFLE_MS)
   }
 
   const drawNext = (index: number) => {
@@ -203,9 +225,9 @@ export function TarotTool({ user }: { user: SessionUser }) {
         <p className="eyebrow">Отдельный инструмент · бесплатно</p>
         <h3 id="tarot-title">Таро: символический расклад, а не четвёртая система</h3>
         <p>
-          Здесь нет даты рождения, натальной карты и дизайна человека. Вы задаёте вопрос,
-          перемешиваете колоду один раз и читаете выпавшие карты как повод посмотреть на ситуацию
-          со стороны.
+          Здесь нет даты рождения, натальной карты и дизайна человека. Сейчас в колоде 22 старших
+          аркана с фирменными картами: вы задаёте вопрос, перемешиваете колоду один раз и читаете
+          выпавшие карты как повод посмотреть на ситуацию со стороны.
         </p>
       </div>
 
@@ -297,6 +319,13 @@ export function TarotTool({ user }: { user: SessionUser }) {
           </span>
         )}
       </div>
+      {shuffling && (
+        <div className="tarot-shuffle" key={shuffleRun} aria-hidden="true">
+          <img className="tarot-shuffle-card tarot-shuffle-card-0" src={TAROT_CARD_BACK_IMAGE} alt="" />
+          <img className="tarot-shuffle-card tarot-shuffle-card-1" src={TAROT_CARD_BACK_IMAGE} alt="" />
+          <img className="tarot-shuffle-card tarot-shuffle-card-2" src={TAROT_CARD_BACK_IMAGE} alt="" />
+        </div>
+      )}
       {notice && (
         <p className="tarot-notice" role="status">
           {notice}
@@ -306,13 +335,14 @@ export function TarotTool({ user }: { user: SessionUser }) {
       <div className={`tarot-table tarot-layout-${spreadId}`} aria-label="Позиции расклада">
         {spread.positions.map((position, index) => {
           const item = drawn[index]
-          const orientation = item?.orientation === 'reversed' ? 'перевёрнутая' : 'прямая'
+          const reversed = item?.orientation === 'reversed'
+          const orientation = reversed ? 'перевёрнутая' : 'прямая'
           const meaning = item ? cardMeaning(item.card, item.orientation) : ''
           return (
             <button
               key={`${spreadId}-${index}`}
               type="button"
-              className={`tarot-card${item ? ' is-revealed' : ''}`}
+              className={`tarot-card${item ? ' is-revealed' : ''}${reversed ? ' is-reversed' : ''}`}
               disabled={Boolean(item) || deck.length === 0}
               onClick={() => drawNext(index)}
               aria-label={
@@ -321,17 +351,38 @@ export function TarotTool({ user }: { user: SessionUser }) {
                   : `${position.label}: вытянуть карту`
               }
             >
-              <span className="tarot-card-inner">
-                <span className="tarot-face tarot-face-back" aria-hidden="true">
-                  <span className="tarot-back-mark">✦</span>
-                  <span className="tarot-back-label">{position.label}</span>
-                  <span className="tarot-back-hint">{position.hint}</span>
-                </span>
-                <span className="tarot-face tarot-face-front" aria-hidden="true">
-                  <span className="tarot-card-position">{position.label}</span>
-                  <strong>{item?.card.name ?? ''}</strong>
-                  <span className="tarot-card-orientation">{orientation}</span>
-                  <span className="tarot-card-meaning">{meaning}</span>
+              <span className="tarot-card-deal">
+                <span className="tarot-card-tilt">
+                  <span className="tarot-card-inner">
+                    <span className="tarot-face tarot-face-back" aria-hidden="true">
+                      <img
+                        className="tarot-card-image"
+                        src={TAROT_CARD_BACK_IMAGE}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                      />
+                      <span className="tarot-card-overlay">
+                        <span className="tarot-back-label">{position.label}</span>
+                        <span className="tarot-back-hint">{position.hint}</span>
+                      </span>
+                    </span>
+                    <span className="tarot-face tarot-face-front" aria-hidden="true">
+                      <img
+                        className="tarot-card-image"
+                        src={item ? tarotCardImage(item.card) : TAROT_CARD_BACK_IMAGE}
+                        alt=""
+                        decoding="async"
+                        draggable={false}
+                      />
+                      <span className="tarot-card-overlay tarot-card-overlay-front">
+                        <span className="tarot-card-position">{position.label}</span>
+                        <strong>{item?.card.name ?? ''}</strong>
+                        <span className="tarot-card-orientation">{orientation}</span>
+                        <span className="tarot-card-meaning">{meaning}</span>
+                      </span>
+                    </span>
+                  </span>
                 </span>
               </span>
             </button>
