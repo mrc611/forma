@@ -28,554 +28,123 @@ const SYSTEMS = [
   },
 ] as const
 
-// ===== NUMEROLOGY: Sacred Geometry / Life Path =====
-function NumerologyVisual() {
-  const svgRef = useRef<SVGSVGElement>(null)
-  
-  useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (prefersReduced) return
-    
-    // Subtle ambient: slow pulse on the central master numbers
-    const pillars = svg.querySelectorAll('.pillar')
-    const baseLine = svg.querySelector('.base-line')
-    const masterShape = svg.querySelector('.master-shape')
-    
-    pillars.forEach((el, i) => {
-      el.animate([
-        { transform: 'scaleY(1)', opacity: 1 },
-        { transform: 'scaleY(1.02)', opacity: 0.8 },
-        { transform: 'scaleY(1)', opacity: 1 }
-      ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: i * 500 })
-    })
-    
-    if (baseLine) {
-      baseLine.animate([
-        { opacity: 1 },
-        { opacity: 0.5 },
-        { opacity: 1 }
-      ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: 1000 })
-    }
-    
-    if (masterShape) {
-      masterShape.animate([
-        { opacity: 0.7 },
-        { opacity: 0.4 },
-        { opacity: 0.7 }
-      ], { duration: 5000, easing: 'ease-in-out', iterations: Infinity, delay: 1500 })
-    }
-  }, [])
-  
+type PlateMetric = { label: string; value: string }
+
+const PLATE_DATA: { subtitle: string; metrics: PlateMetric[] }[] = [
+  {
+    subtitle: 'Дата и написание имени',
+    metrics: [
+      { label: 'Жизненный путь', value: '01' },
+      { label: 'День рождения', value: '07' },
+      { label: 'Личный год', value: '03' },
+    ],
+  },
+  {
+    subtitle: 'Небо на момент рождения',
+    metrics: [
+      { label: 'Солнце', value: 'Телец' },
+      { label: 'Луна', value: 'Лев' },
+      { label: 'Асцендент', value: '07' },
+    ],
+  },
+  {
+    subtitle: 'Механика принятия решений',
+    metrics: [
+      { label: 'Тип', value: 'Проектор' },
+      { label: 'Авторитет', value: 'Эмоц.' },
+      { label: 'Профиль', value: '4/6' },
+    ],
+  },
+]
+
+function PlateArt({ active }: { active: number }) {
   return (
-    <div className="visual-numerology" aria-hidden="true">
-      <svg ref={svgRef} viewBox="0 0 400 400" className="numerology-svg">
-        <defs>
-          <radialGradient id="numGrad1" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.15" />
-            <stop offset="100%" stopColor="var(--signal)" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="numGrad2" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--pine)" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="var(--pine)" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        
-        {/* Background sacred geometry - Flower of Life pattern */}
-        <g className="flower-of-life" fill="none" stroke="var(--pine-12)" strokeWidth="0.8">
-          {[0, 60, 120, 180, 240, 300].map((angle, i) => (
-            <circle
-              key={i}
-              cx={200 + 50 * Math.cos((angle - 90) * Math.PI / 180)}
-              cy={200 + 50 * Math.sin((angle - 90) * Math.PI / 180)}
-              r={50}
-              className="flower-circle"
-              style={{ animationDelay: `${i * 0.15}s` }}
-            />
-          ))}
-          <circle cx="200" cy="200" r={50} className="flower-circle" style={{ animationDelay: '0.9s' }} />
-        </g>
+    <svg className="plate-art" viewBox="0 0 240 240" aria-hidden="true">
+      <g className="plate-grid">
+        <line x1="40" y1="12" x2="40" y2="228" />
+        <line x1="120" y1="12" x2="120" y2="228" />
+        <line x1="200" y1="12" x2="200" y2="228" />
+        <line x1="12" y1="80" x2="228" y2="80" />
+        <line x1="12" y1="160" x2="228" y2="160" />
+      </g>
+      <rect className="plate-frame" x="18" y="18" width="204" height="204" rx="4" />
+      <path className="plate-tick" d="M18 32h10 M18 32v10 M222 32h-10 M222 32v10 M18 208h10 M18 208v-10 M222 208h-10 M222 208v-10" />
 
-        {/* Central number geometry - 11/22 master numbers */}
-        <g className="master-numbers" transform="translate(200, 200)">
-          {/* Number 11 - two pillars */}
-          <g className="number-eleven" transform="translate(-35, -20)">
-            <rect x="0" y="0" width="8" height="60" rx="4" fill="var(--signal)" className="pillar" style={{ animationDelay: '0.2s' }} />
-            <rect x="22" y="0" width="8" height="60" rx="4" fill="var(--signal)" className="pillar" style={{ animationDelay: '0.4s' }} />
-            <line x1="4" y1="65" x2="30" y2="65" stroke="var(--signal)" strokeWidth="3" strokeLinecap="round" className="base-line" style={{ animationDelay: '0.6s' }} />
-          </g>
-          
-          {/* Number 22 - master builder */}
-          <g className="number-twentytwo" transform="translate(27, -20)">
-            <path d="M0,0 L20,0 L20,20 L0,20 Z M0,20 L20,40 L20,60 L0,40 Z" fill="none" stroke="var(--pine)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="master-shape" style={{ animationDelay: '0.8s' }} />
-          </g>
-        </g>
+      <g className={`plate-layer ${active === 0 ? 'is-active' : ''}`}>
+        <circle className="plate-figure" cx="120" cy="120" r="88" />
+        <circle className="plate-figure" cx="120" cy="120" r="52" />
+        <path className="plate-figure" d="M32 120h176 M120 32v176" />
+        <path className="plate-figure-accent" d="M120 48 L64 152 L176 152 Z" />
+        <text className="plate-num" x="120" y="56">1</text>
+        <text className="plate-num" x="64" y="160">7</text>
+        <text className="plate-num" x="176" y="160">3</text>
+        <circle className="plate-dot-accent" cx="120" cy="120" r="4" />
+      </g>
 
-        {/* Golden ratio spiral hint - static */}
-        <path
-          className="golden-spiral"
-          d="M200,200 
-             C200,200 210,200 210,190
-             C210,190 220,190 220,180
-             C220,180 220,170 230,170
-             C230,170 230,160 240,160
-             C240,160 240,150 250,150
-             C250,150 250,140 260,140
-             C260,140 260,130 270,130"
-          fill="none"
-          stroke="var(--signal-ink)"
-          strokeWidth="1.5"
-          strokeDasharray="8 4"
-          opacity="0.3"
-        />
-      </svg>
-    </div>
+      <g className={`plate-layer ${active === 1 ? 'is-active' : ''}`}>
+        <circle className="plate-figure" cx="120" cy="120" r="88" />
+        <path className="plate-tick" d="M120 24v14 M120 202v14 M24 120h14 M202 120h14 M52 52l10 10 M178 178l10 10 M188 52l-10 10 M62 178l-10 10" />
+        <path className="plate-figure" d="M32 120h176 M120 32v176" />
+        <path className="plate-figure-accent" d="M120 32 A88 88 0 0 1 196 92" />
+        <circle className="plate-dot-accent" cx="120" cy="32" r="7" />
+        <circle className="plate-dot" cx="196" cy="120" r="5" />
+        <circle className="plate-dot" cx="72" cy="164" r="4" />
+        <text className="plate-label" x="120" y="226" textAnchor="middle">ASC 07</text>
+      </g>
+
+      <g className={`plate-layer ${active === 2 ? 'is-active' : ''}`}>
+        <path className="plate-figure" d="M120 30v30 M120 60v32 M120 92v36 M120 128v26 M120 154v36 M120 68 L66 104 M120 68 L174 104 M120 112 L66 154 M120 112 L174 154 M66 104 L66 154 M174 104 L174 154" />
+        <circle className="plate-node is-active" cx="120" cy="30" r="11" />
+        <circle className="plate-node" cx="120" cy="60" r="13" />
+        <circle className="plate-node is-active" cx="120" cy="92" r="15" />
+        <circle className="plate-node" cx="120" cy="128" r="14" />
+        <circle className="plate-node" cx="66" cy="104" r="12" />
+        <circle className="plate-node" cx="174" cy="104" r="12" />
+        <circle className="plate-node" cx="66" cy="154" r="12" />
+        <circle className="plate-node" cx="174" cy="154" r="12" />
+        <circle className="plate-node" cx="120" cy="190" r="13" />
+        <path className="plate-figure-accent" d="M120 30 L120 92 L120 128 L120 190" />
+      </g>
+    </svg>
   )
 }
 
-// ===== NATAL CHART: Celestial Mechanics / Zodiac Wheel =====
-function AstroVisual() {
-  const svgRef = useRef<SVGSVGElement>(null)
-  
-  const planets = [
-    { name: 'sun', angle: -90, distance: 0, size: 16, color: 'var(--signal)', orbit: 0, speed: 0 },
-    { name: 'mercury', angle: -45, distance: 48, size: 5, color: 'var(--pine-72)', orbit: 48, speed: 4.15 },
-    { name: 'venus', angle: 15, distance: 72, size: 7, color: '#e8c58d', orbit: 72, speed: 1.62 },
-    { name: 'earth', angle: 60, distance: 96, size: 7, color: '#4a90d9', orbit: 96, speed: 1 },
-    { name: 'mars', angle: 120, distance: 128, size: 6, color: '#d94a2b', orbit: 128, speed: 0.53 },
-    { name: 'jupiter', angle: 200, distance: 176, size: 12, color: '#d4a574', orbit: 176, speed: 0.084 },
-    { name: 'saturn', angle: 280, distance: 224, size: 10, color: '#f4e4bc', orbit: 224, speed: 0.034 },
-  ]
-  
-  useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (prefersReduced) return
-    
-    // Subtle ambient: slow starfield twinkle
-    const stars = svg.querySelectorAll('.star')
-    stars.forEach((star) => {
-      const duration = 3000 + Math.random() * 4000
-      star.animate([
-        { opacity: 0.2, transform: 'scale(0.8)' },
-        { opacity: 1, transform: 'scale(1.3)' },
-        { opacity: 0.2, transform: 'scale(0.8)' }
-      ], { duration, easing: 'linear', iterations: Infinity, delay: Math.random() * 2000 })
-    })
-    
-    // Planet orbits using WAAPI - each at their own speed
-    const planetGroups = svg.querySelectorAll('.planet-group[data-orbit-speed]')
-    planetGroups.forEach((group) => {
-      const el = group as HTMLElement
-      const speed = parseFloat(el.getAttribute('data-orbit-speed') || '20')
-      const initialAngle = parseFloat(el.getAttribute('data-initial-angle') || '0')
-      const planetBody = el.querySelector('.planet-body')
-      
-      // Set initial rotation
-      el.style.transform = `rotate(${initialAngle}deg)`
-      
-      // Orbit animation
-      el.animate([
-        { transform: `rotate(${initialAngle}deg)` },
-        { transform: `rotate(${initialAngle + 360}deg)` }
-      ], { duration: speed * 1000, easing: 'linear', iterations: Infinity })
-      
-      // Subtle planet pulse
-      if (planetBody) {
-        planetBody.animate([
-          { transform: 'scale(1)' },
-          { transform: 'scale(1.05)' },
-          { transform: 'scale(1)' }
-        ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: Math.random() * 1000 })
-      }
-    })
-    
-    // Saturn rings slow rotation
-    const saturnRings = svg.querySelector('.saturn-rings')
-    if (saturnRings) {
-      saturnRings.animate([
-        { transform: 'rotate(0deg)' },
-        { transform: 'rotate(360deg)' }
-      ], { duration: 60000, easing: 'linear', iterations: Infinity })
-    }
-    
-    // Sun corona subtle pulse
-    const coronaRings = svg.querySelectorAll('.corona-ring')
-    coronaRings.forEach((ring, i) => {
-      ring.animate([
-        { r: 24, opacity: 0.15 },
-        { r: 40, opacity: 0.03 },
-        { r: 24, opacity: 0.15 }
-      ], { duration: 5000, easing: 'ease-in-out', iterations: Infinity, delay: i * 800 })
-    })
-    
-  }, [])
-  
-  return (
-    <div className="visual-astro" aria-hidden="true">
-      <svg ref={svgRef} viewBox="0 0 400 400" className="astro-svg">
-        <defs>
-          <radialGradient id="skyGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--pine)" stopOpacity="0.08" />
-            <stop offset="60%" stopColor="var(--pine)" stopOpacity="0.02" />
-            <stop offset="100%" stopColor="transparent" />
-          </radialGradient>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="coloredBlur" />
-            <feMerge>
-              <feMergeNode in="coloredBlur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        {/* Background starfield */}
-        <g className="starfield" fill="var(--pine-34)">
-          {[...Array(60)].map((_, i) => (
-            <circle
-              key={i}
-              cx={Math.random() * 400}
-              cy={Math.random() * 400}
-              r={Math.random() * 1.5 + 0.3}
-              className="star"
-            />
-          ))}
-        </g>
-
-        {/* Zodiac wheel - 12 signs */}
-        <g className="zodiac-wheel" transform="translate(200, 200)" fill="none" stroke="var(--pine-12)" strokeWidth="0.6">
-          {[...Array(12)].map((_, i) => {
-            const angle = i * 30 - 90
-            return (
-              <g key={i} className="zodiac-sector" style={{ animationDelay: `${i * 0.05}s` }}>
-                <path d={`M0,0 L${240 * Math.cos(angle * Math.PI / 180)},${240 * Math.sin(angle * Math.PI / 180)}`} />
-                <path d={`M0,0 L${240 * Math.cos((angle + 30) * Math.PI / 180)},${240 * Math.sin((angle + 30) * Math.PI / 180)}`} />
-                <path d={`M${180 * Math.cos(angle * Math.PI / 180)},${180 * Math.sin(angle * Math.PI / 180)} A180,180 0 0,1 ${180 * Math.cos((angle + 30) * Math.PI / 180)},${180 * Math.sin((angle + 30) * Math.PI / 180)}`} />
-                <text
-                  x={210 * Math.cos((angle + 15) * Math.PI / 180)}
-                  y={210 * Math.sin((angle + 15) * Math.PI / 180) + 4}
-                  textAnchor="middle"
-                  fontSize="9"
-                  fill="var(--pine-56)"
-                  fontFamily="var(--serif)"
-                  transform={`rotate(${angle + 15})`}
-                  className="zodiac-glyph"
-                >
-                  {['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'][i]}
-                </text>
-              </g>
-            )
-          })}
-        </g>
-
-        {/* Planetary orbits */}
-        <g className="orbits" fill="none" stroke="var(--pine-06)" strokeWidth="0.8" transform="translate(200, 200)">
-          {planets.filter(p => p.orbit > 0).map((planet, i) => (
-            <circle
-              key={planet.name}
-              r={planet.orbit}
-              className="orbit-ring"
-              style={{ animationDelay: `${i * 0.1}s` }}
-            />
-          ))}
-        </g>
-
-        {/* Planets */}
-        <g className="planets" transform="translate(200, 200)">
-          {planets.map((planet) => (
-            <g
-              key={planet.name}
-              className="planet-group"
-              data-orbit-radius={planet.orbit}
-              data-orbit-speed={20 / (planet.speed || 0.01)}
-              data-initial-angle={planet.angle}
-            >
-              {/* Planet with glow */}
-              <circle
-                r={planet.size}
-                fill={planet.color}
-                filter="url(#glow)"
-                className="planet-body"
-              />
-              {/* Saturn rings */}
-              {planet.name === 'saturn' && (
-                <ellipse
-                  rx={planet.size * 2.2}
-                  ry={planet.size * 0.8}
-                  fill="none"
-                  stroke="var(--paper)"
-                  strokeWidth="1.5"
-                  opacity="0.6"
-                  className="saturn-rings"
-                />
-              )}
-              {/* Sun corona */}
-              {planet.name === 'sun' && (
-                <g className="sun-corona" fill="var(--signal)" fillOpacity="0.15">
-                  {[0, 1, 2].map((i) => (
-                    <circle key={i} r={planet.size + 8 + i * 8} className="corona-ring" style={{ animationDelay: `${i * 0.5}s` }} />
-                  ))}
-                </g>
-              )}
-            </g>
-          ))}
-        </g>
-
-        {/* Central ascendant/MC cross */}
-        <g className="angles-cross" transform="translate(200, 200)" stroke="var(--signal)" strokeWidth="1.5" strokeLinecap="round" opacity="0.5">
-          <line x1="-80" y1="0" x2="80" y2="0" className="mc-line" />
-          <line x1="0" y1="-80" x2="0" y2="80" className="asc-line" />
-          <circle r="4" fill="var(--signal)" className="center-point" />
-        </g>
-
-        {/* Aspect lines - subtle connections between planets */}
-        <g className="aspect-lines" fill="none" stroke="var(--signal-ink)" strokeWidth="0.5" strokeDasharray="4 6" opacity="0.15" transform="translate(200, 200)">
-          <line x1={96 * Math.cos(60 * Math.PI / 180)} y1={96 * Math.sin(60 * Math.PI / 180)} x2={128 * Math.cos(120 * Math.PI / 180)} y2={128 * Math.sin(120 * Math.PI / 180)} className="aspect-trine" />
-          <line x1={0} y1={0} x2={176 * Math.cos(200 * Math.PI / 180)} y2={176 * Math.sin(200 * Math.PI / 180)} className="aspect-opposition" />
-          <line x1={48 * Math.cos(-45 * Math.PI / 180)} y1={48 * Math.sin(-45 * Math.PI / 180)} x2={96 * Math.cos(60 * Math.PI / 180)} y2={96 * Math.sin(60 * Math.PI / 180)} className="aspect-sextile" />
-        </g>
-      </svg>
-    </div>
-  )
-}
-
-// ===== HUMAN DESIGN: BodyGraph / Energy Flow =====
-function DesignVisual() {
-  const svgRef = useRef<SVGSVGElement>(null)
-  
-  // 9 Centers with positions (simplified bodygraph layout)
-  const centers = [
-    { id: 'head', name: 'Голова', cx: 200, cy: 55, r: 22, type: 'pressure', gates: [64, 61, 63] },
-    { id: 'ajna', name: 'Аджна', cx: 200, cy: 115, r: 28, type: 'awareness', gates: [47, 24, 4, 17, 43, 11] },
-    { id: 'throat', name: 'Горло', cx: 200, cy: 170, r: 32, type: 'manifestation', gates: [62, 23, 56, 35, 12, 45, 33, 8, 31, 20, 16] },
-    { id: 'g', name: 'G-центр', cx: 200, cy: 240, r: 30, type: 'identity', gates: [1, 13, 25, 46, 2, 15, 10, 7] },
-    { id: 'heart', name: 'Сердце', cx: 115, cy: 195, r: 26, type: 'motor', gates: [21, 40, 26, 51] },
-    { id: 'sacral', name: 'Сакральный', cx: 285, cy: 195, r: 26, type: 'motor', gates: [5, 14, 29, 59, 9, 3, 42, 27, 34] },
-    { id: 'spleen', name: 'Селезёнка', cx: 115, cy: 280, r: 26, type: 'awareness', gates: [48, 57, 44, 50, 32, 28, 18] },
-    { id: 'solar', name: 'Солнечное сплетение', cx: 285, cy: 280, r: 26, type: 'motor', gates: [6, 37, 22, 36, 30, 55, 49] },
-    { id: 'root', name: 'Корень', cx: 200, cy: 345, r: 28, type: 'pressure', gates: [53, 60, 52, 19, 39, 41, 58, 38, 54] },
-  ]
-  
-  const channels = [
-    { from: 'head', to: 'ajna', gates: [64, 47] },
-    { from: 'head', to: 'ajna', gates: [61, 24] },
-    { from: 'head', to: 'ajna', gates: [63, 4] },
-    { from: 'ajna', to: 'throat', gates: [17, 62] },
-    { from: 'ajna', to: 'throat', gates: [43, 23] },
-    { from: 'ajna', to: 'throat', gates: [11, 56] },
-    { from: 'throat', to: 'g', gates: [1, 8] },
-    { from: 'throat', to: 'g', gates: [13, 33] },
-    { from: 'throat', to: 'g', gates: [46, 29] },
-    { from: 'g', to: 'heart', gates: [21, 25] },
-    { from: 'g', to: 'sacral', gates: [2, 14] },
-    { from: 'g', to: 'sacral', gates: [15, 5] },
-    { from: 'heart', to: 'root', gates: [21, 53] },
-    { from: 'heart', to: 'spleen', gates: [26, 44] },
-    { from: 'sacral', to: 'root', gates: [29, 60] },
-    { from: 'sacral', to: 'solar', gates: [59, 6] },
-    { from: 'sacral', to: 'spleen', gates: [9, 57] },
-    { from: 'spleen', to: 'root', gates: [32, 54] },
-    { from: 'solar', to: 'root', gates: [36, 39] },
-  ]
-  
-  const centerColors = {
-    pressure: 'var(--signal)',
-    awareness: 'var(--pine)',
-    manifestation: 'var(--signal-ink)',
-    identity: '#e8c58d',
-    motor: '#d94a2b',
-  }
-  
-  useEffect(() => {
-    const svg = svgRef.current
-    if (!svg) return
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (prefersReduced) return
-    
-    // Subtle ambient: slow body field breathe
-    const bodyField = svg.querySelector('.body-field')
-    if (bodyField) {
-      bodyField.animate([
-        { opacity: 0.04 },
-        { opacity: 0.08 },
-        { opacity: 0.04 }
-      ], { duration: 8000, easing: 'ease-in-out', iterations: Infinity })
-    }
-    
-    // Subtle pulse on centers
-    const centerBodies = svg.querySelectorAll('.center-body')
-    centerBodies.forEach((body, i) => {
-      body.animate([
-        { transform: 'scale(1)', opacity: 0.15 },
-        { transform: 'scale(1.03)', opacity: 0.22 },
-        { transform: 'scale(1)', opacity: 0.15 }
-      ], { duration: 5000, easing: 'ease-in-out', iterations: Infinity, delay: i * 200 })
-    })
-    
-    // Kundalini path subtle flow
-    const kundaliniPath = svg.querySelector('.kundalini-path')
-    if (kundaliniPath) {
-      kundaliniPath.animate([
-        { strokeDashoffset: 400, opacity: 0.2 },
-        { strokeDashoffset: 0, opacity: 0.35 },
-        { strokeDashoffset: -400, opacity: 0.2 }
-      ], { duration: 10000, easing: 'ease-in-out', iterations: Infinity })
-    }
-    
-    // Chakra points gentle pulse
-    const chakraPoints = svg.querySelectorAll('.chakra-point')
-    chakraPoints.forEach((point, i) => {
-      point.animate([
-        { transform: 'scale(1)', opacity: 0.6 },
-        { transform: 'scale(1.3)', opacity: 1 },
-        { transform: 'scale(1)', opacity: 0.6 }
-      ], { duration: 4000, easing: 'ease-in-out', iterations: Infinity, delay: i * 300 })
-    })
-    
-  }, [])
-  
-  return (
-    <div className="visual-design" aria-hidden="true">
-      <svg ref={svgRef} viewBox="0 0 400 400" className="design-svg">
-        <defs>
-          <filter id="centerGlow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <linearGradient id="channelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.6" />
-            <stop offset="50%" stopColor="var(--pine)" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="var(--signal-ink)" stopOpacity="0.6" />
-          </linearGradient>
-        </defs>
-
-        {/* Background energy field */}
-        <rect width="400" height="400" fill="url(#bodyField)" className="body-field" />
-        <defs>
-          <radialGradient id="bodyField" cx="50%" cy="55%" r="70%">
-            <stop offset="0%" stopColor="var(--pine)" stopOpacity="0.04" />
-            <stop offset="100%" stopColor="transparent" />
-          </radialGradient>
-        </defs>
-
-        {/* Channels - static, subtle opacity */}
-        <g className="channels" fill="none" stroke="url(#channelGrad)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" filter="url(#centerGlow)">
-          {channels.map((channel, i) => {
-            const from = centers.find(c => c.id === channel.from)!
-            const to = centers.find(c => c.id === channel.to)!
-            return (
-              <path
-                key={`${channel.from}-${channel.to}-${i}`}
-                d={`M${from.cx},${from.cy} Q${(from.cx + to.cx) / 2},${(from.cy + to.cy) / 2 - 20} ${to.cx},${to.cy}`}
-                className="channel-path"
-                style={{ opacity: 0.5 }}
-              />
-            )
-          })}
-        </g>
-
-        {/* Centers */}
-        <g className="centers">
-          {centers.map((center, i) => (
-            <g
-              key={center.id}
-              className="center-group"
-              style={{ animationDelay: `${i * 0.1}s` }}
-              transform={`translate(${center.cx}, ${center.cy})`}
-            >
-              {/* Outer glow ring */}
-              <circle
-                r={center.r + 8}
-                fill={centerColors[center.type as keyof typeof centerColors]}
-                fillOpacity="0.08"
-                className="center-glow"
-                style={{ animationDelay: `${i * 0.1}s` }}
-              />
-              {/* Center body */}
-              <circle
-                r={center.r}
-                fill={centerColors[center.type as keyof typeof centerColors]}
-                fillOpacity="0.15"
-                stroke={centerColors[center.type as keyof typeof centerColors]}
-                strokeWidth="2"
-                className="center-body"
-                filter="url(#centerGlow)"
-              />
-              {/* Inner pulse */}
-              <circle
-                r={center.r * 0.4}
-                fill={centerColors[center.type as keyof typeof centerColors]}
-                fillOpacity="0.4"
-                className="center-pulse"
-                style={{ animationDelay: `${i * 0.1}s` }}
-              />
-              {/* Center label */}
-              <text
-                x="0"
-                y={center.r + 22}
-                textAnchor="middle"
-                fontSize="9"
-                fill="var(--pine-72)"
-                fontFamily="var(--sans)"
-                fontWeight="500"
-                className="center-label"
-              >
-                {center.name}
-              </text>
-              {/* Gate indicators - small dots around center */}
-              <g className="gate-dots" fill={centerColors[center.type as keyof typeof centerColors]}>
-                {center.gates.slice(0, 6).map((gate, gi) => {
-                  const angle = (gi * 60 - 90) * Math.PI / 180
-                  return (
-                    <circle
-                      key={gate}
-                      cx={(center.r + 10) * Math.cos(angle)}
-                      cy={(center.r + 10) * Math.sin(angle)}
-                      r={2.5}
-                      className="gate-dot"
-                      style={{ animationDelay: `${i * 0.1 + gi * 0.05}s` }}
-                    />
-                  )
-                })}
-              </g>
-            </g>
-          ))}
-        </g>
-
-        {/* Central vertical energy line - Kundalini / Hara line */}
-        <g className="central-channel" transform="translate(200, 0)" stroke="var(--signal)" strokeWidth="2" strokeLinecap="round" fill="none">
-          <path d="M0,55 Q0,170 0,240 Q0,300 0,370" className="kundalini-path" strokeDasharray="400" strokeDashoffset="400" opacity="0.3" />
-          {/* Chakra points along central channel */}
-          {[55, 115, 170, 240, 280, 345].map((cy, i) => (
-            <circle key={i} cx={0} cy={cy} r={4} fill="var(--signal)" className="chakra-point" style={{ animationDelay: `${i * 0.2}s` }} />
-          ))}
-        </g>
-      </svg>
-    </div>
-  )
-}
-
-// ===== HeroInstrument wrapper that renders the active visual =====
 function HeroInstrument({ active }: { active: number }) {
-  const visuals = [
-    <NumerologyVisual key="numerology" />,
-    <AstroVisual key="astro" />,
-    <DesignVisual key="design" />,
-  ]
+  const system = SYSTEMS[active]
+  const data = PLATE_DATA[active]
+  const index = String(active + 1).padStart(2, '0')
+
   return (
     <div className="instrument" aria-hidden="true">
-      <div className="instrument-viewport">
-        {visuals[active]}
+      <div className="plate">
+        <div className="plate-head">
+          <span>Forma / Reading plate</span>
+          <span>{index} — 03</span>
+        </div>
+        <div className="plate-stage">
+          <div className="plate-copy" key={system.id}>
+            <span className="plate-index">{index}</span>
+            <span className="plate-name">{system.title}</span>
+            <span className="plate-subtitle">{data.subtitle}</span>
+          </div>
+          <PlateArt active={active} />
+        </div>
+        <div className="plate-metrics" key={system.id}>
+          {data.metrics.map((metric, itemIndex) => (
+            <div
+              className="plate-metric"
+              key={metric.label}
+              style={{ animationDelay: `${itemIndex * 30}ms` }}
+            >
+              <span>{metric.label}</span>
+              <strong>{metric.value}</strong>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )
 }
-
 
 const QUOTES = [
   {

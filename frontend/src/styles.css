@@ -44,34 +44,6 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  
-  /* Keep opacity/color transitions for comprehension */
-  .btn:active,
-  .hero-tab-indicator,
-  .instrument-viewport > div,
-  .flower-circle,
-  .number-eleven .pillar,
-  .number-eleven .base-line,
-  .number-twentytwo .master-shape,
-  .zodiac-sector,
-  .planet-group,
-  .corona-ring,
-  .angles-cross .mc-line,
-  .angles-cross .asc-line,
-  .angles-cross .center-point,
-  .center-group,
-  .center-glow,
-  .center-body,
-  .center-pulse,
-  .center-label,
-  .gate-dot,
-  .kundalini-path,
-  .chakra-point {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-    stroke-dashoffset: 0 !important;
-  }
 }
 
 *,
@@ -516,34 +488,6 @@ input {
   min-width: 0;
 }
 
-.hero-copy > * {
-  animation: rise var(--motion) var(--ease-out) both;
-}
-
-.hero-copy > :nth-child(2) {
-  animation-delay: 40ms;
-}
-
-.hero-copy > :nth-child(3) {
-  animation-delay: 80ms;
-}
-
-.hero-copy > :nth-child(4) {
-  animation-delay: 120ms;
-}
-
-.hero-copy > :nth-child(5) {
-  animation-delay: 160ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-copy > * {
-    animation: none;
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .hero-title {
   margin: 18px 0 0;
   font-size: clamp(38px, 10.5vw, 78px);
@@ -675,7 +619,7 @@ input {
   color: var(--pine-72);
 }
 
-/* ---------- Hero Instrument: Three Visual Worlds ---------- */
+/* ---------- Hero reading plate ---------- */
 
 .instrument {
   position: relative;
@@ -683,379 +627,249 @@ input {
   width: min(100%, 460px);
   margin: 0 auto;
   aspect-ratio: 1;
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    opacity var(--motion) var(--ease-out),
-    transform var(--motion) var(--ease-out);
-  transition-delay: 80ms;
-  @starting-style {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  overflow: hidden;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .instrument {
-    transition: none;
-    @starting-style {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-}
-
-.instrument-viewport {
-  width: 100%;
+.plate {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
   height: 100%;
-  position: relative;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--pine-18);
+  border-radius: 22px;
+  background:
+    linear-gradient(var(--pine-06) 1px, transparent 1px) 0 0 / 100% 28px,
+    linear-gradient(90deg, var(--pine-06) 1px, transparent 1px) 0 0 / 28px 100%,
+    var(--paper-raised);
+  box-shadow: var(--shadow-soft);
 }
 
-.instrument-viewport > div {
+.plate-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pine-12);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--pine-56);
+}
+
+.plate-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.plate-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  animation: plateTextIn 300ms var(--ease-out) both;
+}
+
+.plate-index {
+  font-family: var(--serif);
+  font-size: clamp(80px, 13vw, 128px);
+  font-weight: 500;
+  line-height: 0.8;
+  letter-spacing: -0.08em;
+  color: var(--pine);
+}
+
+.plate-index::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--signal);
+  vertical-align: top;
+}
+
+.plate-name {
+  margin-top: 20px;
+  font-family: var(--serif);
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--pine);
+}
+
+.plate-subtitle {
+  margin-top: 6px;
+  max-width: 15ch;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--pine-56);
+}
+
+.plate-art {
   width: 100%;
-  height: 100%;
-  opacity: 1;
-  transform: scale(1) translateY(0);
-  transition:
-    opacity 200ms var(--ease-out),
-    transform 200ms var(--ease-out);
-  @starting-style {
-    opacity: 0;
-    transform: scale(0.97) translateY(8px);
-  }
+  height: auto;
+  max-height: 300px;
+  overflow: visible;
+  color: var(--pine);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .instrument-viewport > div {
-    transition: none;
-    @starting-style {
-      opacity: 1;
-      transform: scale(1) translateY(0);
-    }
-  }
+.plate-grid line {
+  stroke: var(--pine-12);
+  stroke-width: 0.7;
 }
 
-.instrument svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+.plate-frame {
+  fill: none;
+  stroke: var(--pine-34);
+  stroke-width: 1;
 }
 
-/* ===== NUMEROLOGY VISUAL ===== */
-
-.visual-numerology {
-  width: 100%;
-  height: 100%;
+.plate-tick,
+.plate-figure {
+  fill: none;
+  stroke: var(--pine-34);
+  stroke-width: 1;
 }
 
-.numerology-svg {
-  width: 100%;
-  height: 100%;
+.plate-figure-accent {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-/* Flower of Life circles - entrance only */
-.flower-circle {
-  transform-origin: 200px 200px;
-  animation: flowerBloom 800ms var(--ease-out) forwards;
-  opacity: 0;
+.plate-dot {
+  fill: var(--pine);
 }
 
-@keyframes flowerBloom {
-  0% {
-    opacity: 0;
-    transform: scale(0.95) rotate(0deg);
-  }
-  60% {
-    opacity: 0.5;
-    transform: scale(1.02) rotate(180deg);
-  }
-  100% {
-    opacity: 0.4;
-    transform: scale(1) rotate(360deg);
-  }
+.plate-dot-accent,
+.plate-node.is-active {
+  fill: var(--signal);
 }
 
-/* Master numbers 11/22 - entrance only */
-.number-eleven .pillar {
-  transform-origin: center bottom;
-  animation: pillarRise 600ms var(--ease-out) forwards;
-  opacity: 0;
-  transform: scaleY(0.95);
+.plate-num {
+  font-family: var(--serif);
+  font-size: 22px;
+  fill: var(--pine);
+  text-anchor: middle;
 }
 
-.number-eleven .base-line {
-  transform-origin: center center;
-  animation: lineDraw 500ms var(--ease-out) forwards;
-  opacity: 0;
-  stroke-dasharray: 26;
-  stroke-dashoffset: 26;
+.plate-label {
+  font-family: var(--sans);
+  font-size: 7px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  fill: var(--pine-56);
+  text-transform: uppercase;
 }
 
-@keyframes pillarRise {
-  to {
-    opacity: 1;
-    transform: scaleY(1);
-  }
+.plate-node {
+  fill: var(--paper-raised);
+  stroke: var(--pine-34);
+  stroke-width: 1;
 }
 
-@keyframes lineDraw {
-  to {
-    opacity: 1;
-    stroke-dashoffset: 0;
-  }
+.plate-node.is-active {
+  stroke: var(--signal);
 }
 
-.number-twentytwo .master-shape {
-  animation: masterDraw 900ms var(--ease-out) forwards;
-  opacity: 0;
-  stroke-dasharray: 120;
-  stroke-dashoffset: 120;
-}
-
-@keyframes masterDraw {
-  to {
-    opacity: 0.7;
-    stroke-dashoffset: 0;
-  }
-}
-
-/* Golden spiral - static, no animation */
-
-/* ===== ASTRO VISUAL ===== */
-
-.visual-astro {
-  width: 100%;
-  height: 100%;
-}
-
-.astro-svg {
-  width: 100%;
-  height: 100%;
-}
-
-/* Zodiac wheel sectors - entrance only */
-.zodiac-sector {
-  transform-origin: 0 0;
-  animation: sectorReveal 1200ms var(--ease-out) forwards;
-  opacity: 0;
-}
-
-@keyframes sectorReveal {
-  from {
-    opacity: 0;
-    transform: rotate(0deg) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
-  }
-}
-
-/* Zodiac glyphs - static */
-
-/* Orbit rings - static */
-
-/* Planets - entrance only */
-.planet-group {
-  transform-origin: 0 0;
-  animation: planetEnter 800ms var(--ease-out) forwards;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes planetEnter {
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Sun corona rings - entrance only */
-.corona-ring {
-  transform-origin: 0 0;
-  animation: coronaEnter 1000ms var(--ease-out) forwards;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes coronaEnter {
-  to {
-    opacity: 0.15;
-    transform: scale(1);
-  }
-}
-
-/* Saturn rings - static */
-
-/* Angles cross (ASC/MC) - entrance only */
-.angles-cross .mc-line,
-.angles-cross .asc-line {
-  animation: crossDraw 1000ms var(--ease-out) forwards;
-  stroke-dasharray: 160;
-  stroke-dashoffset: 160;
-  opacity: 0;
-}
-
-.angles-cross .center-point {
-  animation: pointPop 400ms var(--ease-out) forwards 800ms;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes crossDraw {
-  to {
-    opacity: 0.5;
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes pointPop {
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Aspect lines - static, low opacity */
-
-/* ===== HUMAN DESIGN VISUAL ===== */
-
-.visual-design {
-  width: 100%;
-  height: 100%;
-}
-
-.design-svg {
-  width: 100%;
-  height: 100%;
-}
-
-/* Channels - static opacity */
-.channel-path {
-  opacity: 0.5;
-}
-
-/* Centers - entrance only */
-.center-group {
-  transform-origin: center center;
-  animation: centerEnter 600ms var(--ease-out) forwards;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes centerEnter {
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Center glow ring - entrance only */
-.center-glow {
-  animation: glowEnter 800ms var(--ease-out) forwards;
-  transform-origin: center center;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes glowEnter {
-  to {
-    opacity: 0.08;
-    transform: scale(1);
-  }
-}
-
-/* Center body - entrance only */
-.center-body {
-  animation: bodyEnter 600ms var(--ease-out) forwards;
-  transform-origin: center center;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes bodyEnter {
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Center pulse - entrance only */
-.center-pulse {
-  animation: pulseEnter 500ms var(--ease-out) forwards 300ms;
-  transform-origin: center center;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes pulseEnter {
-  to {
-    opacity: 0.4;
-    transform: scale(1);
-  }
-}
-
-/* Center label - entrance only */
-.center-label {
-  animation: labelFade 500ms var(--ease-out) forwards 400ms;
+.plate-layer {
   opacity: 0;
   transform: translateY(8px);
+  transform-origin: 120px 120px;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 260ms var(--ease-out);
 }
 
-@keyframes labelFade {
+.plate-layer.is-active {
+  opacity: 1;
+  transform: none;
+  transition-delay: 40ms;
+}
+
+.plate-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-top: 12px;
+  border-top: 1px solid var(--pine-12);
+}
+
+.plate-metric {
+  min-width: 0;
+  padding: 0 8px;
+  border-left: 1px solid var(--pine-12);
+  animation: plateMetricIn 260ms var(--ease-out) both;
+}
+
+.plate-metric:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.plate-metric span {
+  display: block;
+  overflow: hidden;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--pine-56);
+}
+
+.plate-metric strong {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pine);
+}
+
+@keyframes plateTextIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
-/* Gate dots - entrance only */
-.gate-dot {
-  animation: gateEnter 400ms var(--ease-out) forwards;
-  transform-origin: center center;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes gateEnter {
+@keyframes plateMetricIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 }
 
-/* Central channel / Kundalini - entrance only */
-.kundalini-path {
-  animation: kundaliniEnter 1200ms var(--ease-out) forwards 200ms;
-  stroke-dasharray: 400;
-  stroke-dashoffset: 400;
-  opacity: 0;
-}
+@media (prefers-reduced-motion: reduce) {
+  .plate-copy,
+  .plate-metric {
+    animation: none;
+  }
 
-@keyframes kundaliniEnter {
-  to {
-    opacity: 0.3;
-    stroke-dashoffset: 0;
+  .plate-layer,
+  .hero-tab-indicator {
+    transition: none;
   }
 }
-
-/* Chakra points - entrance only */
-.chakra-point {
-  animation: chakraEnter 400ms var(--ease-out) forwards;
-  transform-origin: center center;
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-@keyframes chakraEnter {
-  to {
-    opacity: 0.6;
-    transform: scale(1);
-  }
-}
-
-/* Body field - static */
 
 /* ---------- Form ---------- */
 
