@@ -6079,7 +6079,7 @@ body.picker-open {
 
   .portrait-passport {
     position: sticky;
-    top: 24px;
+    top: 120px;
     margin-bottom: 0;
   }
 }
@@ -6183,7 +6183,8 @@ body.picker-open {
 
 .portrait-document.is-embedded .portrait-layout.has-doc-tabs .portrait-passport {
   grid-area: body;
-  position: static;
+  position: sticky;
+  top: 120px;
   max-width: 620px;
   margin-bottom: 0;
 }
