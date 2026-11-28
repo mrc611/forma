@@ -4433,7 +4433,14 @@ body.picker-open {
   outline: none;
   white-space: nowrap;
   overflow: visible;
-  transition: color 180ms var(--ease);
+  cursor: pointer;
+  transition: color 160ms var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sentence-name input:not(:placeholder-shown):not(:focus):hover {
+    color: var(--signal-ink);
+  }
 }
 
 .sentence-name input::placeholder {
@@ -4574,6 +4581,7 @@ body.picker-open {
   line-height: inherit;
   text-align: left;
   transform: none;
+  cursor: pointer;
   transition: color 160ms var(--ease);
 }
 
@@ -4670,11 +4678,27 @@ body.picker-open {
   outline: none;
   white-space: nowrap;
   overflow: visible;
+  cursor: pointer;
+  transition: color 160ms var(--ease);
 }
 
 .sentence .place-picker input::placeholder {
   color: var(--pine);
   opacity: 0.46;
+}
+
+/* No native clear "x" in the city field — it clashes with the bare sentence style. */
+.sentence .place-picker input::-webkit-search-cancel-button,
+.sentence .place-picker input::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sentence .place-picker input:not(:placeholder-shown):not(:focus):hover {
+    color: var(--signal-ink);
+  }
 }
 
 .sentence .place-picker .field-error {

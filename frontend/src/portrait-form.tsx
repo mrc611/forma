@@ -156,7 +156,7 @@ function PlacePicker({
         <MapPin size={17} aria-hidden="true" />
         <input
           id="birth-place"
-          type="search"
+          type="text"
           value={value}
           onChange={(event) => {
             onChange(event.target.value)
