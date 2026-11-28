@@ -64,7 +64,7 @@ log "Installing release $REVISION"
 install -m 644 -o "$OWNER" -g "$OWNER" "$STAGE/pyproject.toml" "$APP/pyproject.toml"
 install -m 644 -o "$OWNER" -g "$OWNER" "$STAGE/uv.lock" "$APP/uv.lock"
 
-if ! (cd "$APP" && runuser -u "$OWNER" -- env HOME=/var/www/fastuser "$UV" sync --frozen --no-dev --no-progress --python "$PYTHON" --extra api --extra astronomy); then
+if ! (cd "$APP" && runuser -u "$OWNER" -- env HOME=/var/www/fastuser UV_CACHE_DIR="$APP/.uv-cache" "$UV" sync --frozen --no-dev --no-progress --python "$PYTHON" --extra api --extra astronomy); then
   log "Dependency sync failed; restoring manifests"
   cp -a "$BACKUP/pyproject.toml" "$APP/pyproject.toml"
   cp -a "$BACKUP/uv.lock" "$APP/uv.lock"
