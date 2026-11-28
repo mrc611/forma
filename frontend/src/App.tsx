@@ -207,6 +207,7 @@ export default function App() {
   }, [route.name])
 
   useEffect(() => {
+    if (!sessionChecked) return
     if (route.name === 'portraits' && !result) {
       navigate(user ? 'kabinet' : '', { replace: true })
       return
@@ -216,7 +217,7 @@ export default function App() {
       return
     }
     if (route.name !== 'vhod') window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [route.name, result, user, pendingOrder])
+  }, [route.name, result, user, pendingOrder, sessionChecked])
 
   useEffect(() => {
     if (route.name !== 'payment' || !sessionChecked || user || !pendingOrder) return
