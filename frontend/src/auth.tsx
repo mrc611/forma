@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, Info, LoaderCircle, LockKeyhole, ShieldCheck, X } from 'lucide-react'
+import { ArrowRight, Info, LoaderCircle, LockKeyhole, X } from 'lucide-react'
 import { ApiError, fetchProviders, login, oauthStartUrl, register } from './api'
 import type { Providers, SessionUser } from './types'
 
@@ -192,7 +192,7 @@ export function AuthSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-title"
-        aria-describedby="auth-lead"
+        aria-describedby={user ? undefined : 'auth-lead'}
         ref={sheetRef}
         onClick={(event) => event.stopPropagation()}
       >
@@ -206,9 +206,6 @@ export function AuthSheet({
               Ваш аккаунт
             </h2>
             <p className="sheet-account">{user.email}</p>
-            <p className="sheet-lead" id="auth-lead">
-              Портреты хранятся в кабинете. Сессия держится 30 дней, выход доступен в любой момент.
-            </p>
             <button className="btn btn-primary btn-block" type="button" onClick={onAccount}>
               Открыть кабинет
               <ArrowRight size={17} aria-hidden="true" />
@@ -400,11 +397,6 @@ export function AuthSheet({
                 </div>
               </>
             )}
-
-            <p className="sheet-foot">
-              <ShieldCheck size={14} aria-hidden="true" />
-              Данные рождения не публикуются и не передаются третьим лицам.
-            </p>
           </div>
         )}
       </div>
