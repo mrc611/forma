@@ -409,7 +409,7 @@ export function Kabinet({
                 value={profileEmail}
                 onChange={(event) => setProfileEmail(event.target.value)}
                 onBlur={() => void saveEmail()}
-                autoComplete="email"
+                autoComplete="off"
                 maxLength={254}
                 placeholder="email@example.com"
               />
@@ -432,7 +432,7 @@ export function Kabinet({
                 value={profilePhone}
                 onAccept={(value: string) => setProfilePhone(value)}
                 onBlur={() => void savePhone()}
-                autoComplete="tel"
+                autoComplete="off"
                 placeholder="+7 (999) 123-45-67"
               />
               {profilePhone.trim() && (

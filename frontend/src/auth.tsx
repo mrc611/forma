@@ -436,7 +436,7 @@ export function AuthSheet({
                       mask="+7 (000) 000-00-00"
                       value={identifier}
                       onAccept={(value: string) => setIdentifier(value)}
-                      autoComplete="tel"
+                      autoComplete="off"
                       inputMode="tel"
                       placeholder="+7 (999) 123-45-67"
                       required
