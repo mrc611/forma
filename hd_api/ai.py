@@ -78,7 +78,14 @@ def sanitize_context(portrait: dict[str, Any]) -> dict[str, Any]:
         for theme in portrait.get("themes") or []
         if isinstance(theme, dict)
     ]
+    method = portrait.get("method") or {}
+    if not isinstance(method, dict):
+        method = {}
     return {
+        # Versions and locale are part of the cache key but are not added to the prompt.
+        "calc_version": portrait.get("calc_version") or method.get("calc_version") or "",
+        "content_version": portrait.get("content_version") or method.get("content_version") or "",
+        "locale": portrait.get("locale") or "ru",
         "level": portrait.get("level") or "unknown",
         "missing": portrait.get("missing") or [],
         "sections": sections,

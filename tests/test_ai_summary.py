@@ -94,3 +94,14 @@ def test_fetch_ai_summary_calls_provider_once(monkeypatch, tmp_path):
     assert first == second
     assert first["lead"] == "ОбщийCb"
     assert len(first["experiments"]) == 3
+
+
+def test_cache_key_changes_with_versions(monkeypatch, tmp_path):
+    monkeypatch.setenv("MISTRAL_API_KEY", "test-key")
+    monkeypatch.setenv("FORMA_AI_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(ai.httpx, "Client", _FakeClient)
+    _FakeClient.calls = 0
+    base = {"level": "extended", "missing": [], "sections": [], "themes": []}
+    ai.fetch_ai_summary({**base, "calc_version": "1.1.0", "content_version": "1.1.0"})
+    ai.fetch_ai_summary({**base, "calc_version": "1.2.0", "content_version": "1.1.0"})
+    assert _FakeClient.calls == 2
