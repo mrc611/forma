@@ -263,10 +263,14 @@ export function Kabinet({
   }
 
   const removeAccount = async () => {
-    const confirmed = window.confirm(
+    const first = window.confirm(
       'Удалить аккаунт вместе со всеми портретами? Это действие нельзя отменить.',
     )
-    if (!confirmed) return
+    if (!first) return
+    const second = window.confirm(
+      'Вы уверены? Все портреты и данные будут удалены навсегда. Подтвердите ещё раз.',
+    )
+    if (!second) return
     setActionBusy('delete')
     setError('')
     try {
@@ -486,7 +490,29 @@ export function Kabinet({
   const renderSettingsSection = () => (
     <section className="kabinet-section" id="kabinet-panel-settings" role="tabpanel" aria-labelledby="kabinet-tab-settings" hidden={activeSidebar !== 'settings'}>
       <div className="empty-card">
-        <p>Раздел в разработке. Здесь будут настройки уведомлений, темы, языка и экспорта данных.</p>
+        <p>Раздел в разработке. Здесь будут настройки уведомлений, темы и языка.</p>
+      </div>
+
+      <div className="settings-actions">
+        <div className="settings-action">
+          <div>
+            <strong>Скачать все данные</strong>
+            <p className="field-hint">Выгрузка всех портретов и данных аккаунта в JSON.</p>
+          </div>
+          <button className="btn btn-quiet" type="button" onClick={() => void exportAll()} disabled={actionBusy === 'export'}>
+            {actionBusy === 'export' ? 'Готовим…' : 'Скачать'}
+          </button>
+        </div>
+      </div>
+
+      <div className="danger-zone">
+        <div className="danger-zone-head">
+          <strong>Опасная зона</strong>
+          <p className="field-hint">Удаление аккаунта необратимо: все портреты и данные будут стёрты.</p>
+        </div>
+        <button className="btn btn-danger btn-block" type="button" onClick={() => void removeAccount()} disabled={actionBusy === 'delete'}>
+          {actionBusy === 'delete' ? 'Удаляем…' : 'Удалить аккаунт'}
+        </button>
       </div>
     </section>
   )
@@ -537,14 +563,6 @@ export function Kabinet({
           {renderSettingsSection()}
 
           <footer className="kabinet-account">
-            <div className="kabinet-account-links">
-              <button className="link-button" type="button" onClick={() => void exportAll()} disabled={actionBusy === 'export'}>
-                Скачать все данные
-              </button>
-              <button className="link-button is-danger" type="button" onClick={() => void removeAccount()} disabled={actionBusy === 'delete'}>
-                Удалить аккаунт
-              </button>
-            </div>
             <button className="btn btn-quiet" type="button" onClick={() => void onLogout()} disabled={actionBusy === 'logout'}>
               <LogOut size={16} aria-hidden="true" /> Выйти
             </button>
