@@ -2667,17 +2667,6 @@ body.picker-open {
   color: var(--paper);
 }
 
-.channels-line {
-  margin-top: 14px;
-  font-size: 12.5px;
-  color: var(--pine-72);
-  letter-spacing: 0.03em;
-}
-
-.channels-line .channel {
-  white-space: nowrap;
-}
-
 .disclaimer {
   margin-top: 18px;
   padding-top: 16px;
@@ -3921,72 +3910,69 @@ body.picker-open {
   }
 }
 
-/* Раскрывающиеся тексты ворот и каналов в разделе «Небо и тело». */
-.detail-list {
-  list-style: none;
-  margin: 16px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 2px;
+/* Активации Human Design: сплошной список, без раскрывающихся пунктов. */
+.design-activations {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pine-12);
 }
 
-.detail-list > li {
-  border-top: var(--border);
+.design-activations > h4 {
+  margin: 0;
+  font-size: 14px;
+  letter-spacing: 0.01em;
 }
 
-.detail-list details {
-  padding: 2px 0;
+.activation-group + .activation-group {
+  margin-top: 12px;
 }
 
-.detail-list summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  min-height: var(--tap);
-  padding: 12px 0;
-  cursor: pointer;
-  list-style: none;
-}
-
-.detail-list summary::-webkit-details-marker {
-  display: none;
-}
-
-.detail-list summary::after {
-  content: '+';
-  margin-left: auto;
-  color: var(--signal-ink);
+.activation-group > h5 {
+  margin: 0 0 5px;
+  font-size: 10px;
   font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--signal-ink);
 }
 
-.detail-list details[open] summary::after {
-  content: '–';
+.activation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+  margin: 0;
 }
 
-.detail-title {
-  font-weight: 600;
+.activation-row {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--pine-06);
+}
+
+.activation-row dt {
+  font-family: var(--serif);
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--pine);
 }
 
-.detail-note,
-.detail-tags {
-  font-size: 0.78rem;
-  letter-spacing: 0.02em;
+.activation-row dd {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--pine-72);
 }
 
-.detail-note {
-  flex-basis: 100%;
+.activation-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+  color: var(--pine-56);
 }
 
-.detail-list .number-rows {
-  padding-bottom: 14px;
-}
-
-@media (min-width: 760px) {
-  .detail-note {
-    flex-basis: auto;
+@media (max-width: 640px) {
+  .activation-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -5406,10 +5392,6 @@ body.picker-open {
   margin-top: 14px;
 }
 
-.channels-line {
-  line-height: 1.7;
-}
-
 .reading-chapters {
   display: grid;
   gap: 4px;
@@ -5439,26 +5421,6 @@ body.picker-open {
 .reading-entry p {
   font-size: 14px;
   line-height: 1.65;
-  color: var(--pine-72);
-}
-
-.portrait-details {
-  margin-top: 16px;
-}
-
-.portrait-details h4 {
-  font-size: 18px;
-}
-
-.portrait-details .detail-list {
-  margin-top: 8px;
-}
-
-.portrait-details .detail-list summary span {
-  margin-left: 8px;
-  font-size: 10.5px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--pine-72);
 }
 

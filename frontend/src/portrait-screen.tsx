@@ -400,7 +400,6 @@ function DesignSystem({
   plan: string
 }) {
   const centers = design.centers ?? {}
-  const channels = design.channels ?? []
   const readingSections = reading?.sections?.filter(
     (section) => section.id !== 'method' && (plan === 'extended' || (section.id !== 'gates' && section.id !== 'channels')),
   )
@@ -427,11 +426,6 @@ function DesignSystem({
           ))}
         </ul>
       )}
-      {channels.length > 0 && (
-        <p className="channels-line">
-          Каналы: {channels.map((channel) => <span className="channel" key={channel}>{channel} </span>)}
-        </p>
-      )}
       {readingSections?.map((section) => (
         <section className="reading-chapter" key={section.id}>
           <h4>{section.title}</h4>
@@ -449,19 +443,32 @@ function DesignSystem({
         </section>
       ))}
       {details.length > 0 && (
-        <div className="portrait-details">
+        <div className="design-activations">
           <h4>Ворота и каналы</h4>
-          <ul className="detail-list">
-            {details.map((detail) => (
-              <li key={detail.key}>
-                <details>
-                  <summary>{detail.title}<span>{detail.system_label}</span></summary>
-                  <p>{detail.summary}</p>
-                  {detail.side_note && <p className="detail-note">{detail.side_note}</p>}
-                </details>
-              </li>
-            ))}
-          </ul>
+          <SourceLine systems={systemsOf(details)} />
+          {([
+            ['gate', 'Ворота'],
+            ['channel', 'Каналы'],
+          ] as const).map(([kind, label]) => {
+            const items = details.filter((detail) => detail.kind === kind)
+            if (!items.length) return null
+            return (
+              <section className="activation-group" key={kind}>
+                <h5>{label}</h5>
+                <dl className="activation-grid">
+                  {items.map((detail) => (
+                    <div className="activation-row" key={detail.key}>
+                      <dt>{detail.title}</dt>
+                      <dd>
+                        {detail.summary}
+                        {detail.side_note && <span className="activation-note">{detail.side_note}</span>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )
+          })}
         </div>
       )}
     </>
