@@ -24,12 +24,14 @@ function timeLabel(draft: PortraitDraft) {
 
 export function OrderFlow({
   initialDraft,
+  entitlement = null,
   busy = false,
   error = '',
   onSubmit,
   onCheckout,
 }: {
   initialDraft: PortraitDraft | null
+  entitlement?: string | null
   busy?: boolean
   error?: string
   onSubmit: (draft: PortraitDraft, plan: PortraitPlan) => Promise<void>
@@ -38,6 +40,9 @@ export function OrderFlow({
   const [step, setStep] = useState<'data' | 'review'>('data')
   const [draft, setDraft] = useState<PortraitDraft | null>(initialDraft)
   const [plan, setPlan] = useState<PortraitPlan>('free')
+  useEffect(() => {
+    if (entitlement === 'extended') setPlan('extended')
+  }, [entitlement])
   const [localError, setLocalError] = useState('')
 
   useEffect(() => {
@@ -59,7 +64,8 @@ export function OrderFlow({
   const submit = async () => {
     if (!draft || busy) return
     setLocalError('')
-    if (plan !== 'free') {
+    const privileged = entitlement === 'extended' && plan === 'extended'
+    if (plan !== 'free' && !privileged) {
       onCheckout(draft, plan)
       return
     }

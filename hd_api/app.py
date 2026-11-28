@@ -343,7 +343,9 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         if user is None:
             raise HTTPException(status_code=401, detail="Сессия не найдена.")
-        return {"user": user.as_dict()}
+        payload = user.as_dict()
+        payload["linked_providers"] = _store().list_identities(user.id)
+        return {"user": payload}
 
     @app.post("/auth/logout")
     def logout(request: Request, response: Response) -> dict[str, bool]:
@@ -633,7 +635,7 @@ def create_app() -> FastAPI:
         return response
 
     def _finish_oauth(
-        provider: str, code: str, state: str, device_id: str = ""
+        provider: str, code: str, state: str, device_id: str = "", link_user_id: str | None = None
     ) -> tuple[dict[str, object], str]:
         """Проверить ответ провайдера, связать аккаунт и открыть сессию."""
         from .oauth import (
@@ -655,9 +657,16 @@ def create_app() -> FastAPI:
         redirect_uri = oauth_redirect_uri(provider, origin)
         access_token = exchange_code(provider, code, redirect_uri, device_id=device_id, state=state)
         email, _display_name = fetch_identity(provider, access_token)
+        if link_user_id:
+            user = _store().link_identity(provider, email, link_user_id)
+            payload = user.as_dict()
+            payload["linked_providers"] = _store().list_identities(user.id)
+            return payload, ""
         user = _store().find_or_create_oauth_user(provider, email, email)
         token = _store().create_session(user.id)
-        return user.as_dict(), token
+        payload = user.as_dict()
+        payload["linked_providers"] = _store().list_identities(user.id)
+        return payload, token
 
     @app.get("/auth/oauth/{provider}/callback")
     def oauth_callback(
@@ -755,12 +764,47 @@ def create_app() -> FastAPI:
             portraits = get_library().count(user.id)
         except LibraryUnavailable:
             storage_ready = False
+        payload = user.as_dict()
+        payload["linked_providers"] = _store().list_identities(user.id)
         return {
-            "user": user.as_dict(),
+            "user": payload,
             "portraits": portraits,
             "storage_ready": storage_ready,
             "session_days": _session_days(),
         }
+
+    @app.post("/me/phone")
+    def update_phone(body: dict[str, Any], request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        phone = body.get("phone")
+        if not isinstance(phone, str) or not phone.strip():
+            raise HTTPException(status_code=400, detail="Укажите номер телефона.")
+        try:
+            updated = _store().set_phone(user.email, phone)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        payload = updated.as_dict()
+        payload["linked_providers"] = _store().list_identities(updated.id)
+        return {"user": payload}
+
+    @app.post("/me/email")
+    def update_email(body: dict[str, Any], request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        email = body.get("email")
+        if not isinstance(email, str) or not email.strip():
+            raise HTTPException(status_code=400, detail="Укажите email.")
+        try:
+            updated = _store().set_email(user.id, email)
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        payload = updated.as_dict()
+        payload["linked_providers"] = _store().list_identities(updated.id)
+        return {"user": payload}
+
+    @app.get("/me/identities")
+    def list_identities(request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        return {"providers": _store().list_identities(user.id)}
 
     @app.get("/me/portraits")
     def list_portraits(request: Request) -> dict[str, object]:

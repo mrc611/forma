@@ -133,6 +133,21 @@ def _default_db_path() -> Path:
     return Path(__file__).resolve().parents[1] / "data" / "auth.sqlite3"
 
 
+_PRIVILEGED_IDENTIFIERS = {
+    "marazhusin@gmail.com",
+    "+79122455521",
+    "+79502008594",
+}
+
+
+def user_entitlement(user: "User") -> str | None:
+    if user.email in _PRIVILEGED_IDENTIFIERS:
+        return "extended"
+    if user.phone and user.phone in _PRIVILEGED_IDENTIFIERS:
+        return "extended"
+    return None
+
+
 @dataclass(frozen=True)
 class User:
     id: str
@@ -146,6 +161,7 @@ class User:
             "email": self.email,
             "phone": self.phone,
             "created_at": self.created_at,
+            "entitlement": user_entitlement(self),
         }
 
 
@@ -380,6 +396,80 @@ class AuthStore:
                 )
         except sqlite3.IntegrityError as exc:
             raise PhoneAlreadyUsed("Этот телефон уже привязан к другому аккаунту.") from exc
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def get_user_by_id(self, user_id: str) -> User | None:
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT id, email, phone, created_at FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
+                if row is None:
+                    return None
+                return self._user(row)
+        except sqlite3.Error:
+            return None
+
+    def set_email(self, user_id: str, email: str) -> User:
+        normalized = normalize_email(email)
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    "SELECT id, email, phone, created_at FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
+                if row is None:
+                    raise AuthError("Аккаунт не найден.")
+                connection.execute(
+                    "UPDATE users SET email = ? WHERE id = ?", (normalized, user_id)
+                )
+                # Update password_hash? no. Just email.
+                return User(
+                    id=row["id"],
+                    email=normalized,
+                    phone=row["phone"],
+                    created_at=row["created_at"],
+                )
+        except sqlite3.IntegrityError as exc:
+            raise EmailAlreadyUsed("Этот email уже используется.") from exc
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def list_identities(self, user_id: str) -> list[str]:
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT provider FROM identities WHERE user_id = ?", (user_id,)
+                ).fetchall()
+                return [row["provider"] for row in rows]
+        except sqlite3.Error:
+            return []
+
+    def link_identity(self, provider: str, subject: str, user_id: str) -> User:
+        try:
+            with self._lock, self._connect() as connection:
+                existing = connection.execute(
+                    "SELECT user_id FROM identities WHERE provider = ? AND subject = ?",
+                    (provider, subject),
+                ).fetchone()
+                if existing is not None:
+                    if existing["user_id"] == user_id:
+                        row = connection.execute(
+                            "SELECT id, email, phone, created_at FROM users WHERE id = ?",
+                            (user_id,),
+                        ).fetchone()
+                        return self._user(row)
+                    raise AuthError("Этот аккаунт уже привязан к другому пользователю.")
+                row = connection.execute(
+                    "SELECT id, email, phone, created_at FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
+                if row is None:
+                    raise AuthError("Пользователь не найден.")
+                connection.execute(
+                    "INSERT INTO identities (provider, subject, user_id, created_at) VALUES (?, ?, ?, ?)",
+                    (provider, subject, user_id, _now().isoformat()),
+                )
+                return self._user(row)
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 

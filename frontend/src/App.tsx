@@ -361,12 +361,14 @@ export default function App() {
     page = user ? (
       <Kabinet
         refreshKey={refreshKey}
+        user={user}
         draft={draft}
         onDraftClear={clearDraft}
         onCreated={markCreated}
         onOpen={openSaved}
         onCheckout={handleCheckout}
         onLogout={signOut}
+        onUserChange={setUser}
         onDeleted={() => {
           setUser(null)
           setPendingOrder(null)

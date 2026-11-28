@@ -3192,6 +3192,48 @@ body.picker-open {
   max-width: 46ch;
 }
 
+/* ---------- Cabinet profile ---------- */
+
+.profile-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+
+.profile-row {
+  display: grid;
+  gap: 10px;
+  align-items: end;
+}
+
+.profile-row .field-group {
+  min-width: 0;
+}
+
+.profile-row .btn {
+  justify-self: start;
+}
+
+.profile-row--provider {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.profile-row--provider .field-hint {
+  margin: 0;
+}
+
+@media (min-width: 640px) {
+  .profile-row {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+}
+
 /* ---------- Cabinet Sidebar ---------- */
 
 .kabinet-layout {
@@ -3228,6 +3270,20 @@ body.picker-open {
 }
 
 @media (max-width: 899px) {
+  .app-shell:has(.kabinet) .tabbar {
+    display: none;
+  }
+
+  .kabinet-sidebar {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    margin-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--paper-raised);
+    border-top: var(--border);
+  }
+
   .kabinet-sidebar-list {
     display: grid;
     grid-template-columns: repeat(4, 1fr);

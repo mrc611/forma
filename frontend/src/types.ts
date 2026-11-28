@@ -3,6 +3,8 @@ export type SessionUser = {
   email: string
   phone: string | null
   created_at: string
+  entitlement?: string | null
+  linked_providers?: string[] | null
 }
 
 export type Activation = {

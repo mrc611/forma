@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpRight, Download, FileText, LogOut, ShieldCheck, Trash2, User, Shield, Settings, LayoutDashboard } from 'lucide-react'
+import { ArrowUpRight, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import {
   createPortrait,
   deleteAccount,
@@ -9,6 +9,8 @@ import {
   fetchPortrait,
   listPortraits,
   savePortrait,
+  updateEmail,
+  updatePhone,
 } from './api'
 import { PortraitDocument } from './portrait-screen'
 import { OrderFlow } from './order-flow'
@@ -19,6 +21,7 @@ import type {
   PortraitPlan,
   PortraitResult,
   PortraitSummary,
+  SessionUser,
 } from './types'
 
 function formatDate(value: string) {
@@ -42,14 +45,15 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 const SIDEBAR_ITEMS = [
-  { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: LayoutDashboard },
+  { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
   { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
-  { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Смена пароля, двухфакторная аутентификация и управление сессиями.', icon: Shield },
+  { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Смена пароля, двухфакторная аутентификация и управление сессиями.', icon: KeyRound },
   { id: 'settings', label: 'Настройки', title: 'Настройки', lede: 'Настройки уведомлений, темы, языка и экспорта данных.', icon: Settings },
 ] as const
 
 export function Kabinet({
   refreshKey,
+  user,
   draft,
   onDraftClear,
   onCreated,
@@ -57,8 +61,10 @@ export function Kabinet({
   onCheckout,
   onLogout,
   onDeleted,
+  onUserChange,
 }: {
   refreshKey: number
+  user: SessionUser | null
   draft: PortraitDraft | null
   onDraftClear: () => void
   onCreated: (result: PortraitResult, id?: string) => void
@@ -66,6 +72,7 @@ export function Kabinet({
   onCheckout: () => void
   onLogout: () => Promise<void>
   onDeleted: () => void
+  onUserChange?: (user: SessionUser) => void
 }) {
   const [items, setItems] = useState<PortraitSummary[]>([])
   const [latest, setLatest] = useState<PortraitResult | null>(null)
@@ -79,6 +86,15 @@ export function Kabinet({
   const [flowKey, setFlowKey] = useState(0)
   const [upgradeDraft, setUpgradeDraft] = useState<PortraitDraft | null>(null)
   const [activeSidebar, setActiveSidebar] = useState<'portrait' | 'profile' | 'security' | 'settings'>('portrait')
+  useEffect(() => {
+    setProfilePhone(user?.phone ?? '')
+    setProfileEmail(user?.email ?? '')
+  }, [user])
+  const [profilePhone, setProfilePhone] = useState(user?.phone ?? '')
+  const [profileEmail, setProfileEmail] = useState(user?.email ?? '')
+  const [profileBusy, setProfileBusy] = useState<'phone' | 'email' | 'vk' | null>(null)
+  const [profileMessage, setProfileMessage] = useState('')
+  const [profileError, setProfileError] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -266,6 +282,7 @@ export function Kabinet({
       <OrderFlow
         key={flowKey}
         initialDraft={upgradeDraft ?? draft}
+        entitlement={user?.entitlement}
         busy={creating}
         error={error}
         onSubmit={calculate}
@@ -333,14 +350,109 @@ export function Kabinet({
     </section>
   )
 
+  const savePhone = async () => {
+    setProfileBusy('phone')
+    setProfileError('')
+    setProfileMessage('')
+    try {
+      const updated = await updatePhone(profilePhone)
+      onUserChange?.(updated)
+      setProfileMessage('Номер телефона обновлён.')
+    } catch (cause) {
+      setProfileError(cause instanceof Error ? cause.message : 'Не удалось обновить номер.')
+    } finally {
+      setProfileBusy(null)
+    }
+  }
+
+  const saveEmail = async () => {
+    setProfileBusy('email')
+    setProfileError('')
+    setProfileMessage('')
+    try {
+      const updated = await updateEmail(profileEmail)
+      onUserChange?.(updated)
+      setProfileMessage('Email обновлён.')
+    } catch (cause) {
+      setProfileError(cause instanceof Error ? cause.message : 'Не удалось обновить email.')
+    } finally {
+      setProfileBusy(null)
+    }
+  }
+
+  const connectVk = () => {
+    window.location.href = '/api/auth/oauth/vk/start?link=1'
+  }
+
   const renderProfileSection = () => (
     <section className="kabinet-section" id="kabinet-panel-profile" role="tabpanel" aria-labelledby="kabinet-tab-profile" hidden={activeSidebar !== 'profile'}>
       <div className="section-head">
         <p className="eyebrow">Профиль</p>
         <h2>Личные данные</h2>
       </div>
-      <div className="empty-card">
-        <p>Раздел в разработке. Здесь будет возможность редактировать имя, email и настройки профиля.</p>
+
+      {profileMessage && (
+        <p className="inline-alert kabinet-message" role="status">{profileMessage}</p>
+      )}
+      {profileError && (
+        <p className="inline-alert" role="alert">{profileError}</p>
+      )}
+
+      <div className="profile-card">
+        <div className="profile-row">
+          <label className="field-group" htmlFor="profile-email">
+            <span className="field-label">Email</span>
+            <span className="input-wrap">
+              <input
+                id="profile-email"
+                type="email"
+                value={profileEmail}
+                onChange={(event) => setProfileEmail(event.target.value)}
+                autoComplete="email"
+                maxLength={254}
+              />
+            </span>
+          </label>
+          <button className="btn btn-quiet" type="button" onClick={() => void saveEmail()} disabled={profileBusy === 'email'}>
+            {profileBusy === 'email' ? 'Сохраняем…' : 'Сохранить email'}
+          </button>
+        </div>
+
+        <div className="profile-row">
+          <label className="field-group" htmlFor="profile-phone">
+            <span className="field-label">Телефон</span>
+            <span className="input-wrap">
+              <input
+                id="profile-phone"
+                type="tel"
+                value={profilePhone}
+                onChange={(event) => setProfilePhone(event.target.value)}
+                autoComplete="tel"
+                maxLength={32}
+                placeholder="+7 999 123-45-67"
+              />
+            </span>
+          </label>
+          <button className="btn btn-quiet" type="button" onClick={() => void savePhone()} disabled={profileBusy === 'phone'}>
+            {profileBusy === 'phone' ? 'Сохраняем…' : 'Сохранить телефон'}
+          </button>
+        </div>
+
+        <div className="profile-row profile-row--provider">
+          <div>
+            <span className="field-label">VK</span>
+            <p className="field-hint">
+              {user?.linked_providers?.includes('vk')
+                ? 'VK подключён к аккаунту.'
+                : 'Подключите VK, чтобы входить через него.'}
+            </p>
+          </div>
+          {!user?.linked_providers?.includes('vk') && (
+            <button className="btn btn-quiet" type="button" onClick={connectVk} disabled={profileBusy === 'vk'}>
+              Подключить VK
+            </button>
+          )}
+        </div>
       </div>
     </section>
   )

@@ -250,6 +250,30 @@ export async function exportAccount(): Promise<Blob> {
   return response.blob()
 }
 
+export async function updatePhone(phone: string): Promise<SessionUser> {
+  const response = await fetch('/api/me/phone', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ phone }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function updateEmail(email: string): Promise<SessionUser> {
+  const response = await fetch('/api/me/email', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
 export async function deleteAccount(): Promise<void> {
   const response = await fetch('/api/me', {
     method: 'DELETE',
