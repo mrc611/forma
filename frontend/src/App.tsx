@@ -176,6 +176,22 @@ export default function App() {
     clearDraftStorage()
   }, [])
 
+  const clearPortraitSession = useCallback(() => {
+    setResult(null)
+    setSavedId(null)
+    try {
+      sessionStorage.removeItem(PORTRAIT_KEY)
+      sessionStorage.removeItem(SAVED_KEY)
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!sessionChecked || user || (!result && !savedId)) return
+    clearPortraitSession()
+  }, [clearPortraitSession, result, savedId, sessionChecked, user])
+
   const handleLogin = useCallback(
     (session: SessionUser) => {
       setUser(session)
@@ -193,20 +209,13 @@ export default function App() {
       await logout()
     } finally {
       setUser(null)
-      setResult(null)
-      setSavedId(null)
       setPendingOrder(null)
+      clearPortraitSession()
       clearDraft()
       clearPendingOrder()
-      try {
-        sessionStorage.removeItem(PORTRAIT_KEY)
-        sessionStorage.removeItem(SAVED_KEY)
-      } catch {
-        // Ignore storage failures.
-      }
       navigate('', { replace: true })
     }
-  }, [clearDraft])
+  }, [clearDraft, clearPortraitSession])
 
   const openLogin = useCallback(() => {
     setAuthIntent('login')
@@ -294,8 +303,8 @@ export default function App() {
         onLogout={signOut}
         onDeleted={() => {
           setUser(null)
-          setResult(null)
           setPendingOrder(null)
+          clearPortraitSession()
           clearDraft()
           clearPendingOrder()
           navigate('', { replace: true })
@@ -354,7 +363,7 @@ export default function App() {
             <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
             <button type="button" onClick={() => goSection('plans')}>Форматы</button>
             <button type="button" onClick={() => goSection('method')}>Метод</button>
-            {result && <button type="button" onClick={() => navigate('portraits')}>Мой портрет</button>}
+            {user && result && <button type="button" onClick={() => navigate('portraits')}>Мой портрет</button>}
           </nav>
           <div className="topbar-actions">
             <button
