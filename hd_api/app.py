@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 from collections import deque
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -131,7 +132,7 @@ class SavePortraitRequest(BaseModel):
 class AiSummaryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    portrait: dict[str, object]
+    portrait_id: str = Field(min_length=1, max_length=128)
 
 
 class TarotReadingRequest(BaseModel):
@@ -271,8 +272,13 @@ def create_app() -> FastAPI:
             default=None,
         )
         if bucket_prefix:
-            client_ip = request.client.host if request.client else "unknown"
-            key = f"{bucket_prefix}:{client_ip}"
+            session_token = request.cookies.get("forma_session", "")
+            if session_token:
+                # A session token identifies the account without exposing it in logs.
+                identity = "user:" + hashlib.sha256(session_token.encode()).hexdigest()[:24]
+            else:
+                identity = "ip:" + (request.client.host if request.client else "unknown")
+            key = f"{bucket_prefix}:{identity}"
             limit, window = rate_limits[bucket_prefix]
             now = monotonic()
             with rate_lock:
@@ -450,6 +456,52 @@ def create_app() -> FastAPI:
             )
         return {"chart": chart, "reading": build_interpretation(chart), "natal": natal}
 
+    def _effective_plan(request: Request | None = None) -> str:
+        """Тираж определяет сервер: клиентское `order.plan` не является доказательством."""
+        if request is None:
+            return "free"
+        token = request.cookies.get("forma_session")
+        if not token:
+            return "free"
+        try:
+            from .auth import user_entitlement
+
+            user = _store().user_for_session(token)
+            if user and user_entitlement(user) == "extended":
+                return "extended"
+        except Exception:  # storage failures must never grant a paid plan
+            logger.exception("Could not resolve portrait entitlement")
+        return "free"
+
+    def _with_plan(result: dict[str, object], plan: str) -> dict[str, object]:
+        """Убрать платные поля из бесплатного ответа и переписать `order`."""
+        payload = dict(result)
+        order = dict(result.get("order") or {})
+        order["plan"] = plan
+        payload["order"] = order
+        if plan != "free":
+            return payload
+        portrait = dict(result.get("portrait") or {})
+        preview = portrait.get("free_preview") or {}
+        portrait["sections"] = [
+            {"id": "essence", "title": "Суть", "claims": preview.get("essence") or []},
+            {
+                "id": "strengths",
+                "title": "Сильные стороны",
+                "claims": preview.get("strengths") or [],
+            },
+            {"id": "growth", "title": "Зоны роста", "claims": preview.get("growth") or []},
+            {"id": "week", "title": "Рекомендации на неделю", "claims": preview.get("week") or []},
+        ]
+        for key in ("details", "themes", "numerology_reading", "natal_reading", "word_count"):
+            portrait.pop(key, None)
+        payload["portrait"] = portrait
+        # Паспортные факты остаются доступны в базовом тираже, а платные
+        # интерпретации и общий вывод выдаёт только серверный тираж.
+        for key in ("reading", "ai_summary"):
+            payload.pop(key, None)
+        return payload
+
     @app.post("/portraits")
     def create_portrait(body: PortraitRequest, request: Request) -> dict[str, object]:
         """Build the unified portrait of numerology, natal chart and Human Design."""
@@ -617,15 +669,24 @@ def create_app() -> FastAPI:
         # Для диапазонного расчёта активаций нет: там разбор построить нельзя.
         if design and not design.get("partial") and design.get("activations"):
             result["reading"] = build_interpretation(design)
-        return result
+        return _with_plan(result, _effective_plan(request))
 
     @app.post("/portraits/ai-summary")
-    def ai_summary(body: AiSummaryRequest) -> dict[str, object]:
-        """Build one shared conclusion for a portrait; cached by sanitized context hash."""
-        try:
-            from .ai import fetch_ai_summary
+    def ai_summary(body: AiSummaryRequest, request: Request) -> dict[str, object]:
+        """One shared conclusion, built only from a portrait saved for this account."""
+        from .ai import fetch_ai_summary
 
-            return {"summary": fetch_ai_summary(body.portrait)}
+        user = _current_user(request)
+        if _effective_plan(request) == "free":
+            raise HTTPException(status_code=403, detail="Общий вывод доступен в полном портрете.")
+        stored = _library().get(user.id, body.portrait_id)
+        if stored is None:
+            raise HTTPException(status_code=404, detail="Портрет не найден.")
+        context = stored.get("portrait")
+        if not isinstance(context, dict):
+            raise HTTPException(status_code=422, detail="Портрет не содержит данных для вывода.")
+        try:
+            return {"summary": fetch_ai_summary(context)}
         except Exception:
             logger.exception("AI summary failed")
             raise HTTPException(status_code=503, detail="Общий вывод временно недоступен") from None
@@ -1035,8 +1096,13 @@ def create_app() -> FastAPI:
             raise HTTPException(
                 status_code=400, detail="Для хранения портрета в кабинете нужно согласие."
             )
+        plan = _effective_plan(request)
+        stored = _with_plan(dict(body.portrait), plan)
+        order = dict(stored.get("order") or {})
+        order.setdefault("created_at", datetime.now(UTC).isoformat())
+        stored["order"] = order
         try:
-            summary = _library().save(user.id, body.portrait)
+            summary = _library().save(user.id, stored)
         except ValueError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
         return {"portrait": summary.as_dict()}
@@ -1047,7 +1113,10 @@ def create_app() -> FastAPI:
         payload = _library().get(user.id, portrait_id)
         if payload is None:
             raise HTTPException(status_code=404, detail="Портрет не найден.")
-        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+        return JSONResponse(
+            _with_plan(payload, _effective_plan(request)),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/me/portraits/{portrait_id}/pdf")
     def portrait_pdf(portrait_id: str, request: Request) -> Response:
@@ -1058,7 +1127,7 @@ def create_app() -> FastAPI:
         from .pdf import build_portrait_pdf
 
         try:
-            document = build_portrait_pdf(payload)
+            document = build_portrait_pdf(_with_plan(payload, _effective_plan(request)))
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return Response(
@@ -1082,9 +1151,13 @@ def create_app() -> FastAPI:
         """Выгрузить все данные пользователя одним JSON."""
         user = _current_user(request)
         store = _library()
+        plan = _effective_plan(request)
         items = []
         for summary in store.list(user.id):
-            items.append({"meta": summary.as_dict(), "portrait": store.get(user.id, summary.id)})
+            portrait = store.get(user.id, summary.id)
+            if portrait is not None:
+                portrait = _with_plan(portrait, plan)
+            items.append({"meta": summary.as_dict(), "portrait": portrait})
         return JSONResponse(
             {"user": user.as_dict(), "portraits": items},
             headers={

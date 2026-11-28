@@ -35,12 +35,21 @@ export function parseLocation(pathname: string, search: string): Route {
   }
 }
 
-/** Старые ссылки вида `/#/kabinet` переводим на `/kabinet`. */
+/** Старые ссылки вида `/#/kabinet` и `/result` переводим на канонические адреса. */
 function migrateLegacyHash(): void {
   const hash = window.location.hash
-  if (!hash.startsWith('#/')) return
-  const [rawPath, query = ''] = hash.slice(1).split('?')
-  window.history.replaceState(null, '', buildUrl(query ? `${rawPath}?${query}` : rawPath))
+  if (hash.startsWith('#/')) {
+    const [rawPath, query = ''] = hash.slice(1).split('?')
+    window.history.replaceState(null, '', buildUrl(query ? `${rawPath}?${query}` : rawPath))
+  }
+  const path = window.location.pathname.replace(/\/+$/, '')
+  if (path === '/result') {
+    window.history.replaceState(
+      null,
+      '',
+      `/portraits${window.location.search}${window.location.hash}`,
+    )
+  }
 }
 
 function currentRoute(): Route {

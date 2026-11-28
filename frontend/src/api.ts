@@ -156,14 +156,12 @@ export async function createPortrait(input: BirthInput): Promise<PortraitResult>
   return response.json() as Promise<PortraitResult>
 }
 
-export async function fetchAiSummary(portrait: PortraitResult): Promise<AiSummary> {
-  const { calc_version, content_version, level, missing, sections, themes } = portrait.portrait
+export async function fetchAiSummary(portraitId: string): Promise<AiSummary> {
   const response = await fetch('/api/portraits/ai-summary', {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      portrait: { calc_version, content_version, level, missing, sections, themes },
-    }),
+    body: JSON.stringify({ portrait_id: portraitId }),
   })
   if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as { summary: AiSummary }

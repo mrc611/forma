@@ -208,6 +208,12 @@ export type PortraitDetail = {
   side_note?: string
 }
 
+export type PortraitMethodSystem = {
+  title?: string
+  text?: string
+  calc_version?: string
+}
+
 export type PortraitMethod = {
   title?: string
   text?: string
@@ -216,6 +222,7 @@ export type PortraitMethod = {
   calc_version?: string
   content_version?: string
   sources?: string[]
+  systems?: Partial<Record<'numerology' | 'astrology' | 'design', PortraitMethodSystem>>
 }
 
 export type PortraitFreePreview = {
@@ -343,7 +350,9 @@ export type Place = {
 
 export type PortraitDraft = {
   name: string
+  nameShort: string
   nameLatin: string
+  namePrimary: 'full' | 'short' | 'latin'
   birthDate: string
   birthTime: string
   place: Place | null
@@ -355,6 +364,7 @@ export type BirthInput = {
   name: string
   name_short?: string
   name_latin?: string
+  name_primary?: 'full' | 'short' | 'latin'
   birth_date: string
   birth_time?: string
   tz_id?: string
@@ -362,6 +372,8 @@ export type BirthInput = {
   longitude?: number
   place_label?: string
   time_accuracy: 'exact' | 'approximate' | 'unknown'
+  approximate_hours?: number
+  fold?: number
   house_system?: 'whole_sign' | 'placidus'
   consent: true
 }

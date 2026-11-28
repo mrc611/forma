@@ -159,13 +159,24 @@ def linked_user_from_state(state: str) -> str | None:
 
 
 def oauth_redirect_uri(provider_slug: str, origin: str) -> str:
-    """Куда провайдер вернёт код. VK ID по умолчанию возвращает на главную."""
+    """Куда провайдер вернёт код.
+
+    В приложении Яндекса зарегистрирован callback `https://611.su/`, в VK ID —
+    главная без завершающего слэша. Код и state в обоих случаях читает SPA на
+    главной (см. `readOAuthCallback`), поэтому обмен делается с тем же URI, что
+    был отправлен в authorize. Точный вид можно переопределить переменной
+    `HD_<PROVIDER>_REDIRECT_URI`, если приложение провайдера зарегистрировано
+    на другой адрес.
+    """
     override = os.getenv(f"HD_{provider_slug.upper()}_REDIRECT_URI", "").strip()
     if override:
         return override
+    clean_origin = origin.rstrip("/")
     if provider_slug == "vk":
-        return origin.rstrip("/")
-    return f"{origin.rstrip('/')}/auth/oauth/{provider_slug}/callback"
+        return clean_origin
+    if provider_slug == "yandex":
+        return f"{clean_origin}/"
+    return f"{clean_origin}/auth/oauth/{provider_slug}/callback"
 
 
 def vk_code_verifier(state: str) -> str:

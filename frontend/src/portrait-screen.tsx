@@ -11,12 +11,15 @@ import {
   Save,
 } from 'lucide-react'
 import { downloadPortraitPdf, fetchAiSummary, savePortrait } from './api'
+import { Bodygraph, NatalWheel } from './visualizations'
 import type {
   AiSummary,
   Astrology,
   Design,
   PortraitClaim,
+  PortraitMethodSystem,
   PortraitResult,
+  RangeAnalysis,
   PortraitTheme,
   Reading,
   ReadingBlock,
@@ -206,7 +209,14 @@ function passportRows(result: PortraitResult): PassportRow[] {
     ['Марс', 'mars'],
   ] as const) {
     const found = planet(body)
-    if (found) rows.push({ label, value: found.sign_name || found.sign, system: 'astrology' })
+    if (found) {
+      rows.push({ label, value: found.sign_name || found.sign, system: 'astrology' })
+    } else if (
+      (body === 'sun' && needsTime(result.range, 'sun_sign')) ||
+      (body === 'moon' && needsTime(result.range, 'moon_sign'))
+    ) {
+      rows.push({ label, value: 'Нужно время рождения', system: 'astrology' })
+    }
   }
   const ascendant = astrology?.angles?.ascendant
   if (ascendant?.formatted || ascendant?.sign_name) {
@@ -215,9 +225,13 @@ function passportRows(result: PortraitResult): PassportRow[] {
       value: ascendant.formatted || ascendant.sign_name || '—',
       system: 'astrology',
     })
+  } else if (result.subject?.time_accuracy !== 'exact') {
+    rows.push({ label: 'Асцендент', value: 'Нужно время рождения', system: 'astrology' })
   }
   if (design?.type) {
     rows.push({ label: 'Тип', value: TYPE_LABELS[design.type] ?? design.type, system: 'design' })
+  } else if (needsTime(result.range, 'type')) {
+    rows.push({ label: 'Тип', value: 'Нужно время рождения', system: 'design' })
   }
   if (design?.authority_label_ru || design?.authority) {
     rows.push({
@@ -229,6 +243,8 @@ function passportRows(result: PortraitResult): PassportRow[] {
         '—',
       system: 'design',
     })
+  } else if (needsTime(result.range, 'authority')) {
+    rows.push({ label: 'Авторитет', value: 'Нужно время рождения', system: 'design' })
   }
   if (design?.profile) {
     rows.push({ label: 'Профиль', value: design.profile, system: 'design' })
@@ -322,12 +338,32 @@ function Fold({
   )
 }
 
+function MethodFold({
+  method,
+  source,
+}: {
+  method?: PortraitMethodSystem
+  source?: string
+}) {
+  if (!method?.text) return null
+  return (
+    <Fold title={method.title || 'Как посчитано'} kicker="Метод" source={source}>
+      <p className="fold-note">{method.text}</p>
+      {method.calc_version && <p className="fold-note">Версия расчёта: {method.calc_version}</p>}
+    </Fold>
+  )
+}
+
 function NumerologySystem({
   numerology,
-  reading,
+  reading = [],
+  method,
+  onChangePrimary,
 }: {
   numerology: PortraitResult['numerology']
-  reading: PortraitResult['portrait']['numerology_reading']
+  reading?: PortraitResult['portrait']['numerology_reading']
+  method?: PortraitMethodSystem
+  onChangePrimary?: (primary: string) => void
 }) {
   const primary = numerology.names[numerology.primary_name]
   const numbers = [
@@ -352,19 +388,54 @@ function NumerologySystem({
       <p className="fold-note">
         Имя: {numerology.primary_writing} · {numerology.primary_script_label}
       </p>
+      {Object.keys(numerology.names ?? {}).length > 1 && (
+        <div className="name-variants">
+          <p className="fold-note">Все учтённые написания имени</p>
+          <ul>
+            {Object.entries(numerology.names ?? {}).map(([key, item]) => (
+              <li key={key} className={key === numerology.primary_name ? 'is-primary' : ''}>
+                <span>{item.writing}</span>
+                <small>
+                  {key === 'full' ? 'полное' : key === 'short' ? 'короткое' : item.script_label}
+                  {key === numerology.primary_name ? ' · основное' : ''}
+                </small>
+                {onChangePrimary && key !== numerology.primary_name && (
+                  <button
+                    className="link-button"
+                    type="button"
+                    onClick={() => onChangePrimary(key)}
+                  >
+                    Сделать основным
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {reading.map((item) => <ReadingEntry item={item} key={item.key + item.role} />)}
+      <MethodFold method={method} source="numerology" />
     </>
   )
 }
 
+function needsTime(range: RangeAnalysis | null | undefined, code: string): boolean {
+  return Boolean(range?.unstable?.includes(code))
+}
+
 function AstrologySystem({
   astrology,
-  reading,
+  reading = [],
+  method,
+  range,
 }: {
   astrology: Astrology
-  reading: PortraitResult['portrait']['natal_reading']
+  reading?: PortraitResult['portrait']['natal_reading']
+  method?: PortraitMethodSystem
+  range?: RangeAnalysis | null
 }) {
   const angles = astrology.angles
+  const hasBody = (body: string) => astrology.planets?.some((item) => item.body === body)
   return (
     <>
       {astrology.partial && (
@@ -374,14 +445,33 @@ function AstrologySystem({
           Асцендент и дома требуют точного времени.
         </p>
       )}
+      <NatalWheel astrology={astrology} range={range} />
       <ul className="planet-list">
-        {astrology.planets.map((planet) => (
+        {(astrology.planets ?? []).map((planet) => (
           <li key={planet.body}>
             <span>{planet.body === 'sun' ? 'Солнце' : planet.body === 'moon' ? 'Луна' : planet.body}</span>
             <strong>{planet.sign_name}</strong>
           </li>
         ))}
+        {(
+          [
+            ['sun', 'sun_sign', 'Солнце'],
+            ['moon', 'moon_sign', 'Луна'],
+          ] as const
+        ).map(([body, code, label]) =>
+          !hasBody(body) && needsTime(range, code) ? (
+            <li className="is-placeholder" key={code}>
+              <span>{label}</span>
+              <strong>Нужно время рождения</strong>
+            </li>
+          ) : null,
+        )}
       </ul>
+      {!angles && (
+        <p className="fold-note is-warning">
+          Асцендент и дома: нужно время рождения.
+        </p>
+      )}
       {angles && (
         <dl className="number-rows">
           {angles.ascendant?.formatted && (
@@ -401,6 +491,7 @@ function AstrologySystem({
         </p>
       )}
       {reading.map((item) => <ReadingEntry item={item} key={item.key + item.body} />)}
+      <MethodFold method={method} source="astrology" />
     </>
   )
 }
@@ -408,13 +499,17 @@ function AstrologySystem({
 function DesignSystem({
   design,
   reading,
-  details,
+  details = [],
   plan,
+  method,
+  range,
 }: {
   design: Design
   reading?: Reading | null
-  details: PortraitResult['portrait']['details']
+  details?: PortraitResult['portrait']['details']
   plan: string
+  method?: PortraitMethodSystem
+  range?: RangeAnalysis | null
 }) {
   const centers = design.centers ?? {}
   const readingSections = reading?.sections?.filter(
@@ -423,8 +518,8 @@ function DesignSystem({
   return (
     <>
       <div className="design-facts">
-        <div><span>Тип</span><strong>{design.type ? (TYPE_LABELS[design.type] ?? design.type) : 'Зависит от времени'}</strong></div>
-        <div><span>Авторитет</span><strong>{design.authority_label_ru ?? (design.authority ? (AUTHORITY_LABELS[design.authority] ?? design.authority) : 'Зависит от времени')}</strong></div>
+        <div><span>Тип</span><strong>{design.type ? (TYPE_LABELS[design.type] ?? design.type) : needsTime(range, 'type') ? 'Нужно время рождения' : '—'}</strong></div>
+        <div><span>Авторитет</span><strong>{design.authority_label_ru ?? (design.authority ? (AUTHORITY_LABELS[design.authority] ?? design.authority) : needsTime(range, 'authority') ? 'Нужно время рождения' : '—')}</strong></div>
         <div><span>Профиль</span><strong>{design.profile ?? '—'}</strong></div>
         <div><span>Определённость</span><strong>{design.definition ? (DEFINITION_LABELS[design.definition] ?? design.definition) : '—'}</strong></div>
       </div>
@@ -434,6 +529,12 @@ function DesignSystem({
           Время неизвестно: показаны только элементы, одинаковые для всего окна времени.
         </p>
       )}
+      {(needsTime(range, 'centers') || needsTime(range, 'channels')) && (
+        <p className="fold-note is-warning">
+          Центры и каналы: нужно время рождения. Остальное оставлено только устойчивым.
+        </p>
+      )}
+      {Object.keys(centers).length > 0 && <Bodygraph design={design} range={range} />}
       {Object.keys(centers).length > 0 && (
         <ul className="center-chips" aria-label="Центры">
           {Object.entries(centers).map(([center, state]) => (
@@ -488,18 +589,23 @@ function DesignSystem({
           })}
         </div>
       )}
+      <MethodFold method={method} source="design" />
     </>
   )
 }
 
 export function PortraitDocument({
   result,
+  portraitId = null,
   embedded = false,
   onUpgrade,
+  onChangePrimary,
 }: {
   result: PortraitResult
+  portraitId?: string | null
   embedded?: boolean
   onUpgrade?: () => void
+  onChangePrimary?: (primary: string) => void
 }) {
   const { portrait, numerology, astrology, design, reading } = result
   const subject = result.subject
@@ -530,7 +636,14 @@ export function PortraitDocument({
       label: 'Числа',
       title: 'Нумерология',
       source: 'numerology',
-      node: <NumerologySystem numerology={numerology} reading={portrait.numerology_reading} />,
+      node: (
+        <NumerologySystem
+          numerology={numerology}
+          reading={portrait.numerology_reading}
+          method={portrait.method?.systems?.numerology}
+          onChangePrimary={onChangePrimary}
+        />
+      ),
     },
     ...(astrology
       ? [
@@ -539,7 +652,14 @@ export function PortraitDocument({
             label: 'Небо',
             title: 'Натальная карта',
             source: 'astrology',
-            node: <AstrologySystem astrology={astrology} reading={portrait.natal_reading} />,
+            node: (
+              <AstrologySystem
+                astrology={astrology}
+                reading={portrait.natal_reading}
+                method={portrait.method?.systems?.astrology}
+                range={result.range}
+              />
+            ),
           },
         ]
       : []),
@@ -556,6 +676,8 @@ export function PortraitDocument({
                 reading={reading}
                 details={portrait.details}
                 plan={plan}
+                method={portrait.method?.systems?.design}
+                range={result.range}
               />
             ),
           },
@@ -598,7 +720,7 @@ export function PortraitDocument({
 
   useEffect(() => {
     const attemptId = `${aiKey}:${aiRetry}`
-    if (isFree || aiSummary || aiStatus === 'loading' || aiStatus === 'error') return
+    if (isFree || !portraitId || aiSummary || aiStatus === 'loading' || aiStatus === 'error') return
     if (aiAttemptRef.current?.id === attemptId) return
     const cached = aiSummaryCache.get(aiKey)
     if (cached) {
@@ -606,7 +728,7 @@ export function PortraitDocument({
       return
     }
     setAiState({ key: aiKey, summary: null, status: 'loading' })
-    const request = { id: attemptId, promise: fetchAiSummary(result) }
+    const request = { id: attemptId, promise: fetchAiSummary(portraitId) }
     aiAttemptRef.current = request
     request.promise
       .then((summary) => {
@@ -618,7 +740,7 @@ export function PortraitDocument({
           setAiState({ key: aiKey, summary: null, status: 'error' })
         }
       })
-  }, [aiKey, aiRetry, aiStatus, aiSummary, isFree, result])
+  }, [aiKey, aiRetry, aiStatus, aiSummary, isFree, portraitId, result])
 
   const retryAiSummary = () => {
     aiAttemptRef.current = null
@@ -933,6 +1055,7 @@ export function PortraitView({
   onNeedLogin,
   onUpgrade,
   onExplore,
+  onChangePrimary,
 }: {
   result: PortraitResult
   user: SessionUser | null
@@ -943,6 +1066,7 @@ export function PortraitView({
   onNeedLogin: () => void
   onUpgrade: () => void
   onExplore: () => void
+  onChangePrimary?: (primary: string) => void
 }) {
   const [busy, setBusy] = useState<'pdf' | 'save' | null>(null)
   const [message, setMessage] = useState('')
@@ -1017,7 +1141,12 @@ export function PortraitView({
         </button>
       </div>
 
-      <PortraitDocument result={result} onUpgrade={onUpgrade} />
+      <PortraitDocument
+        result={result}
+        portraitId={savedId}
+        onUpgrade={onUpgrade}
+        onChangePrimary={onChangePrimary}
+      />
 
       <div className="result-actions">
         <button className="btn btn-primary" type="button" onClick={handleSave} disabled={busy === 'save'}>

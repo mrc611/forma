@@ -934,6 +934,52 @@ input {
   color: var(--pine-72);
 }
 
+.variant-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.variant-field legend {
+  padding: 0;
+}
+
+.variant-field small {
+  display: block;
+  color: var(--pine-72);
+  line-height: 1.45;
+}
+
+.variant-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.variant-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper-raised);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.variant-options label.is-active {
+  border-color: var(--pine);
+  background: var(--pine);
+  color: var(--paper);
+}
+
+.variant-options input {
+  accent-color: var(--signal);
+}
+
 .input-wrap {
   display: flex;
   align-items: center;
@@ -2253,6 +2299,11 @@ body.picker-open {
   color: var(--pine-56);
   font-size: 12.5px;
   line-height: 1.55;
+}
+
+.destiny-hint-profile {
+  margin-top: 4px;
+  color: var(--pine);
 }
 
 .destiny-form .field-error {
@@ -6270,6 +6321,136 @@ body.picker-open {
   border-radius: var(--radius-sm);
   background: var(--signal-soft);
   color: var(--pine);
+}
+
+.name-variants {
+  margin-top: 14px;
+}
+
+.name-variants ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name-variants li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border: var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+}
+
+.name-variants li.is-primary {
+  border-color: var(--pine);
+  background: var(--pine-06);
+}
+
+.name-variants li > span {
+  font-family: var(--serif);
+  font-size: 16px;
+}
+
+.name-variants li small {
+  color: var(--pine-72);
+}
+
+.name-variants li button {
+  margin-left: auto;
+}
+
+.planet-list li.is-placeholder strong {
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--signal-ink);
+}
+
+.chart-visual {
+  max-width: 320px;
+  margin: 16px 0 8px;
+}
+
+.chart-wheel,
+.bodygraph {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wheel-rim,
+.wheel-inner {
+  fill: none;
+  stroke: var(--pine-18);
+}
+
+.wheel-spoke {
+  stroke: var(--pine-12);
+}
+
+.wheel-sign {
+  fill: var(--pine-56);
+  font-family: var(--sans);
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-anchor: middle;
+}
+
+.wheel-planet circle {
+  fill: var(--paper-raised);
+  stroke: var(--pine);
+}
+
+.wheel-planet text {
+  fill: var(--pine);
+  font-family: var(--sans);
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.wheel-note,
+.body-note {
+  fill: var(--signal-ink);
+  font-family: var(--sans);
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.body-channel {
+  stroke: var(--pine-34);
+  stroke-width: 2;
+}
+
+.body-center rect {
+  fill: var(--paper-raised);
+  stroke: var(--pine-34);
+}
+
+.body-center.is-defined rect {
+  fill: var(--pine);
+  stroke: var(--pine);
+}
+
+.body-center text {
+  fill: var(--pine);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  text-anchor: middle;
+}
+
+.body-center.is-defined text {
+  fill: var(--paper);
+}
+
+.chart-visual figcaption {
+  margin-top: 6px;
+  color: var(--pine-72);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .numbers-grid {

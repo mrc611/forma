@@ -92,6 +92,7 @@ export function Kabinet({
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
+  const [primaryBusy, setPrimaryBusy] = useState(false)
   const [flowKey, setFlowKey] = useState(0)
   const [upgradeDraft, setUpgradeDraft] = useState<PortraitDraft | null>(null)
 
@@ -101,8 +102,15 @@ export function Kabinet({
     () =>
       latest?.subject
         ? {
-            name: latest.subject.name,
-            nameLatin: latest.subject.name_latin ?? '',
+            name: latest.numerology?.names?.full?.writing ?? latest.subject.name,
+            nameShort: latest.numerology?.names?.short?.writing ?? '',
+            nameLatin:
+              latest.numerology?.names?.latin?.writing ?? latest.subject.name_latin ?? '',
+            namePrimary: (['full', 'short', 'latin'] as const).includes(
+              latest.numerology?.primary_name as PortraitDraft['namePrimary'],
+            )
+              ? (latest.numerology.primary_name as PortraitDraft['namePrimary'])
+              : 'full',
             birthDate: latest.subject.birth_date,
             birthTime: latest.subject.birth_time ?? '',
             place:
@@ -134,7 +142,7 @@ export function Kabinet({
   }, [user])
   const [profilePhone, setProfilePhone] = useState(user?.phone ?? '')
   const [profileEmail, setProfileEmail] = useState(user?.email ?? '')
-  const [profileBusy, setProfileBusy] = useState<'phone' | 'email' | 'vk' | null>(null)
+  const [profileBusy, setProfileBusy] = useState<'phone' | 'email' | 'vk' | 'yandex' | null>(null)
   const [profileMessage, setProfileMessage] = useState('')
   const [profileError, setProfileError] = useState('')
   const [emailError, setEmailError] = useState('')
@@ -201,6 +209,47 @@ export function Kabinet({
       }, 120)
     } finally {
       setCreating(false)
+    }
+  }
+
+  const changePrimary = async (result: PortraitResult, primary: string) => {
+    if (primaryBusy || !result.subject) return
+    const names = result.numerology?.names ?? {}
+    const subject = result.subject
+    const value = (['full', 'short', 'latin'] as const).includes(
+      primary as PortraitDraft['namePrimary'],
+    )
+      ? (primary as PortraitDraft['namePrimary'])
+      : 'full'
+    const draft: PortraitDraft = {
+      name: names.full?.writing ?? subject.name,
+      nameShort: names.short?.writing ?? '',
+      nameLatin: names.latin?.writing ?? subject.name_latin ?? '',
+      namePrimary: value,
+      birthDate: subject.birth_date,
+      birthTime: subject.birth_time ?? '',
+      place:
+        subject.latitude != null && subject.longitude != null && subject.tz_id
+          ? {
+              label: subject.place_label ?? '',
+              lat: subject.latitude,
+              lon: subject.longitude,
+              tz_id: subject.tz_id,
+              place_id: '',
+            }
+          : null,
+      timeAccuracy: subject.time_accuracy,
+      consent: true,
+    }
+    setPrimaryBusy(true)
+    setError('')
+    try {
+      await calculate(draft, result.order?.plan ?? 'free')
+      setMessage('Основное написание имени изменено. Портрет пересчитан и сохранён.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось сменить написание имени.')
+    } finally {
+      setPrimaryBusy(false)
     }
   }
 
@@ -356,7 +405,13 @@ export function Kabinet({
               )}
             </div>
           </div>
-          <PortraitDocument result={latest} embedded onUpgrade={startUpgrade} />
+          <PortraitDocument
+            result={latest}
+            portraitId={latestId}
+            embedded
+            onUpgrade={startUpgrade}
+            onChangePrimary={(primary) => void changePrimary(latest, primary)}
+          />
         </section>
       )}
 
@@ -394,6 +449,14 @@ export function Kabinet({
       )}
     </section>
   )
+
+  // Матрица работает только с датой: подставляем её из уже сохранённых данных
+  // кабинета, не отправляя профиль в расчёт и ничего не перезаписывая.
+  const profileBirthDate =
+    latest?.subject?.birth_date ||
+    draft?.birthDate ||
+    items.find((item) => item.birth_date)?.birth_date ||
+    ''
 
   const onExploreKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     let next: 'matrix' | 'tarot' | null = null
@@ -450,7 +513,7 @@ export function Kabinet({
         aria-labelledby="kabinet-explore-tab-matrix"
         hidden={exploreTool !== 'matrix'}
       >
-        <DestinyMatrixTool />
+        <DestinyMatrixTool initialDate={profileBirthDate} />
       </div>
       <div
         id="kabinet-explore-panel-tarot"
@@ -528,8 +591,8 @@ export function Kabinet({
     }
   }
 
-  const connectVk = () => {
-    window.location.href = '/api/auth/oauth/vk/start?link=1'
+  const connectProvider = (provider: 'yandex' | 'vk') => {
+    window.location.href = `/api/auth/oauth/${provider}/start?link=1`
   }
 
   const renderProfileSection = () => (
@@ -619,21 +682,28 @@ export function Kabinet({
           </button>
         </div>
 
-        <div className="profile-row profile-row--provider">
-          <div>
-            <span className="field-label">VK</span>
-            <p className="field-hint">
-              {user?.linked_providers?.includes('vk')
-                ? 'VK подключён к аккаунту.'
-                : 'Подключите VK, чтобы входить через него.'}
-            </p>
+        {(['yandex', 'vk'] as const).map((provider) => (
+          <div className="profile-row profile-row--provider" key={provider}>
+            <div>
+              <span className="field-label">{provider === 'yandex' ? 'Яндекс' : 'VK'}</span>
+              <p className="field-hint">
+                {user?.linked_providers?.includes(provider)
+                  ? `${provider === 'yandex' ? 'Яндекс' : 'VK'} подключён к аккаунту.`
+                  : `Подключите ${provider === 'yandex' ? 'Яндекс' : 'VK'}, чтобы входить через него.`}
+              </p>
+            </div>
+            {!user?.linked_providers?.includes(provider) && (
+              <button
+                className="btn btn-quiet"
+                type="button"
+                onClick={() => connectProvider(provider)}
+                disabled={profileBusy === provider}
+              >
+                Подключить {provider === 'yandex' ? 'Яндекс' : 'VK'}
+              </button>
+            )}
           </div>
-          {!user?.linked_providers?.includes('vk') && (
-            <button className="btn btn-quiet" type="button" onClick={connectVk} disabled={profileBusy === 'vk'}>
-              Подключить VK
-            </button>
-          )}
-        </div>
+        ))}
       </div>
     </section>
   )

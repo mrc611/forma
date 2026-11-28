@@ -71,6 +71,34 @@ def test_sanitize_context_drops_personal_data():
     assert "астрология" in dumped
 
 
+def test_sanitize_context_scrubs_contacts_from_claim_text():
+    portrait = {
+        "level": "extended",
+        "sections": [
+            {
+                "title": "Суть",
+                "claims": [
+                    {
+                        "text": "Любопытство. Пишите на anna@example.test или +79122455521.",
+                        "system": "astrology",
+                    }
+                ],
+            }
+        ],
+        "themes": [
+            {
+                "title": "Кто вы в целом",
+                "blocks": [{"text": "Смотрите https://example.test/anna"}],
+            }
+        ],
+    }
+    dumped = json.dumps(ai.sanitize_context(portrait), ensure_ascii=False)
+    assert "anna@example.test" not in dumped
+    assert "+79122455521" not in dumped
+    assert "https://example.test/anna" not in dumped
+    assert "Любопытство" in dumped
+
+
 def test_prompt_requests_one_json_and_editorial_style():
     assert "ровно один JSON-объект" in ai.SYSTEM_PROMPT
     assert "обращение на «вы»" in ai.SYSTEM_PROMPT

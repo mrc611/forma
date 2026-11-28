@@ -268,18 +268,39 @@ class ChartApiTests(unittest.TestCase):
         self.assertEqual(body["numerology"]["life_path"]["value"], 5)
         self.assertEqual(body["design"]["calc_version"], "1.0.0")
         self.assertEqual(body["astrology"]["zodiac"], "tropical")
+        # Без сессии сервер выдаёт только базовый тираж: паспортные факты есть,
+        # а платные интерпретации и общий вывод остаются на сервере.
+        self.assertEqual(body["order"]["plan"], "free")
         section_ids = [section["id"] for section in body["portrait"]["sections"]]
-        self.assertEqual(section_ids[0], "essence")
-        self.assertIn("tensions", section_ids)
+        self.assertEqual(
+            section_ids, ["essence", "strengths", "growth", "week"]
+        )
         self.assertTrue(all(claim["system"] for claim in body["portrait"]["sections"][0]["claims"]))
-        self.assertEqual(len(body["portrait"]["numerology_reading"]), 6)
-        self.assertEqual(len(body["portrait"]["natal_reading"]), 3)
-        self.assertEqual(body["reading"]["sections"][0]["id"], "type")
-        self.assertGreater(len(body["reading"]["sections"]), 5)
+        for key in ("details", "themes", "numerology_reading", "natal_reading", "reading"):
+            self.assertNotIn(key, body if key == "reading" else body["portrait"])
         self.assertEqual(body["subject"]["name"], "Иван")
         self.assertEqual(body["subject"]["birth_date"], "1990-05-17")
         self.assertEqual(body["subject"]["birth_time"], "13:00")
         self.assertEqual(body["subject"]["time_accuracy"], "exact")
+
+    def test_portrait_accepts_name_variants_and_primary(self) -> None:
+        response = self.request(
+            "POST",
+            "/portraits",
+            json={
+                "name": "Мария Ивановна",
+                "name_short": "Мария",
+                "name_latin": "Maria Ivanova",
+                "name_primary": "short",
+                "birth_date": "1990-05-17",
+                "consent": True,
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        body = response.json()
+        self.assertEqual(set(body["numerology"]["names"]), {"full", "short", "latin"})
+        self.assertEqual(body["numerology"]["primary_name"], "short")
+        self.assertEqual(body["numerology"]["primary_writing"], "Мария")
 
     def test_portrait_with_unknown_time_returns_range(self) -> None:
         response = self.request(

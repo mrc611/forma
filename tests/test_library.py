@@ -10,6 +10,7 @@ from unittest import mock
 import httpx
 from cryptography.fernet import Fernet
 
+from hd_api import ai as ai_module
 from hd_api.app import create_app
 from hd_api.auth import AuthStore, reset_auth_store_for_tests
 from hd_api.library import LibraryUnavailable, PortraitLibrary
@@ -174,6 +175,110 @@ class AccountLibraryApiTests(unittest.TestCase):
             async with self.client() as client:
                 self.assertEqual((await client.get("/me")).status_code, 401)
                 self.assertEqual((await client.get("/me/portraits")).status_code, 401)
+
+        asyncio.run(flow())
+
+    def test_free_plan_keeps_only_public_parts_of_portrait(self) -> None:
+        payload = {
+            **PORTRAIT,
+            "reading": {"sections": [{"id": "type", "title": "Тип"}]},
+            "subject": {"birth_date": "1995-03-07"},
+        }
+
+        async def flow() -> None:
+            async with self.client(self.alice_session) as client:
+                saved = await client.post(
+                    "/me/portraits",
+                    json={"portrait": payload, "consent": True, "consent_version": "1"},
+                )
+                self.assertEqual(saved.status_code, 201, saved.text)
+                portrait_id = saved.json()["portrait"]["id"]
+                full = await client.get(f"/me/portraits/{portrait_id}")
+                self.assertEqual(full.status_code, 200, full.text)
+                body = full.json()
+                self.assertEqual(body["order"]["plan"], "free")
+                self.assertEqual(body["numerology"]["life_path"]["value"], 7)
+                self.assertEqual(body["subject"]["birth_date"], "1995-03-07")
+                for key in ("reading", "ai_summary"):
+                    self.assertNotIn(key, body)
+                for key in ("details", "themes", "numerology_reading", "natal_reading"):
+                    self.assertNotIn(key, body["portrait"])
+
+        asyncio.run(flow())
+
+    def test_ai_summary_requires_saved_full_portrait(self) -> None:
+        privileged = self.auth.ensure_user("marazhusin@gmail.com", "Tpmndf123")
+        session = self.auth.create_session(privileged.id)
+        payload = {
+            **PORTRAIT,
+            "reading": {"sections": [{"id": "type", "title": "Тип"}]},
+        }
+        summary = {"lead": "Вместе", "systems": [], "synthesis": "Связь", "experiments": []}
+
+        async def flow() -> None:
+            async with self.client() as guest:
+                denied = await guest.post("/portraits/ai-summary", json={"portrait_id": "any"})
+                self.assertEqual(denied.status_code, 401)
+
+            async with self.client(self.alice_session) as client:
+                free = await client.post(
+                    "/me/portraits",
+                    json={"portrait": payload, "consent": True, "consent_version": "1"},
+                )
+                self.assertEqual(free.status_code, 201, free.text)
+                free_id = free.json()["portrait"]["id"]
+                blocked = await client.post(
+                    "/portraits/ai-summary", json={"portrait_id": free_id}
+                )
+                self.assertEqual(blocked.status_code, 403)
+
+            async with self.client(session) as client:
+                saved = await client.post(
+                    "/me/portraits",
+                    json={"portrait": payload, "consent": True, "consent_version": "1"},
+                )
+                self.assertEqual(saved.status_code, 201, saved.text)
+                portrait_id = saved.json()["portrait"]["id"]
+                with mock.patch.object(
+                    ai_module, "fetch_ai_summary", return_value=summary
+                ) as fetch:
+                    first = await client.post(
+                        "/portraits/ai-summary", json={"portrait_id": portrait_id}
+                    )
+                    second = await client.post(
+                        "/portraits/ai-summary", json={"portrait_id": portrait_id}
+                    )
+                self.assertEqual(first.status_code, 200, first.text)
+                self.assertEqual(second.status_code, 200, second.text)
+                self.assertEqual(first.json()["summary"], summary)
+                self.assertEqual(fetch.call_count, 2)
+                context = fetch.call_args_list[0].args[0]
+                self.assertEqual(context["level"], "extended")
+                self.assertNotIn("subject", context)
+
+        asyncio.run(flow())
+
+    def test_privileged_account_keeps_full_narrative(self) -> None:
+        privileged = self.auth.ensure_user("marazhusin@gmail.com", "Tpmndf123")
+        session = self.auth.create_session(privileged.id)
+        payload = {
+            **PORTRAIT,
+            "reading": {"sections": [{"id": "type", "title": "Тип"}]},
+        }
+
+        async def flow() -> None:
+            async with self.client(session) as client:
+                saved = await client.post(
+                    "/me/portraits",
+                    json={"portrait": payload, "consent": True, "consent_version": "1"},
+                )
+                self.assertEqual(saved.status_code, 201, saved.text)
+                portrait_id = saved.json()["portrait"]["id"]
+                full = await client.get(f"/me/portraits/{portrait_id}")
+                self.assertEqual(full.status_code, 200, full.text)
+                body = full.json()
+                self.assertEqual(body["order"]["plan"], "extended")
+                self.assertEqual(body["reading"]["sections"][0]["id"], "type")
 
         asyncio.run(flow())
 

@@ -19,6 +19,7 @@ from hd_api.auth import get_auth_store, reset_auth_store_for_tests
 from hd_api.oauth import (
     OAuthError,
     build_authorize_url,
+    oauth_redirect_uri,
     provider_status,
     sign_state,
     telegram_check_hash,
@@ -43,6 +44,23 @@ def _telegram_payload(bot_token: str = BOT_TOKEN, **extra: str) -> dict[str, str
     secret = hashlib.sha256(bot_token.encode()).digest()
     data["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     return data
+
+
+class OAuthRedirectUriTests(unittest.TestCase):
+    def test_registered_callbacks_are_used_without_override(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("HD_YANDEX_REDIRECT_URI", None)
+            os.environ.pop("HD_VK_REDIRECT_URI", None)
+            self.assertEqual(oauth_redirect_uri("yandex", "https://611.su/"), "https://611.su/")
+            self.assertEqual(oauth_redirect_uri("vk", "https://611.su/"), "https://611.su")
+            self.assertEqual(
+                oauth_redirect_uri("other", "https://611.su"),
+                "https://611.su/auth/oauth/other/callback",
+            )
+
+    def test_explicit_override_wins(self) -> None:
+        with mock.patch.dict(os.environ, {"HD_YANDEX_REDIRECT_URI": "https://611.su/cb"}):
+            self.assertEqual(oauth_redirect_uri("yandex", "https://611.su"), "https://611.su/cb")
 
 
 class OAuthStateTests(unittest.TestCase):
@@ -162,7 +180,7 @@ class TelegramLoginApiTests(unittest.TestCase):
                 location = start.headers["location"]
                 self.assertTrue(location.startswith("https://oauth.yandex.ru/authorize?"))
                 self.assertIn("state=", location)
-                self.assertIn("redirect_uri=http%3A%2F%2Flocalhost%3A5173", location)
+                self.assertIn("redirect_uri=http%3A%2F%2Flocalhost%3A5173%2F", location)
 
         with mock.patch.dict(
             os.environ,

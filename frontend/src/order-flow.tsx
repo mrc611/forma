@@ -49,6 +49,10 @@ export function OrderFlow({
     setStep('review')
   }
 
+  const updateDraft = (patch: Partial<PortraitDraft>) => {
+    setDraft((current) => (current ? { ...current, ...patch } : current))
+  }
+
   const submit = async () => {
     if (!draft || busy) return
     setLocalError('')
@@ -95,6 +99,77 @@ export function OrderFlow({
               <ArrowLeft size={15} aria-hidden="true" /> Изменить данные
             </button>
           </div>
+
+          <fieldset className="plan-field name-variant-field">
+            <legend>Варианты имени</legend>
+            <p className="form-intro">
+              Учитываются все заполненные написания. Основное можно будет сменить
+              повторным расчётом в кабинете.
+            </p>
+            <div className="form-row">
+              <label className="field-group" htmlFor="review-name-short">
+                <span className="field-label">Короткое имя <em>необязательно</em></span>
+                <span className="input-wrap">
+                  <input
+                    id="review-name-short"
+                    value={draft?.nameShort ?? ''}
+                    maxLength={120}
+                    autoComplete="off"
+                    placeholder="Маша"
+                    onChange={(event) => {
+                      const value = event.target.value
+                      const patch: Partial<PortraitDraft> = { nameShort: value }
+                      if (!value.trim() && draft?.namePrimary === 'short') patch.namePrimary = 'full'
+                      updateDraft(patch)
+                    }}
+                  />
+                </span>
+              </label>
+              <label className="field-group" htmlFor="review-name-latin">
+                <span className="field-label">Латиницей <em>необязательно</em></span>
+                <span className="input-wrap">
+                  <input
+                    id="review-name-latin"
+                    value={draft?.nameLatin ?? ''}
+                    maxLength={120}
+                    autoComplete="off"
+                    placeholder="Mark"
+                    onChange={(event) => {
+                      const value = event.target.value
+                      const patch: Partial<PortraitDraft> = { nameLatin: value }
+                      if (!value.trim() && draft?.namePrimary === 'latin') patch.namePrimary = 'full'
+                      updateDraft(patch)
+                    }}
+                  />
+                </span>
+              </label>
+            </div>
+            <div className="variant-options">
+              {(
+                [
+                  ['full', 'Полное'],
+                  ...(draft?.nameShort?.trim() ? ([['short', 'Короткое']] as const) : []),
+                  ...(draft?.nameLatin?.trim() ? ([['latin', 'Латиница']] as const) : []),
+                ] as [string, string][]
+              ).map(([value, label]) => (
+                <label
+                  key={value}
+                  className={(draft?.namePrimary ?? 'full') === value ? 'is-active' : ''}
+                >
+                  <input
+                    type="radio"
+                    name="name-primary"
+                    value={value}
+                    checked={(draft?.namePrimary ?? 'full') === value}
+                    onChange={() =>
+                      updateDraft({ namePrimary: value as PortraitDraft['namePrimary'] })
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
           <fieldset className="plan-field">
             <legend>Выберите формат</legend>

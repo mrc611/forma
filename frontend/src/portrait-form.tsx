@@ -251,7 +251,9 @@ export function toBirthInput(draft: PortraitDraft): BirthInput {
   }
   return {
     name: draft.name.trim(),
+    ...(draft.nameShort?.trim() ? { name_short: draft.nameShort.trim() } : {}),
     ...(draft.nameLatin.trim() ? { name_latin: draft.nameLatin.trim() } : {}),
+    name_primary: draft.namePrimary ?? 'full',
     birth_date: draft.birthDate,
     ...(unknownTime
       ? {}
@@ -393,7 +395,9 @@ export function PortraitForm({
 }) {
   const sentence = variant === 'sentence'
   const [name, setName] = useState(initial?.name ?? '')
+  const [nameShort, setNameShort] = useState(initial?.nameShort ?? '')
   const [nameLatin, setNameLatin] = useState(initial?.nameLatin ?? '')
+  const [namePrimary, setNamePrimary] = useState(initial?.namePrimary ?? 'full')
   const [birthDate, setBirthDate] = useState(initial?.birthDate ?? '')
   const [birthTime, setBirthTime] = useState(initial?.birthTime ?? '')
   const [placeText, setPlaceText] = useState(initial?.place?.label ?? '')
@@ -413,6 +417,15 @@ export function PortraitForm({
   const nameReady = name.trim().length >= 2
 
   useEffect(() => {
+    const available = [
+      'full',
+      ...(nameShort.trim() ? ['short'] : []),
+      ...(nameLatin.trim() ? ['latin'] : []),
+    ]
+    if (!available.includes(namePrimary)) setNamePrimary('full')
+  }, [nameShort, nameLatin, namePrimary])
+
+  useEffect(() => {
     if (!sentence) return
     if (!name.trim()) return
     try {
@@ -420,7 +433,9 @@ export function PortraitForm({
         'forma.request.v2',
         JSON.stringify({
           name,
+          nameShort,
           nameLatin,
+          namePrimary,
           birthDate,
           birthTime,
           place: selectedPlace,
@@ -431,7 +446,18 @@ export function PortraitForm({
     } catch {
       // ignore
     }
-  }, [sentence, name, nameLatin, birthDate, birthTime, selectedPlace, timeAccuracy, consent])
+  }, [
+    sentence,
+    name,
+    nameShort,
+    nameLatin,
+    namePrimary,
+    birthDate,
+    birthTime,
+    selectedPlace,
+    timeAccuracy,
+    consent,
+  ])
 
   useEffect(() => {
     if (!sentence || initial?.name) return
@@ -544,7 +570,9 @@ export function PortraitForm({
     }
     onSubmit({
       name: name.trim(),
+      nameShort: nameShort.trim(),
       nameLatin: nameLatin.trim(),
+      namePrimary,
       birthDate,
       birthTime: timeAccuracy === 'unknown' ? '' : localTime,
       place: selectedPlace,
@@ -781,6 +809,49 @@ export function PortraitForm({
                 </label>
               )}
             </div>
+            {showLatin && (
+              <div className="form-row form-row--variants">
+                <label className="field-group" htmlFor="birth-name-short">
+                  <span className="field-label">
+                    Короткое имя <em>необязательно</em>
+                  </span>
+                  <span className="input-wrap">
+                    <input
+                      id="birth-name-short"
+                      value={nameShort}
+                      onChange={(event) => setNameShort(event.target.value)}
+                      autoComplete="off"
+                      maxLength={120}
+                      placeholder="Маша"
+                    />
+                  </span>
+                </label>
+                <fieldset className="field-group variant-field">
+                  <legend className="field-label">Основное написание</legend>
+                  <div className="variant-options">
+                    {(
+                      [
+                        ['full', 'Полное'],
+                        ...(nameShort.trim() ? ([['short', 'Короткое']] as const) : []),
+                        ...(nameLatin.trim() ? ([['latin', 'Латиница']] as const) : []),
+                      ] as [string, string][]
+                    ).map(([value, label]) => (
+                      <label key={value} className={namePrimary === value ? 'is-active' : ''}>
+                        <input
+                          type="radio"
+                          name="name-primary"
+                          value={value}
+                          checked={namePrimary === value}
+                          onChange={() => setNamePrimary(value as 'full' | 'short' | 'latin')}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                  <small>Считаются все заполненные варианты; основной можно сменить повторным расчётом.</small>
+                </fieldset>
+              </div>
+            )}
 
             <div className="form-row">
               <div className="field-group">

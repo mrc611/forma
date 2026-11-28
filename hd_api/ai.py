@@ -141,8 +141,16 @@ MAX_CLAIM_CHARS = 600
 MAX_THEMES = 8
 
 
+def _scrub_contacts(value: str) -> str:
+    """Remove direct contacts without damaging ordinary capitalised words."""
+    value = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "", value)
+    value = re.sub(r"(?:\+7|8)[\d\s()\-]{9,}", "", value)
+    value = re.sub(r"https?://\S+", "", value)
+    return " ".join(value.split())[:MAX_CLAIM_CHARS]
+
+
 def _claim_text(value: Any) -> str:
-    return str(value).strip()[:MAX_CLAIM_CHARS] if value else ""
+    return _scrub_contacts(str(value)) if value else ""
 
 
 def sanitize_context(portrait: dict[str, Any]) -> dict[str, Any]:
@@ -164,14 +172,19 @@ def sanitize_context(portrait: dict[str, Any]) -> dict[str, Any]:
                     }
                 )
         if claims:
-            sections.append({"title": str(section.get("title", ""))[:120], "claims": claims})
+            sections.append(
+                {
+                    "title": _claim_text(section.get("title", ""))[:120],
+                    "claims": claims,
+                }
+            )
     themes = []
     for theme in (portrait.get("themes") or [])[:MAX_THEMES]:
         if not isinstance(theme, dict):
             continue
         themes.append(
             {
-                "title": str(theme.get("title", ""))[:120],
+                "title": _claim_text(theme.get("title", ""))[:120],
                 "claims": [
                     _claim_text(block.get("text"))
                     for block in (theme.get("blocks") or [])[:MAX_CLAIMS_PER_SECTION]

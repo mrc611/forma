@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, FileText, House, LogIn, UserRound } from 'lucide-react'
-import { exchangeOAuthCode, fetchSession, logout } from './api'
+import { ApiError, exchangeOAuthCode, fetchSession, logout } from './api'
 import { AuthSheet } from './auth'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
@@ -99,7 +99,12 @@ function readDraft(): PortraitDraft | null {
           : 'exact'
     return {
       name: value.name,
+      nameShort: typeof value.nameShort === 'string' ? value.nameShort : '',
       nameLatin: typeof value.nameLatin === 'string' ? value.nameLatin : '',
+      namePrimary:
+        value.namePrimary === 'short' || value.namePrimary === 'latin'
+          ? value.namePrimary
+          : 'full',
       birthDate: birthDate,
       birthTime: typeof value.birthTime === 'string' ? value.birthTime : '',
       place: validPlace,
@@ -183,12 +188,13 @@ export default function App() {
         if (target === 'payment' && !readPendingOrder()) target = 'kabinet'
         navigate(target, { replace: true })
       })
-      .catch(() => {
+      .catch((cause: unknown) => {
         if (cancelled) return
         setUser(null)
         setOAuthPending(false)
         setSessionChecked(true)
-        navigate('vhod?error=provider', { replace: true })
+        const conflict = cause instanceof ApiError && cause.status === 409
+        navigate(conflict ? 'vhod?error=conflict' : 'vhod?error=provider', { replace: true })
       })
     return () => {
       cancelled = true
