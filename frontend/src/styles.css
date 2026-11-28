@@ -3701,6 +3701,14 @@ body.picker-open {
   animation: rise var(--motion) var(--ease) both;
 }
 
+.kabinet-explore .section-head p:last-child {
+  max-width: 62ch;
+}
+
+.kabinet-explore .destiny {
+  margin-top: 20px;
+}
+
 .kabinet-portrait-head {
   display: flex;
   align-items: flex-start;

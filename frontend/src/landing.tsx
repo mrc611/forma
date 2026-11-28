@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ArrowRight, ShieldCheck } from 'lucide-react'
 import { QuoteRotator } from './quote-rotator'
-import { DestinyMatrixTool } from './destiny-matrix-tool'
 import { PLANS } from './plans'
 import type { SessionUser } from './types'
 
@@ -454,21 +453,6 @@ export function Landing({
               эксперимент на неделю.
             </p>
           </div>
-        </div>
-      </section>
-
-      <section className="section section-explore" id="explore" aria-labelledby="explore-title">
-        <div className="section-head" data-reveal>
-          <p className="eyebrow">Исследовать себя · другие системы</p>
-          <h2 id="explore-title">Один дополнительный язык — без обязательных шагов</h2>
-          <p>
-            Основной портрет по-прежнему собирают три системы. Здесь — Матрица судьбы: 22 аркана
-            как 22 жизненные темы. Это способ задать себе вопросы, а не ещё одно предсказание.
-            Можно попробовать без аккаунта и не включать в расчёт.
-          </p>
-        </div>
-        <div data-reveal>
-          <DestinyMatrixTool />
         </div>
       </section>
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { ArrowUpRight, Check, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowUpRight, Check, Compass, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -14,6 +14,7 @@ import {
   updatePhone,
 } from './api'
 import { PortraitDocument } from './portrait-screen'
+import { DestinyMatrixTool } from './destiny-matrix-tool'
 import { OrderFlow } from './order-flow'
 import { toBirthInput } from './portrait-form'
 import { storePendingOrder } from './order-storage'
@@ -50,6 +51,7 @@ function saveBlob(blob: Blob, filename: string) {
 
 const SIDEBAR_ITEMS = [
   { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
+  { id: 'explore', label: 'Исследовать', title: 'Исследовать себя', lede: 'Дополнительный язык самоисследования — бесплатно, без оплаты и регистрации портрета.', icon: Compass },
   { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
   { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Смена пароля, двухфакторная аутентификация и управление сессиями.', icon: KeyRound },
   { id: 'settings', label: 'Настройки', title: 'Настройки', lede: 'Настройки уведомлений, темы, языка и экспорта данных.', icon: Settings },
@@ -58,6 +60,7 @@ const SIDEBAR_ITEMS = [
 export function Kabinet({
   refreshKey,
   user,
+  initialSection = 'portrait',
   draft,
   onDraftClear,
   onCreated,
@@ -69,6 +72,7 @@ export function Kabinet({
 }: {
   refreshKey: number
   user: SessionUser | null
+  initialSection?: 'portrait' | 'explore'
   draft: PortraitDraft | null
   onDraftClear: () => void
   onCreated: (result: PortraitResult, id?: string) => void
@@ -118,7 +122,10 @@ export function Kabinet({
         : null,
     [latest],
   )
-  const [activeSidebar, setActiveSidebar] = useState<'portrait' | 'profile' | 'security' | 'settings'>('portrait')
+  const [activeSidebar, setActiveSidebar] = useState<'portrait' | 'explore' | 'profile' | 'security' | 'settings'>('portrait')
+  useEffect(() => {
+    setActiveSidebar(initialSection)
+  }, [initialSection])
   useEffect(() => {
     setProfilePhone(user?.phone ?? '')
     setProfileEmail(user?.email ?? '')
@@ -383,6 +390,20 @@ export function Kabinet({
           </ul>
         </section>
       )}
+    </section>
+  )
+
+  const renderExploreSection = () => (
+    <section className="kabinet-section kabinet-explore" id="kabinet-panel-explore" role="tabpanel" aria-labelledby="kabinet-tab-explore" hidden={activeSidebar !== 'explore'}>
+      <div className="section-head">
+        <p className="eyebrow">Бесплатно · другие системы</p>
+        <h2 id="kabinet-explore-title">Матрица судьбы как вопрос к себе</h2>
+        <p>
+          22 аркана здесь — 22 жизненные темы, а не прогноз. Инструмент доступен на бесплатном
+          плане: он не меняет основной портрет и не требует оплаты.
+        </p>
+      </div>
+      <DestinyMatrixTool />
     </section>
   )
 
@@ -657,6 +678,7 @@ export function Kabinet({
           )}
 
           {renderPortraitSection()}
+          {renderExploreSection()}
           {renderProfileSection()}
           {renderSecuritySection()}
           {renderSettingsSection()}

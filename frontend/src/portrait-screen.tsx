@@ -1034,7 +1034,7 @@ export function PortraitView({
       <button className="destiny-teaser" type="button" onClick={onExplore}>
         <span>Исследовать себя дальше</span>
         <span className="destiny-teaser-note">
-          Матрица судьбы — ещё один язык, необязательный и без регистрации
+          Матрица судьбы — дополнительный язык в кабинете, доступный бесплатно
         </span>
         <ArrowUpRight size={17} aria-hidden="true" />
       </button>

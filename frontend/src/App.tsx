@@ -131,6 +131,7 @@ export default function App() {
   const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(() => readPendingOrder())
   const [refreshKey, setRefreshKey] = useState(0)
   const [authIntent, setAuthIntent] = useState<AuthIntent>('login')
+  const [cabinetSection, setCabinetSection] = useState<'portrait' | 'explore'>('portrait')
   const oauthCallback = useRef<OAuthCallback>(readOAuthCallback()).current
   const [oauthPending, setOAuthPending] = useState(Boolean(oauthCallback))
   const baseRoute = useRef<BaseRoute>('home')
@@ -341,7 +342,20 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: scrollBehavior() })
   }, [])
 
-  const goCabinet = useCallback(() => navigate('kabinet'), [])
+  const goCabinet = useCallback(() => {
+    setCabinetSection('portrait')
+    navigate('kabinet')
+  }, [])
+
+  const goExplore = useCallback(() => {
+    setCabinetSection('explore')
+    if (!user) {
+      baseRoute.current = 'kabinet'
+      openLogin()
+      return
+    }
+    navigate('kabinet')
+  }, [openLogin, user])
 
   let page
   if (viewRoute === 'portraits' && result) {
@@ -360,7 +374,7 @@ export default function App() {
             document.getElementById('plans')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
           }, 140)
         }}
-        onExplore={() => goSection('explore')}
+        onExplore={goExplore}
       />
     )
   } else if (viewRoute === 'kabinet') {
@@ -368,6 +382,7 @@ export default function App() {
       <Kabinet
         refreshKey={refreshKey}
         user={user}
+        initialSection={cabinetSection}
         draft={draft}
         onDraftClear={clearDraft}
         onCreated={markCreated}
@@ -437,7 +452,7 @@ export default function App() {
             <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
             <button type="button" onClick={() => goSection('plans')}>Форматы</button>
             <button type="button" onClick={() => goSection('method')}>Метод</button>
-            <button type="button" onClick={() => goSection('explore')}>Исследовать</button>
+            <button type="button" onClick={goExplore}>Исследовать</button>
             {user && result && <button type="button" onClick={() => navigate('portraits')}>Мой портрет</button>}
           </nav>
           <div className="topbar-actions">
@@ -475,7 +490,7 @@ export default function App() {
                 <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
                 <button type="button" onClick={() => goSection('plans')}>Форматы</button>
                 <button type="button" onClick={() => goSection('method')}>Метод</button>
-                <button type="button" onClick={() => goSection('explore')}>Исследовать себя</button>
+                <button type="button" onClick={goExplore}>Исследовать себя</button>
               </div>
               <div>
                 <span>Аккаунт</span>
