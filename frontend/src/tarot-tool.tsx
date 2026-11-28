@@ -411,33 +411,42 @@ export function TarotTool({ user }: { user: SessionUser }) {
                   : `${position.label}: позиция расклада`
               }
             >
-              <span className="tarot-card-deal">
-                <span className="tarot-card-tilt">
-                  <span className="tarot-card-inner">
-                    <span className="tarot-face tarot-face-back" aria-hidden="true">
-                      <img
-                        className="tarot-card-image"
-                        src={TAROT_CARD_BACK_IMAGE}
-                        alt=""
-                        decoding="async"
-                        draggable={false}
-                      />
-                      <span className="tarot-card-overlay">
-                        <span className="tarot-back-label">{position.label}</span>
-                        <span className="tarot-back-hint">{position.hint}</span>
+              <span className="tarot-card-stage">
+                <span className="tarot-card-deal">
+                  <span className="tarot-card-tilt">
+                    <span className="tarot-card-inner">
+                      <span className="tarot-face tarot-face-back" aria-hidden="true">
+                        <img
+                          className="tarot-card-image"
+                          src={TAROT_CARD_BACK_IMAGE}
+                          alt=""
+                          decoding="async"
+                          draggable={false}
+                        />
                       </span>
-                    </span>
-                    <span className="tarot-face tarot-face-front" aria-hidden="true">
-                      <img
-                        className="tarot-card-image"
-                        src={item ? tarotCardImage(item.card) : TAROT_CARD_BACK_IMAGE}
-                        alt=""
-                        decoding="async"
-                        draggable={false}
-                      />
+                      <span className="tarot-face tarot-face-front" aria-hidden="true">
+                        <img
+                          className="tarot-card-image"
+                          src={item ? tarotCardImage(item.card) : TAROT_CARD_BACK_IMAGE}
+                          alt=""
+                          decoding="async"
+                          draggable={false}
+                        />
+                      </span>
                     </span>
                   </span>
                 </span>
+              </span>
+              <span className="tarot-card-caption">
+                <span className="tarot-card-label">{position.label}</span>
+                {item ? (
+                  <>
+                    <strong>{item.card.name}</strong>
+                    <span className="tarot-card-orientation">{orientation}</span>
+                  </>
+                ) : (
+                  <span className="tarot-card-hint">{position.hint}</span>
+                )}
               </span>
             </button>
           )
