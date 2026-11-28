@@ -297,6 +297,7 @@ export function Kabinet({
       <OrderFlow
         key={flowKey}
         initialDraft={upgradeDraft ?? draft ?? latestDraft}
+        namePlaceholder={latest?.subject?.name || 'Ваше имя'}
         entitlement={user?.entitlement}
         busy={creating}
         error={error}

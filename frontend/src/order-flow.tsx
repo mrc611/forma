@@ -9,6 +9,7 @@ export function OrderFlow({
   entitlement = null,
   busy = false,
   error = '',
+  namePlaceholder = 'Ваше имя',
   onSubmit,
   onCheckout,
 }: {
@@ -16,6 +17,7 @@ export function OrderFlow({
   entitlement?: string | null
   busy?: boolean
   error?: string
+  namePlaceholder?: string
   onSubmit: (draft: PortraitDraft, plan: PortraitPlan) => Promise<void>
   onCheckout: (draft: PortraitDraft, plan: PortraitPlan) => void
 }) {
@@ -71,6 +73,7 @@ export function OrderFlow({
         initial={draft}
         className="is-plain"
         variant="sentence"
+        namePlaceholder={namePlaceholder}
         showLatin={false}
         title=""
         intro=""

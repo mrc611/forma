@@ -372,6 +372,7 @@ export function PortraitForm({
   largeName = false,
   showLatin = true,
   variant = 'default',
+  namePlaceholder = 'Ваше имя',
   onSubmit,
 }: {
   id?: string
@@ -387,6 +388,7 @@ export function PortraitForm({
   largeName?: boolean
   showLatin?: boolean
   variant?: 'default' | 'sentence'
+  namePlaceholder?: string
   onSubmit: (draft: PortraitDraft) => void
 }) {
   const sentence = variant === 'sentence'
@@ -641,7 +643,7 @@ export function PortraitForm({
                   }}
                   autoComplete="off"
                   maxLength={120}
-                  placeholder="Ваше имя"
+                  placeholder={namePlaceholder}
                   required
                   aria-invalid={(name.length > 0 && !nameReady) || undefined}
                 />
