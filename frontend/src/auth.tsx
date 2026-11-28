@@ -110,7 +110,7 @@ export function AuthSheet({
             void finishVkLogin(payload)
           },
           onError: () => {
-            if (!cancelled) setMessage('VK ID не ответил. Попробуйте войти ещё раз.')
+            if (!cancelled) setVkReady(true)
           },
         }),
       )
@@ -472,7 +472,7 @@ export function AuthSheet({
                         required
                       />
                     </span>
-                    {smsDevCode && (
+                    {smsDevCode && import.meta.env.DEV && (
                       <span className="field-hint">Dev-код: {smsDevCode}</span>
                     )}
                   </label>

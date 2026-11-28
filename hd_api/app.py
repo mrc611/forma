@@ -849,7 +849,7 @@ def create_app() -> FastAPI:
         result: dict[str, object] = {"ok": True}
         # Expose the code only in mock mode or when the provider failed (fallback),
         # so the flow stays testable without leaking real codes.
-        if _sms_mock_mode():
+        if _sms_mock_mode() and os.getenv("HD_ENV", "").lower() != "production":
             result["dev_code"] = code
         return result
 
