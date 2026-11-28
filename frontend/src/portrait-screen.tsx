@@ -16,6 +16,7 @@ import type {
   AiSummary,
   Astrology,
   Design,
+  Portrait,
   PortraitClaim,
   PortraitMethodSystem,
   PortraitResult,
@@ -120,6 +121,27 @@ function SourceTag({ system, label }: { system?: string; label?: string }) {
 }
 
 const SOURCE_ORDER = ['numerology', 'astrology', 'design']
+
+/** Old saved portraits can miss whole blocks; render what exists instead of crashing. */
+function normalizePortrait(source: PortraitResult['portrait'] | undefined): Portrait {
+  const raw = (source ?? {}) as Partial<Portrait>
+  return {
+    calc_version: raw.calc_version ?? '',
+    content_version: raw.content_version ?? '',
+    title: raw.title ?? '',
+    intro: raw.intro ?? '',
+    level: raw.level ?? 'basic',
+    missing: raw.missing ?? [],
+    sections: raw.sections ?? [],
+    themes: raw.themes ?? [],
+    details: raw.details ?? [],
+    numerology_reading: raw.numerology_reading ?? [],
+    natal_reading: raw.natal_reading ?? [],
+    method: raw.method ?? {},
+    word_count: raw.word_count ?? 0,
+    free_preview: raw.free_preview ?? {},
+  }
+}
 
 function systemsOf(items: { system?: string }[]): string[] {
   return SOURCE_ORDER.filter((system) => items.some((item) => item.system === system))
@@ -607,7 +629,8 @@ export function PortraitDocument({
   onUpgrade?: () => void
   onChangePrimary?: (primary: string) => void
 }) {
-  const { portrait, numerology, astrology, design, reading } = result
+  const { numerology, astrology, design, reading } = result
+  const portrait = normalizePortrait(result.portrait)
   const subject = result.subject
   const name = subject?.name || numerology.primary_writing || 'Ваш портрет'
   const plan = result.order?.plan ?? 'free'
@@ -693,7 +716,7 @@ export function PortraitDocument({
     .map((system) => ({ system, rows: passport.filter((row) => row.system === system) }))
     .filter((group) => group.rows.length > 0)
 
-  const aiKey = aiCacheKey(result.portrait)
+  const aiKey = aiCacheKey(portrait)
   const [aiState, setAiState] = useState<{
     key: string
     summary: AiSummary | null

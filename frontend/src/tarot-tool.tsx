@@ -40,8 +40,14 @@ type JournalEntry = {
 
 const JOURNAL_KEY = 'forma.tarot.journal.v1'
 const JOURNAL_LIMIT = 20
-const SHUFFLE_MS = 1000
 const DECK_CARDS = 6
+const DEAL_START_MS = 320
+const DEAL_STEP_MS = 70
+const DEAL_DURATION_MS = 480
+
+function dealDuration(positions: number) {
+  return DEAL_START_MS + Math.max(0, positions - 1) * DEAL_STEP_MS + DEAL_DURATION_MS + 120
+}
 
 function journalKey(userId: string) {
   return `${JOURNAL_KEY}.${userId}`
@@ -110,6 +116,15 @@ function deckCardStyle(index: number): CSSProperties {
   } as CSSProperties
 }
 
+function dealCardStyle(index: number): CSSProperties {
+  const side = index % 2 === 0 ? -1 : 1
+  return {
+    '--deal-delay': `${DEAL_START_MS + index * DEAL_STEP_MS}ms`,
+    '--deal-x': `${side * (12 + index * 3)}px`,
+    '--deal-rotate': `${side * (4 + index)}deg`,
+  } as CSSProperties
+}
+
 function formatSaved(value: string) {
   try {
     return new Date(value).toLocaleString('ru-RU', {
@@ -144,6 +159,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
   const [journal, setJournal] = useState<JournalEntry[]>(() => readJournal(user.id))
   const [shuffleRun, setShuffleRun] = useState(0)
   const [shuffling, setShuffling] = useState(false)
+  const [dealing, setDealing] = useState(false)
   const shuffleTimer = useRef<number | null>(null)
   const questionId = useId()
   const noteId = useId()
@@ -158,6 +174,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
 
   const spread = TAROT_SPREADS.find((item) => item.id === spreadId) ?? TAROT_SPREADS[1]
   const complete = drawn.length === spread.positions.length && drawn.every(Boolean)
+  const showDeck = shuffling || dealing || (!drawn.some(Boolean) && deck.length === 0)
   const localReading = useMemo(
     () =>
       complete
@@ -167,6 +184,8 @@ export function TarotTool({ user }: { user: SessionUser }) {
   )
 
   const reset = useCallback((nextId: TarotSpreadId = spreadId) => {
+    if (shuffleTimer.current !== null) window.clearTimeout(shuffleTimer.current)
+    shuffleTimer.current = null
     const next = TAROT_SPREADS.find((item) => item.id === nextId) ?? TAROT_SPREADS[1]
     setDeck([])
     setDrawn(Array(next.positions.length).fill(null))
@@ -174,44 +193,35 @@ export function TarotTool({ user }: { user: SessionUser }) {
     setAiReading(null)
     setAiError('')
     setNote('')
+    setShuffleRun((run) => run + 1)
+    setShuffling(false)
+    setDealing(false)
   }, [spreadId])
 
   const shuffle = () => {
     if (shuffleTimer.current !== null) window.clearTimeout(shuffleTimer.current)
-    setDeck(createShuffledDeck(allowReversed))
-    setDrawn(Array(spread.positions.length).fill(null))
+    const shuffled = createShuffledDeck(allowReversed)
+    const dealt = spread.positions.map((position, index) => ({
+      card: shuffled[index].card,
+      orientation: shuffled[index].orientation,
+      position: position.label,
+    }))
+    setDeck(shuffled.slice(spread.positions.length))
+    setDrawn(dealt)
     setNotice(
-      'Колода из 22 старших арканов перемешана один раз. Вытяните карты по одной — повторов не будет.',
+      'Колода из 22 старших арканов перемешана один раз. Карты сами разложатся по позициям — повторов не будет.',
     )
     setAiReading(null)
     setAiError('')
     setNote('')
     setShuffleRun((run) => run + 1)
     setShuffling(true)
+    setDealing(true)
     shuffleTimer.current = window.setTimeout(() => {
       setShuffling(false)
+      setDealing(false)
       shuffleTimer.current = null
-    }, SHUFFLE_MS)
-  }
-
-  const drawNext = (index: number) => {
-    if (drawn[index] || deck.length === 0) return
-    const next = deck[0]
-    const filled = [...drawn]
-    filled[index] = {
-      card: next.card,
-      orientation: next.orientation,
-      position: spread.positions[index].label,
-    }
-    setDrawn(filled)
-    setDeck(deck.slice(1))
-    setAiReading(null)
-    setAiError('')
-    setNotice(
-      index === spread.positions.length - 1
-        ? 'Все карты вытянуты. Ниже — символическое прочтение.'
-        : '',
-    )
+    }, Math.max(900, dealDuration(spread.positions.length)))
   }
 
   const requestAi = async () => {
@@ -356,30 +366,30 @@ export function TarotTool({ user }: { user: SessionUser }) {
             <RotateCcw size={15} aria-hidden="true" /> Сбросить
           </button>
         )}
-        {deck.length > 0 && !complete && (
-          <span className="tarot-counter">
-            Осталось {spread.positions.length - drawn.filter(Boolean).length} карт
-          </span>
-        )}
       </div>
-      <div
-        className={`tarot-deck-stack${shuffling ? ' is-shuffling' : ''}${deck.length ? '' : ' is-idle'}`}
-        key={shuffleRun}
-        aria-hidden="true"
-      >
-        {Array.from({ length: DECK_CARDS }, (_, index) => (
-          <span className="tarot-deck-card" key={index} style={deckCardStyle(index)}>
-            <img src={TAROT_CARD_BACK_IMAGE} alt="" draggable={false} decoding="async" />
-          </span>
-        ))}
-      </div>
+      {showDeck && (
+        <div
+          className={`tarot-deck-stack${shuffling ? ' is-shuffling' : ''}${dealing ? ' is-dealing' : ''}${deck.length ? '' : ' is-idle'}`}
+          key={shuffleRun}
+          aria-hidden="true"
+        >
+          {Array.from({ length: DECK_CARDS }, (_, index) => (
+            <span className="tarot-deck-card" key={index} style={deckCardStyle(index)}>
+              <img src={TAROT_CARD_BACK_IMAGE} alt="" draggable={false} decoding="async" />
+            </span>
+          ))}
+        </div>
+      )}
       {notice && (
         <p className="tarot-notice" role="status">
           {notice}
         </p>
       )}
 
-      <div className={`tarot-table tarot-layout-${spreadId}`} aria-label="Позиции расклада">
+      <div
+        className={`tarot-table tarot-layout-${spreadId}${dealing ? ' is-dealing' : ''}`}
+        aria-label="Позиции расклада"
+      >
         {spread.positions.map((position, index) => {
           const item = drawn[index]
           const reversed = item?.orientation === 'reversed'
@@ -390,17 +400,15 @@ export function TarotTool({ user }: { user: SessionUser }) {
               key={`${spreadId}-${index}`}
               type="button"
               className={`tarot-card${item ? ' is-revealed' : ''}${reversed ? ' is-reversed' : ''}`}
-              aria-disabled={Boolean(item) || deck.length === 0}
+              style={dealCardStyle(index)}
+              aria-disabled={Boolean(item)}
               onPointerMove={tiltFromPointer}
               onPointerLeave={resetTilt}
               onPointerCancel={resetTilt}
-              onClick={() => {
-                if (!item && deck.length > 0) drawNext(index)
-              }}
               aria-label={
                 item
                   ? `${position.label}: ${item.card.name}, ${orientation}. ${meaning}`
-                  : `${position.label}: вытянуть карту`
+                  : `${position.label}: позиция расклада`
               }
             >
               <span className="tarot-card-deal">
@@ -436,7 +444,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
         })}
       </div>
 
-      {complete && localReading && (
+      {complete && !dealing && localReading && (
         <div className="tarot-result" aria-live="polite">
           <p className="tarot-result-lead">{localReading.lead}</p>
           <div className="tarot-reading-grid">

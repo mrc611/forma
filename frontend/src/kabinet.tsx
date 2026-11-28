@@ -180,7 +180,7 @@ export function Kabinet({
 
   const calculate = async (
     next: PortraitDraft,
-    plan: PortraitPlan,
+    _plan: PortraitPlan,
     replaceId?: string | null,
   ) => {
     setCreating(true)
@@ -196,9 +196,11 @@ export function Kabinet({
           ? latest.order.created_at
           : new Date().toISOString()
       const result = await createPortrait(toBirthInput(next))
+      // The server decides the paid/free cut; a chosen tier is only a checkout intent.
+      const calculatedPlan = result.order?.plan ?? 'free'
       const withOrder: PortraitResult = {
         ...result,
-        order: { plan, created_at: createdAt },
+        order: { ...(result.order ?? {}), plan: calculatedPlan, created_at: createdAt },
       }
       const saved = await savePortrait(withOrder, targetId)
       onDraftClear()
