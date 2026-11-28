@@ -3619,6 +3619,10 @@ body.picker-open {
   font-size: 11px;
 }
 
+.provider-row[hidden] {
+  display: none;
+}
+
 .provider-vk-widget {
   width: 100%;
 }
