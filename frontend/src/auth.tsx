@@ -9,6 +9,8 @@ import {
   login,
   oauthStartUrl,
   register,
+  sendSmsCode,
+  verifySmsCode,
 } from './api'
 import type { Providers, SessionUser } from './types'
 import { renderVkOneTap, type VkLoginPayload } from './vkid'
@@ -50,6 +52,9 @@ export function AuthSheet({
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [smsStage, setSmsStage] = useState<'phone' | 'code'>('phone')
+  const [smsCode, setSmsCode] = useState('')
+  const [smsDevCode, setSmsDevCode] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [vkReady, setVkReady] = useState(false)
@@ -180,14 +185,52 @@ export function AuthSheet({
       setPassword('')
       setConfirm('')
       setMessage('')
+      setSmsStage('phone')
+      setSmsCode('')
+      setSmsDevCode(null)
     }
   }, [initialIntent, open])
 
   if (!open) return null
 
+  const isPhoneLogin = intent === 'login' && mode === 'phone'
+
+  const requestCode = async () => {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const result = await sendSmsCode(identifier.trim())
+      setSmsDevCode(result.dev_code ?? null)
+      setSmsStage('code')
+      setMessage(result.dev_code ? `Код (dev): ${result.dev_code}` : 'Код отправлен на номер.')
+    } catch (cause) {
+      setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось отправить код.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const submitAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
+    if (isPhoneLogin) {
+      if (smsStage === 'phone') {
+        await requestCode()
+        return
+      }
+      setBusy(true)
+      setMessage('')
+      try {
+        const session = await verifySmsCode(identifier.trim(), smsCode.trim())
+        onLogin(session)
+      } catch (cause) {
+        setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     if (intent === 'register' && password !== confirm) {
       setMessage('Пароли не совпадают.')
       return
@@ -234,6 +277,9 @@ export function AuthSheet({
     setMode(next)
     setIdentifier('')
     setMessage('')
+    setSmsStage('phone')
+    setSmsCode('')
+    setSmsDevCode(null)
   }
 
   const switchIntent = (next: AuthIntent) => {
@@ -242,6 +288,9 @@ export function AuthSheet({
     setPassword('')
     setConfirm('')
     setMessage('')
+    setSmsStage('phone')
+    setSmsCode('')
+    setSmsDevCode(null)
   }
 
   const yandexEnabled = providers?.yandex ?? false
@@ -355,6 +404,7 @@ export function AuthSheet({
                       inputMode="email"
                       placeholder="you@example.com"
                       required
+                      disabled={isPhoneLogin && smsStage === 'code'}
                     />
                   ) : (
                     <IMaskInput
@@ -366,10 +416,33 @@ export function AuthSheet({
                       inputMode="tel"
                       placeholder="+7 (999) 123-45-67"
                       required
+                      disabled={isPhoneLogin && smsStage === 'code'}
                     />
                   )}
                 </span>
               </label>
+
+              {isPhoneLogin && smsStage === 'code' && (
+                <label className="field-group">
+                  <span className="field-label">Код из SMS</span>
+                  <span className="input-wrap">
+                    <input
+                      id="auth-sms-code"
+                      type="text"
+                      inputMode="numeric"
+                      value={smsCode}
+                      onChange={(event) => setSmsCode(event.target.value.replace(/\\D/g, '').slice(0, 4))}
+                      autoComplete="one-time-code"
+                      placeholder="1234"
+                      maxLength={4}
+                      required
+                    />
+                  </span>
+                  {smsDevCode && (
+                    <span className="field-hint">Dev-код: {smsDevCode}</span>
+                  )}
+                </label>
+              )}
               <label className="field-group">
                 <span className="field-label">
                   {intent === 'register' ? 'Придумайте пароль' : 'Пароль'}
@@ -413,7 +486,13 @@ export function AuthSheet({
                 ) : (
                   <LockKeyhole size={17} aria-hidden="true" />
                 )}
-                {intent === 'login' ? 'Войти' : 'Создать аккаунт'}
+                {isPhoneLogin && smsStage === 'phone'
+                  ? 'Получить код'
+                  : isPhoneLogin && smsStage === 'code'
+                    ? 'Войти по коду'
+                    : intent === 'login'
+                      ? 'Войти'
+                      : 'Создать аккаунт'}
               </button>
               <button
                 className="auth-switch"

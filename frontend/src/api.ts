@@ -274,6 +274,29 @@ export async function updateEmail(email: string): Promise<SessionUser> {
   return payload.user
 }
 
+export async function sendSmsCode(phone: string): Promise<{ ok: boolean; dev_code?: string }> {
+  const response = await fetch('/api/auth/sms/send', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ phone }),
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<{ ok: boolean; dev_code?: string }>
+}
+
+export async function verifySmsCode(phone: string, code: string): Promise<SessionUser> {
+  const response = await fetch('/api/auth/sms/verify', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ phone, code }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
 export async function deleteAccount(): Promise<void> {
   const response = await fetch('/api/me', {
     method: 'DELETE',

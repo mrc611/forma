@@ -473,6 +473,31 @@ class AuthStore:
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
+    def ensure_phone_user(self, phone: str) -> User:
+        normalized = normalize_phone(phone)
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    "SELECT id, email, phone, created_at FROM users WHERE phone = ?", (normalized,)
+                ).fetchone()
+                if row is not None:
+                    return self._user(row)
+                placeholder_email = f"phone_{normalized.lstrip('+')}@users.forma.local"
+                user = User(
+                    id=secrets.token_urlsafe(12),
+                    email=placeholder_email,
+                    phone=normalized,
+                    created_at=_now().isoformat(),
+                )
+                connection.execute(
+                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (user.id, user.email, user.phone, hash_password(secrets.token_urlsafe(32)), user.created_at),
+                )
+                return user
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
     def authenticate(self, identifier: str, password: str) -> User | None:
         try:
             if "@" in identifier:

@@ -170,6 +170,58 @@ def _request_birth(body: ChartRequest) -> BirthData:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+
+# In-memory SMS verification codes (dev/mock and prod). Keyed by normalized phone.
+_SMS_CODES: dict[str, dict[str, object]] = {}
+_SMS_LOCK = Lock()
+
+
+def _normalize_phone_for_sms(phone: str) -> str:
+    from .auth import normalize_phone
+
+    return normalize_phone(phone)
+
+
+def _sms_mock_mode() -> bool:
+    return not os.getenv("HD_NOTIFICORE_API_KEY", "").strip()
+
+
+def _send_sms_code(phone: str, code: str) -> bool:
+    """Send (or mock) an SMS code. Returns True on success."""
+    api_key = os.getenv("HD_NOTIFICORE_API_KEY", "").strip()
+    if not api_key:
+        # Mock mode: log the code, accept it locally.
+        print(f"[SMS-MOCK] code for {phone}: {code}", flush=True)
+        return True
+    originator = os.getenv("HD_NOTIFICORE_ORIGINATOR", "Forma").strip() or "Forma"
+    import json as _json
+    import urllib.request as _urllib
+
+    base = os.getenv("HD_NOTIFICORE_BASE_URL", "https://api.notificore.ru").rstrip("/")
+    payload = {
+        "msisdn": phone.lstrip("+"),
+        "body": f"Код входа в Forma: {code}. Действителен 3 минуты.",
+        "originator": originator,
+    }
+    data = _json.dumps(payload).encode("utf-8")
+    request = _urllib.Request(
+        f"{base}/sms/send",
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with _urllib.urlopen(request, timeout=10) as response:
+            return 200 <= response.status < 300
+    except Exception as exc:  # noqa: BLE001
+        print(f"[SMS] send failed for {phone}: {exc}", flush=True)
+        return False
+
+
 def create_app() -> FastAPI:
     """Create the API app; injectable factory allows deterministic tests."""
     production = os.getenv("HD_ENV", "development").lower() == "production"
@@ -751,6 +803,101 @@ def create_app() -> FastAPI:
         response = RedirectResponse(f"{origin}/kabinet", status_code=303)
         _set_session_cookie(response, token)
         return response
+
+
+    @app.post("/auth/sms/send")
+    def sms_send(body: dict[str, Any]) -> dict[str, object]:
+        """Отправить 4-значный код подтверждения на номер телефона."""
+        from .auth import AuthError, AuthUnavailable
+
+        phone_raw = body.get("phone")
+        if not isinstance(phone_raw, str) or not phone_raw.strip():
+            raise HTTPException(status_code=400, detail="Укажите номер телефона.")
+        try:
+            phone = _normalize_phone_for_sms(phone_raw)
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        now = monotonic()
+        with _SMS_LOCK:
+            entry = _SMS_CODES.get(phone)
+            if entry is not None and now - float(entry.get("sent_at", 0)) < 60:
+                raise HTTPException(
+                    status_code=429, detail="Код уже отправлен. Повторите через минуту."
+                )
+            import secrets as _secrets
+
+            if _sms_mock_mode():
+                code = "1234"
+            else:
+                code = "".join(str(_secrets.randbelow(10)) for _ in range(4))
+            _SMS_CODES[phone] = {
+                "code": code,
+                "expires_at": now + 180,
+                "sent_at": now,
+                "attempts": 0,
+            }
+        sent = _send_sms_code(phone, code)
+        if not sent and not _sms_mock_mode():
+            with _SMS_LOCK:
+                _SMS_CODES.pop(phone, None)
+            raise HTTPException(status_code=503, detail="Не удалось отправить SMS. Попробуйте позже.")
+        result: dict[str, object] = {"ok": True}
+        if _sms_mock_mode():
+            result["dev_code"] = code
+        return result
+
+    @app.post("/auth/sms/verify")
+    def sms_verify(body: dict[str, Any], response: Response) -> dict[str, object]:
+        """Проверить код и открыть сессию."""
+        from .auth import AuthError, AuthUnavailable, get_auth_store
+
+        phone_raw = body.get("phone")
+        code = body.get("code")
+        if not isinstance(phone_raw, str) or not phone_raw.strip():
+            raise HTTPException(status_code=400, detail="Укажите номер телефона.")
+        if not isinstance(code, str) or not code.strip():
+            raise HTTPException(status_code=400, detail="Укажите код из SMS.")
+        try:
+            phone = _normalize_phone_for_sms(phone_raw)
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        now = monotonic()
+        with _SMS_LOCK:
+            entry = _SMS_CODES.get(phone)
+            if entry is None:
+                raise HTTPException(status_code=400, detail="Код не запрашивался или устарел.")
+            if now > float(entry.get("expires_at", 0)):
+                _SMS_CODES.pop(phone, None)
+                raise HTTPException(status_code=400, detail="Код устарел. Запросите новый.")
+            attempts = int(entry.get("attempts", 0))
+            if attempts >= 5:
+                _SMS_CODES.pop(phone, None)
+                raise HTTPException(status_code=429, detail="Слишком много попыток. Запросите новый код.")
+            entry["attempts"] = attempts + 1
+            expected = str(entry.get("code", ""))
+        if code.strip() != expected:
+            raise HTTPException(status_code=400, detail="Неверный код.")
+
+        with _SMS_LOCK:
+            _SMS_CODES.pop(phone, None)
+
+        store = get_auth_store()
+        try:
+            user = store.ensure_phone_user(phone)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        token = store.create_session(user.id)
+        payload = user.as_dict()
+        try:
+            payload["linked_providers"] = store.list_identities(user.id)
+        except Exception:  # noqa: BLE001
+            payload["linked_providers"] = []
+        _set_session_cookie(response, token)
+        response.headers["Cache-Control"] = "no-store"
+        return {"user": payload}
 
     @app.get("/me")
     def account(request: Request) -> dict[str, object]:
