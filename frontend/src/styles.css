@@ -2740,7 +2740,6 @@ body.picker-open {
   max-width: 820px;
   margin: 0 auto;
   padding: clamp(26px, 6vw, 48px) var(--gutter) 28px;
-  animation: rise var(--motion) var(--ease) both;
 }
 
 .kabinet-head h1 {
@@ -3251,12 +3250,11 @@ body.picker-open {
 }
 
 .kabinet-sidebar {
-  position: sticky;
+  position: absolute;
   top: calc(var(--header-h) + 24px);
   height: fit-content;
   max-height: calc(100vh - var(--header-h) - 48px);
   overflow-y: auto;
-  position: absolute;
   left: calc(var(--gutter) * -1 - 260px);
   width: 260px;
 }
@@ -3338,7 +3336,7 @@ body.picker-open {
   
   .kabinet-sidebar-icon {
     width: 20px;
-    height: 20px.
+    height: 20px;
   }
 }
 

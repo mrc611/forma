@@ -81,9 +81,8 @@ for name in hd_api hd_core; do
 done
 
 log "Publishing frontend"
-install -d -o "$OWNER" -g "$OWNER" -m 755 "$WEB/assets"
-cp -a "$STAGE/frontend/dist/assets/." "$WEB/assets/"
-chown -R "$OWNER:$OWNER" "$WEB/assets"
+find "$STAGE/frontend/dist" -mindepth 1 -maxdepth 1 ! -name index.html -exec cp -a {} "$WEB/" \;
+chown -R "$OWNER:$OWNER" "$WEB"
 install -m 644 -o "$OWNER" -g "$OWNER" "$STAGE/frontend/dist/index.html" "$WEB/.index.html.next"
 mv -f "$WEB/.index.html.next" "$WEB/index.html"
 find "$WEB/assets" -type f -mtime +30 -delete
