@@ -370,7 +370,7 @@ export function Kabinet({
       />
 
       {message && (
-        <p className="inline-alert kabinet-message" role="status">
+        <p className="inline-alert is-success kabinet-message" role="status">
           <ShieldCheck size={16} aria-hidden="true" /> {message}
         </p>
       )}
@@ -598,7 +598,7 @@ export function Kabinet({
   const renderProfileSection = () => (
     <section className="kabinet-section" id="kabinet-panel-profile" role="tabpanel" aria-labelledby="kabinet-tab-profile" hidden={activeSidebar !== 'profile'}>
       {profileMessage && (
-        <p className="inline-alert kabinet-message" role="status">{profileMessage}</p>
+        <p className="inline-alert is-success kabinet-message" role="status">{profileMessage}</p>
       )}
       {profileError && (
         <p className="inline-alert" role="alert">{profileError}</p>

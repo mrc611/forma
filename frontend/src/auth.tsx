@@ -78,6 +78,7 @@ export function AuthSheet({
   const [smsCountdown, setSmsCountdown] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [messageTone, setMessageTone] = useState<'success' | 'error'>('error')
   const [emailError, setEmailError] = useState('')
   const sheetRef = useRef<HTMLDivElement>(null)
   const telegramRef = useRef<HTMLDivElement>(null)
@@ -188,8 +189,10 @@ export function AuthSheet({
       setSmsStage('code')
       setSmsCode('')
       setSmsCountdown(60)
+      setMessageTone('success')
       setMessage(result.dev_code ? `Код (dev): ${result.dev_code}` : 'Код отправлен на номер.')
     } catch (cause) {
+      setMessageTone('error')
       setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось отправить код.')
     } finally {
       setBusy(false)
@@ -221,6 +224,7 @@ export function AuthSheet({
       const session = await verifySmsCode(identifier.trim(), smsCode.trim())
       onLogin(session)
     } catch (cause) {
+      setMessageTone('error')
       setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
       setSmsCode('')
     } finally {
@@ -246,6 +250,7 @@ export function AuthSheet({
       return
     }
     if (intent === 'register' && password !== confirm) {
+      setMessageTone('error')
       setMessage('Пароли не совпадают.')
       return
     }
@@ -258,6 +263,7 @@ export function AuthSheet({
           : await login(identifier.trim(), password)
       onLogin(session)
     } catch (cause) {
+      setMessageTone('error')
       setMessage(
         cause instanceof ApiError
           ? cause.detail
@@ -540,7 +546,10 @@ export function AuthSheet({
                 </label>
               )}
               {message && (
-                <p className="inline-alert" role="alert">
+                <p
+                  className={`inline-alert${messageTone === 'success' ? ' is-success' : ''}`}
+                  role={messageTone === 'success' ? 'status' : 'alert'}
+                >
                   <Info size={16} aria-hidden="true" /> {message}
                 </p>
               )}

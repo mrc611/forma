@@ -205,7 +205,9 @@ function PlacePicker({
         <div className="place-menu">
           <div id="place-results" role="listbox" aria-label="Результаты поиска мест">
             {searchError ? (
-              <p className="place-empty" role="status">{searchError}</p>
+              <p className={`place-empty${searchError ? ' is-error' : ''}`} role={searchError ? 'alert' : 'status'}>
+                {searchError}
+              </p>
             ) : results.length ? (
               results.map((place, index) => (
                 <div

@@ -15,6 +15,14 @@
   --paper-raised: #fbf6ec;
   --signal-soft: rgba(255, 106, 31, 0.14);
   --signal-wash: rgba(255, 106, 31, 0.1);
+  --success: #1d6b48;
+  --success-ink: #176141;
+  --success-soft: rgba(29, 107, 72, 0.13);
+  --success-wash: rgba(29, 107, 72, 0.09);
+  --error: #a12b25;
+  --error-ink: #8f2621;
+  --error-soft: rgba(161, 43, 37, 0.12);
+  --error-wash: rgba(161, 43, 37, 0.09);
   --paper-72: rgba(243, 235, 221, 0.72);
 
   --serif: 'Lora', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
@@ -1720,8 +1728,8 @@ body.picker-open {
 
 .field-error {
   font-size: 12.5px;
-  color: var(--pine);
-  border-left: 2px solid var(--signal);
+  color: var(--error-ink);
+  border-left: 2px solid var(--error);
   padding-left: 8px;
 }
 
@@ -1815,6 +1823,12 @@ body.picker-open {
   color: var(--pine-72);
 }
 
+.place-empty.is-error {
+  border-left: 2px solid var(--error);
+  background: var(--error-wash);
+  color: var(--error-ink);
+}
+
 .place-attribution {
   padding: 8px 10px 4px;
   border-top: 1px solid var(--pine-12);
@@ -1883,10 +1897,20 @@ body.picker-open {
   gap: 8px;
   padding: 11px 13px;
   border-radius: var(--radius-sm);
-  border-left: 3px solid var(--signal);
-  background: var(--signal-soft);
+  border-left: 3px solid var(--error);
+  background: var(--error-soft);
   font-size: 13.5px;
-  color: var(--pine);
+  color: var(--error-ink);
+}
+
+.inline-alert.is-success {
+  border-left-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success-ink);
+}
+
+.inline-alert.is-success svg {
+  color: var(--success);
 }
 
 .inline-note {
@@ -2730,7 +2754,11 @@ body.picker-open {
 
 .tarot-notice {
   margin: 12px 0 0;
-  color: var(--pine-72);
+  padding: 9px 12px;
+  border-left: 2px solid var(--success);
+  border-radius: var(--radius-sm);
+  background: var(--success-wash);
+  color: var(--success-ink);
   font-size: 13px;
 }
 
@@ -6379,6 +6407,11 @@ body.picker-open {
 
 .ai-error .ai-note {
   margin: 14px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--error);
+  border-radius: var(--radius-sm);
+  background: var(--error-wash);
+  color: var(--error-ink);
 }
 
 @media (max-width: 640px) {

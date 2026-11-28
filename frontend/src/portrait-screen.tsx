@@ -1070,9 +1070,11 @@ export function PortraitView({
 }) {
   const [busy, setBusy] = useState<'pdf' | 'save' | null>(null)
   const [message, setMessage] = useState('')
+  const [messageTone, setMessageTone] = useState<'success' | 'error'>('error')
 
   const ensureSaved = async (): Promise<string | null> => {
     if (!user) {
+      setMessageTone('error')
       setMessage('Войдите в аккаунт, чтобы сохранить портрет и скачать PDF.')
       onNeedLogin()
       return null
@@ -1100,8 +1102,10 @@ export function PortraitView({
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+      setMessageTone('success')
       setMessage('PDF скачан.')
     } catch (cause) {
+      setMessageTone('error')
       setMessage(cause instanceof Error ? cause.message : 'Не удалось собрать PDF.')
     } finally {
       setBusy(null)
@@ -1115,8 +1119,10 @@ export function PortraitView({
     try {
       const id = await ensureSaved()
       if (!id) return
+      setMessageTone('success')
       setMessage('Портрет сохранён в кабинете.')
     } catch (cause) {
+      setMessageTone('error')
       setMessage(cause instanceof Error ? cause.message : 'Не удалось сохранить портрет.')
     } finally {
       setBusy(null)
@@ -1169,8 +1175,16 @@ export function PortraitView({
       </button>
 
       {message && (
-        <p className="inline-alert result-message" role="status">
-          <Check size={16} aria-hidden="true" /> {message}
+        <p
+          className={`inline-alert result-message${messageTone === 'success' ? ' is-success' : ''}`}
+          role={messageTone === 'success' ? 'status' : 'alert'}
+        >
+          {messageTone === 'success' ? (
+            <Check size={16} aria-hidden="true" />
+          ) : (
+            <Info size={16} aria-hidden="true" />
+          )}{' '}
+          {message}
         </p>
       )}
     </main>
