@@ -214,6 +214,29 @@ input {
   border-bottom: 1px solid var(--pine-12);
 }
 
+/* Lightning CSS strips the unprefixed property when both are present. */
+@supports (backdrop-filter: blur(1px)) {
+  .topbar {
+    backdrop-filter: saturate(160%) blur(18px);
+  }
+
+  .tabbar {
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+
+  .picker-layer.is-mobile .picker-backdrop {
+    backdrop-filter: blur(4px);
+  }
+
+  .result-actions {
+    backdrop-filter: blur(18px);
+  }
+
+  .sheet-layer {
+    backdrop-filter: blur(4px);
+  }
+}
+
 .topnav {
   display: none;
   align-items: center;
@@ -1371,6 +1394,65 @@ input {
   line-height: 1.1;
 }
 
+.picker-heading {
+  min-width: 0;
+}
+
+.picker-title-input {
+  display: block;
+  min-height: 40px;
+  margin: 2px 0 0 -7px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  transition:
+    background-color var(--motion) var(--ease),
+    border-color var(--motion) var(--ease),
+    box-shadow var(--motion) var(--ease);
+}
+
+.picker-title-input.is-time {
+  width: calc(5.5ch + 14px);
+}
+
+.picker-title-input.is-date {
+  width: calc(10.5ch + 14px);
+}
+
+.picker-title-input::placeholder {
+  color: var(--pine-34);
+}
+
+.picker-title-input::selection {
+  background: var(--signal-soft);
+  color: var(--pine);
+}
+
+.picker-title-input:focus {
+  outline: none;
+  border-color: var(--pine-56);
+  background: var(--paper);
+  box-shadow: 0 0 0 3px var(--pine-06);
+}
+
+.picker-title-input[aria-invalid='true'] {
+  border-color: var(--signal-ink);
+  background: var(--signal-soft);
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .picker-title-input:hover:not(:focus) {
+    background: var(--pine-06);
+  }
+}
+
 .picker-close {
   display: grid;
   place-items: center;
@@ -1754,6 +1836,11 @@ body.picker-open {
   border-radius: 24px 24px 0 0;
   box-shadow: 0 -20px 60px -20px rgba(1, 50, 48, 0.4);
   animation: pickerUp var(--motion) var(--ease) both;
+}
+
+.picker-layer.is-mobile .picker-title-input {
+  min-height: 44px;
+  font-size: 28px;
 }
 
 .picker-layer.is-mobile .picker-close {

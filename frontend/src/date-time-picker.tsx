@@ -96,6 +96,79 @@ function formatTime(hour: number, minute: number) {
   return `${pad(hour)}:${pad(minute)}`
 }
 
+function formatDateInput(date: Date) {
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`
+}
+
+function formatDateDigits(raw: string) {
+  const digits = raw.replace(/\D/g, "").slice(0, 8)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}.${digits.slice(2)}`
+  return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`
+}
+
+function parseDateDigits(raw: string) {
+  const digits = raw.replace(/\D/g, "")
+  if (digits.length !== 8) return null
+  const day = Number(digits.slice(0, 2))
+  const month = Number(digits.slice(2, 4))
+  const year = Number(digits.slice(4))
+  const date = new Date(year, month - 1, day, 12)
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null
+  }
+  return toIso(date)
+}
+
+function parseTimeDigits(raw: string): { hour: number; minute: number; text: string } | null {
+  let digits = raw.replace(/\D/g, "")
+  if (!digits) return null
+  if (digits.length === 4 && Number(digits.slice(0, 2)) > 23) digits = digits.slice(0, 3)
+
+  let hour: number
+  let minute: number
+  let text: string
+
+  if (digits.length === 1) {
+    hour = Number(digits)
+    minute = 0
+    text = digits
+  } else if (digits.length === 2) {
+    const hours = Number(digits)
+    if (hours <= 23) {
+      hour = hours
+      minute = 0
+      text = digits
+    } else {
+      hour = Number(digits[0])
+      minute = Number(digits[1]) * 10
+      text = `${pad(hour)}:${digits[1]}`
+    }
+  } else if (digits.length === 3) {
+    const hours = Number(digits.slice(0, 2))
+    if (hours <= 23) {
+      hour = hours
+      minute = Number(digits[2]) * 10
+      text = `${digits.slice(0, 2)}:${digits[2]}`
+    } else {
+      hour = Number(digits[0])
+      minute = Number(digits.slice(1))
+      text = formatTime(hour, minute)
+    }
+  } else {
+    hour = Number(digits.slice(0, 2))
+    minute = Number(digits.slice(2))
+    text = formatTime(hour, minute)
+  }
+
+  if (hour > 23 || minute > 59) return null
+  return { hour, minute, text }
+}
+
 function usePointerIntent() {
   const lastPointer = useRef(Number.NEGATIVE_INFINITY)
 
@@ -314,35 +387,89 @@ export function DatePicker({
   const maxDate = parseIso(max) ?? new Date()
   const selectedDate = parseIso(value)
   const maxIso = toIso(maxDate)
+  const minIso = `${Math.min(MIN_YEAR, selectedDate?.getFullYear() ?? MIN_YEAR)}-01-01`
   const todaysIso = toIso(new Date())
   const [view, setView] = useState(() => startOfMonth(selectedDate ?? maxDate))
   const [focused, setFocused] = useState(() => value || toIso(maxDate))
+  const [draft, setDraft] = useState(() => (selectedDate ? formatDateInput(selectedDate) : ""))
+  const [editing, setEditing] = useState(false)
+  const previewRef = useRef<HTMLInputElement>(null)
+  const openedValueRef = useRef(value)
 
   const close = useCallback(() => setOpen(false), [])
 
   const openCalendar = () => {
     const base = selectedDate ?? maxDate
     const nextFocused = selectedDate ? toIso(selectedDate) : toIso(maxDate)
+    openedValueRef.current = value
     setView(startOfMonth(base))
     setFocused(nextFocused)
+    setDraft(selectedDate ? formatDateInput(selectedDate) : "")
+    setEditing(false)
     setOpen(true)
+  }
+
+  const cancel = () => {
+    if (value !== openedValueRef.current) onChange(openedValueRef.current)
+    setEditing(false)
+    setOpen(false)
+  }
+
+  const confirm = () => {
+    const next = parseDateDigits(draft)
+    const valid = next && next <= maxIso && next >= minIso ? next : null
+    if (valid) onChange(valid)
+    const normalized = valid ? parseIso(valid) : selectedDate
+    setDraft(normalized ? formatDateInput(normalized) : "")
+    setEditing(false)
+    setOpen(false)
   }
 
   useEffect(() => {
     if (!open) return
     const frame = window.requestAnimationFrame(() => {
-      panelRef.current
-        ?.querySelector<HTMLButtonElement>(`[data-date="${focused}"]`)
-        ?.focus({ preventScroll: true })
+      previewRef.current?.focus({ preventScroll: true })
+      previewRef.current?.select()
     })
     return () => window.cancelAnimationFrame(frame)
   }, [open])
+
+  const parsedDraftDate = parseDateDigits(draft)
+  const draftInvalid =
+    Boolean(draft) &&
+    draft.replace(/\D/g, "").length === 8 &&
+    (!parsedDraftDate || parsedDraftDate > maxIso || parsedDraftDate < minIso)
+
+  const onDraftChange = (raw: string) => {
+    const nextDraft = formatDateDigits(raw)
+    setDraft(nextDraft)
+    const next = parseDateDigits(nextDraft)
+    if (!next || next > maxIso || next < minIso) return
+    onChange(next)
+    const date = parseIso(next)
+    if (!date) return
+    setFocused(next)
+    setView(startOfMonth(date))
+  }
+
+  const onDraftBlur = () => {
+    const next = parseDateDigits(draft)
+    if (next && next <= maxIso && next >= minIso) {
+      const date = parseIso(next)
+      if (date) {
+        onChange(next)
+        setDraft(formatDateInput(date))
+      }
+    } else {
+      setDraft(selectedDate ? formatDateInput(selectedDate) : "")
+    }
+    setEditing(false)
+  }
 
   const viewYear = view.getFullYear()
   const viewMonth = view.getMonth()
   const minYear = Math.min(MIN_YEAR, selectedDate?.getFullYear() ?? MIN_YEAR)
   const maxYear = maxDate.getFullYear()
-  const minIso = `${minYear}-01-01`
   const years: number[] = []
   for (let year = maxYear; year >= minYear; year -= 1) years.push(year)
 
@@ -433,7 +560,41 @@ export function DatePicker({
         onClose={close}
       >
         <div className="picker-head">
-          <p className="picker-kicker">Дата рождения</p>
+          <div className="picker-heading">
+            <p className="picker-kicker" id={`${id}-preview-label`}>Дата рождения</p>
+            <input
+              ref={previewRef}
+              id={`${id}-preview`}
+              className={`picker-title picker-title-input is-date${editing ? " is-editing" : ""}`}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="дд.мм.гггг"
+              value={draft}
+              aria-labelledby={`${id}-preview-label`}
+              aria-invalid={draftInvalid || undefined}
+              maxLength={10}
+              onChange={(event) => onDraftChange(event.target.value)}
+              onFocus={(event) => {
+                setEditing(true)
+                window.requestAnimationFrame(() => event.currentTarget.select())
+              }}
+              onBlur={onDraftBlur}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  confirm()
+                }
+                if (event.key === "ArrowDown") {
+                  event.preventDefault()
+                  panelRef.current
+                    ?.querySelector<HTMLButtonElement>(`[data-date="${focused}"]`)
+                    ?.focus({ preventScroll: true })
+                }
+              }}
+            />
+          </div>
           <button className="picker-close" type="button" aria-label="Закрыть выбор даты" onClick={close}>
             <X size={16} aria-hidden="true" />
           </button>
@@ -521,6 +682,14 @@ export function DatePicker({
             )
           })}
         </div>
+        <div className="picker-actions">
+          <button className="picker-cancel" type="button" onClick={cancel}>
+            Отмена
+          </button>
+          <button className="btn btn-primary picker-confirm" type="button" onClick={confirm}>
+            Готово
+          </button>
+        </div>
       </PickerLayer>
     </>
   )
@@ -542,6 +711,7 @@ function TimeWheel({
   const wheelRef = useRef<HTMLDivElement>(null)
   const timerRef = useRef<number | null>(null)
   const targetRef = useRef<number | null>(null)
+  const lastValueRef = useRef(value)
   const uid = useId().replace(/:/g, "")
   const values = Array.from({ length: max + 1 }, (_, index) => index)
 
@@ -555,6 +725,18 @@ function TimeWheel({
     return () => window.cancelAnimationFrame(frame)
     // The wheel mounts when the picker opens, so the initial value is enough here.
   }, [])
+
+  useEffect(() => {
+    if (lastValueRef.current === value) return
+    lastValueRef.current = value
+    const wheel = wheelRef.current
+    if (!wheel) return
+    const target = value * WHEEL_ITEM + WHEEL_OFFSET
+    if (Math.abs(wheel.scrollTop - target) < 2) return
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    targetRef.current = target
+    wheel.scrollTo({ top: target, behavior: "auto" })
+  }, [value])
 
   useEffect(() => {
     return () => {
@@ -667,6 +849,12 @@ export function TimePicker({
   const parsed = parseTime(value)
   const [hour, setHour] = useState(parsed?.hour ?? 12)
   const [minute, setMinute] = useState(parsed?.minute ?? 0)
+  const [draft, setDraft] = useState(() =>
+    parsed ? formatTime(parsed.hour, parsed.minute) : "",
+  )
+  const [editing, setEditing] = useState(false)
+  const previewRef = useRef<HTMLInputElement>(null)
+  const openedValueRef = useRef(value)
 
   const close = useCallback(() => setOpen(false), [])
 
@@ -674,17 +862,78 @@ export function TimePicker({
     if (disabled) setOpen(false)
   }, [disabled])
 
+  useEffect(() => {
+    if (!editing) setDraft(formatTime(hour, minute))
+  }, [editing, hour, minute])
+
+  useEffect(() => {
+    if (!open) return
+    const frame = window.requestAnimationFrame(() => {
+      previewRef.current?.focus({ preventScroll: true })
+      previewRef.current?.select()
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [open])
+
   const openClock = () => {
     if (disabled) return
     const next = parseTime(value)
-    setHour(next?.hour ?? 12)
-    setMinute(next?.minute ?? 0)
+    const nextHour = next?.hour ?? 12
+    const nextMinute = next?.minute ?? 0
+    openedValueRef.current = value
+    setHour(nextHour)
+    setMinute(nextMinute)
+    setDraft(formatTime(nextHour, nextMinute))
+    setEditing(false)
     setOpen(true)
   }
 
-  const confirm = () => {
-    onChange(formatTime(hour, minute))
+  const cancel = () => {
+    if (value !== openedValueRef.current) onChange(openedValueRef.current)
+    setEditing(false)
     setOpen(false)
+  }
+
+  const confirm = () => {
+    const next = parseTimeDigits(draft)
+    if (next) {
+      setHour(next.hour)
+      setMinute(next.minute)
+      setDraft(formatTime(next.hour, next.minute))
+      onChange(formatTime(next.hour, next.minute))
+    } else {
+      setDraft(formatTime(hour, minute))
+    }
+    setEditing(false)
+    setOpen(false)
+  }
+
+  const draftInvalid =
+    draft.replace(/\D/g, "").length >= 2 && !parseTimeDigits(draft)
+
+  const onDraftChange = (raw: string) => {
+    const next = parseTimeDigits(raw)
+    if (!next) {
+      setDraft(raw.replace(/[^\d:]/g, "").slice(0, 5))
+      return
+    }
+    setDraft(next.text)
+    setHour(next.hour)
+    setMinute(next.minute)
+    onChange(formatTime(next.hour, next.minute))
+  }
+
+  const onDraftBlur = () => {
+    const next = parseTimeDigits(draft)
+    if (next) {
+      setHour(next.hour)
+      setMinute(next.minute)
+      setDraft(formatTime(next.hour, next.minute))
+      onChange(formatTime(next.hour, next.minute))
+    } else {
+      setDraft(formatTime(hour, minute))
+    }
+    setEditing(false)
   }
 
   return (
@@ -720,20 +969,51 @@ export function TimePicker({
         onClose={close}
       >
         <div className="picker-head">
-          <div>
-            <p className="picker-kicker">Время рождения</p>
-            <p className="picker-title">{formatTime(hour, minute)}</p>
+          <div className="picker-heading">
+            <p className="picker-kicker" id={`${id}-preview-label`}>Время рождения</p>
+            <input
+              ref={previewRef}
+              id={`${id}-preview`}
+              className={`picker-title picker-title-input is-time${editing ? " is-editing" : ""}`}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="чч:мм"
+              value={draft}
+              aria-labelledby={`${id}-preview-label`}
+              aria-invalid={draftInvalid || undefined}
+              maxLength={5}
+              onChange={(event) => onDraftChange(event.target.value)}
+              onFocus={(event) => {
+                setEditing(true)
+                window.requestAnimationFrame(() => event.currentTarget.select())
+              }}
+              onBlur={onDraftBlur}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  confirm()
+                }
+                if (event.key === "ArrowDown") {
+                  event.preventDefault()
+                  panelRef.current
+                    ?.querySelector<HTMLDivElement>(".time-wheel")
+                    ?.focus({ preventScroll: true })
+                }
+              }}
+            />
           </div>
           <button className="picker-close" type="button" aria-label="Закрыть выбор времени" onClick={close}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="time-wheels">
-          <TimeWheel label="Часы" max={23} value={hour} onChange={setHour} autoFocus />
+          <TimeWheel label="Часы" max={23} value={hour} onChange={setHour} />
           <TimeWheel label="Минуты" max={59} value={minute} onChange={setMinute} />
         </div>
         <div className="picker-actions">
-          <button className="picker-cancel" type="button" onClick={close}>
+          <button className="picker-cancel" type="button" onClick={cancel}>
             Отмена
           </button>
           <button className="btn btn-primary picker-confirm" type="button" onClick={confirm}>
