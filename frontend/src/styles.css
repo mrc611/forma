@@ -6170,6 +6170,24 @@ body.picker-open {
   font-size: clamp(24px, 5vw, 30px);
 }
 
+/* In the cabinet the passport is a tab, so the reading keeps the full width. */
+.portrait-doc-tabs {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 12px;
+}
+
+.portrait-document.is-embedded .portrait-layout.has-doc-tabs {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'body';
+}
+
+.portrait-document.is-embedded .portrait-layout.has-doc-tabs .portrait-passport {
+  grid-area: body;
+  position: static;
+  max-width: 620px;
+  margin-bottom: 0;
+}
+
 .kabinet-history {
   margin-top: 38px;
   padding-top: 22px;

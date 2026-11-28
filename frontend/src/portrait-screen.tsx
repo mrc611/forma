@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -564,6 +564,8 @@ export function PortraitDocument({
   ]
   const [activeSystem, setActiveSystem] = useState(systems[0].id)
   const currentSystem = systems.find((item) => item.id === activeSystem) ?? systems[0]
+  const documentTabsId = useId()
+  const [docTab, setDocTab] = useState<'reading' | 'passport'>('reading')
   const passport = passportRows(result)
   const passportGroups = ['numerology', 'astrology', 'design']
     .map((system) => ({ system, rows: passport.filter((row) => row.system === system) }))
@@ -638,6 +640,18 @@ export function PortraitDocument({
     document.getElementById(`system-tab-${next.id}`)?.focus()
   }
 
+  const onDocTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    let next: 'reading' | 'passport' | null = null
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = docTab === 'reading' ? 'passport' : 'reading'
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = docTab === 'reading' ? 'passport' : 'reading'
+    if (event.key === 'Home') next = 'reading'
+    if (event.key === 'End') next = 'passport'
+    if (!next) return
+    event.preventDefault()
+    setDocTab(next)
+    document.getElementById(`${documentTabsId}-${next}-tab`)?.focus()
+  }
+
   return (
     <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
       <header className="portrait-identity">
@@ -668,8 +682,43 @@ export function PortraitDocument({
         )}
       </header>
 
-      <div className="portrait-layout">
-        <aside className="portrait-passport" aria-labelledby="passport-title">
+      {embedded && (
+        <div className="portrait-segmented portrait-doc-tabs" role="tablist" aria-label="Разделы портрета">
+          <button
+            type="button"
+            role="tab"
+            id={`${documentTabsId}-reading-tab`}
+            aria-controls={`${documentTabsId}-reading-panel`}
+            aria-selected={docTab === 'reading'}
+            tabIndex={docTab === 'reading' ? 0 : -1}
+            onClick={() => setDocTab('reading')}
+            onKeyDown={onDocTabKeyDown}
+          >
+            Разбор
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id={`${documentTabsId}-passport-tab`}
+            aria-controls={`${documentTabsId}-passport-panel`}
+            aria-selected={docTab === 'passport'}
+            tabIndex={docTab === 'passport' ? 0 : -1}
+            onClick={() => setDocTab('passport')}
+            onKeyDown={onDocTabKeyDown}
+          >
+            Паспорт
+          </button>
+        </div>
+      )}
+
+      <div className={'portrait-layout' + (embedded ? ' has-doc-tabs' : '')}>
+        <aside
+          className="portrait-passport"
+          role={embedded ? 'tabpanel' : undefined}
+          id={embedded ? `${documentTabsId}-passport-panel` : undefined}
+          aria-labelledby={embedded ? `${documentTabsId}-passport-tab` : 'passport-title'}
+          hidden={embedded && docTab !== 'passport'}
+        >
           <ChapterTag id="passport-title">Паспорт</ChapterTag>
           <div className="passport-rows">
             {passportGroups.map((group) => (
@@ -690,7 +739,13 @@ export function PortraitDocument({
           </div>
         </aside>
 
-        <div className="portrait-body">
+        <div
+          className="portrait-body"
+          role={embedded ? 'tabpanel' : undefined}
+          id={embedded ? `${documentTabsId}-reading-panel` : undefined}
+          aria-labelledby={embedded ? `${documentTabsId}-reading-tab` : undefined}
+          hidden={embedded && docTab !== 'reading'}
+        >
           <section className="portrait-synthesis" aria-labelledby="synthesis-title">
             <ChapterTag id="synthesis-title">Один портрет</ChapterTag>
             <p className="portrait-intro">{portrait.intro}</p>
