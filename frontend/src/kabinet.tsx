@@ -408,6 +408,7 @@ export function Kabinet({
                 type="email"
                 value={profileEmail}
                 onChange={(event) => setProfileEmail(event.target.value)}
+                onBlur={() => { if (editingField === 'email') { void saveEmail(); setEditingField(null) } }}
                 readOnly={editingField !== 'email'}
                 autoComplete="email"
                 maxLength={254}
@@ -438,6 +439,7 @@ export function Kabinet({
                 type="tel"
                 value={profilePhone}
                 onChange={(event) => setProfilePhone(event.target.value)}
+                onBlur={() => { if (editingField === 'phone') { void savePhone(); setEditingField(null) } }}
                 readOnly={editingField !== 'phone'}
                 autoComplete="tel"
                 maxLength={32}

@@ -412,6 +412,27 @@ export function PortraitForm({
   const nameReady = name.trim().length >= 2
 
   useEffect(() => {
+    if (!sentence) return
+    if (!name.trim()) return
+    try {
+      localStorage.setItem(
+        'forma.request.v1',
+        JSON.stringify({
+          name,
+          nameLatin,
+          birthDate,
+          birthTime,
+          place: selectedPlace,
+          timeAccuracy,
+          consent,
+        }),
+      )
+    } catch {
+      // ignore
+    }
+  }, [sentence, name, nameLatin, birthDate, birthTime, selectedPlace, timeAccuracy, consent])
+
+  useEffect(() => {
     if (!sentence || initial?.name) return
     const timer = window.setTimeout(() => {
       nameRef.current?.focus({ preventScroll: true })

@@ -29,6 +29,15 @@ export function OrderFlow({
   }, [initialDraft])
 
   useEffect(() => {
+    if (!draft) return
+    try {
+      localStorage.setItem('forma.request.v1', JSON.stringify(draft))
+    } catch {
+      // ignore storage failures
+    }
+  }, [draft])
+
+  useEffect(() => {
     if (entitlement === 'extended') setPlan('extended')
   }, [entitlement])
 

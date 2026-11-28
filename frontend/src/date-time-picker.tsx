@@ -217,7 +217,6 @@ function PickerLayer({
     originX: 24,
     originY: "0%",
     side: "below" as "below" | "above",
-    maxHeight: null as number | null,
   })
 
   useLayoutEffect(() => {
@@ -244,8 +243,6 @@ function PickerLayer({
       const aboveSpace = rect.top - safeTop - 8
       const openBelow = belowSpace >= height || belowSpace >= aboveSpace
       const top = openBelow ? rect.bottom + 8 : Math.max(safeTop, rect.top - height - 8)
-      const available = openBelow ? belowSpace : Math.max(0, rect.top - top - 8)
-      const maxHeight = available < height - 1 ? Math.max(0, available) : null
       const originX = Math.min(Math.max(rect.left + rect.width / 2 - left, 24), Math.max(24, width - 24))
       setPosition({
         ready: true,
@@ -254,7 +251,6 @@ function PickerLayer({
         originX,
         originY: openBelow ? "0%" : "100%",
         side: openBelow ? "below" : "above",
-        maxHeight,
       })
     }
     update()
@@ -264,12 +260,9 @@ function PickerLayer({
     }
     window.addEventListener("resize", update)
     window.addEventListener("scroll", onScroll, true)
-    const observer = new ResizeObserver(update)
-    if (panelRef.current) observer.observe(panelRef.current)
     return () => {
       window.removeEventListener("resize", update)
       window.removeEventListener("scroll", onScroll, true)
-      observer.disconnect()
     }
   }, [anchorRef, open, panelRef])
 
@@ -352,7 +345,6 @@ function PickerLayer({
             : {
                 top: position.top,
                 left: position.left,
-                maxHeight: position.maxHeight ?? undefined,
                 transformOrigin: `${position.originX}px ${position.originY}`,
               }
         }

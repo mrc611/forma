@@ -69,12 +69,11 @@ function readDraft(): PortraitDraft | null {
     const value = JSON.parse(raw) as Partial<PortraitDraft> & { approximate?: boolean }
     if (
       typeof value?.name !== 'string' ||
-      typeof value.birthDate !== 'string' ||
-      !value.name.trim() ||
-      !value.birthDate
+      !value.name.trim()
     ) {
       return null
     }
+    const birthDate = typeof value.birthDate === 'string' ? value.birthDate : ''
     const place = value.place
     const validPlace =
       place &&
@@ -98,7 +97,7 @@ function readDraft(): PortraitDraft | null {
     return {
       name: value.name,
       nameLatin: typeof value.nameLatin === 'string' ? value.nameLatin : '',
-      birthDate: value.birthDate,
+      birthDate: birthDate,
       birthTime: typeof value.birthTime === 'string' ? value.birthTime : '',
       place: validPlace,
       timeAccuracy,
