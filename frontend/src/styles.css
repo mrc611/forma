@@ -3833,13 +3833,13 @@ body.picker-open {
 }
 
 .provider-badge.is-yandex {
-  background: var(--signal);
-  color: var(--pine);
+  background: #fc3f1d;
+  color: #ffffff;
 }
 
 .provider-badge.is-vk {
-  background: var(--signal);
-  color: var(--pine);
+  background: #0077ff;
+  color: #ffffff;
 }
 
 .provider-badge.is-telegram {

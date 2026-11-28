@@ -424,7 +424,7 @@ export default function App() {
         <header className="topbar">
           <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
             <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
-            <span className="brand-name">forma</span>
+            <span className="brand-name">Forma</span>
           </button>
           <nav className="topnav" aria-label="Основная навигация">
             <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
@@ -440,7 +440,9 @@ export default function App() {
               aria-label={user ? 'Кабинет' : 'Войти'}
             >
               <span className="account-icon"><UserRound size={16} aria-hidden="true" /></span>
-              <span className="account-label">{user ? 'Кабинет' : 'Войти'}</span>
+              <span className="account-label">
+                {user ? (result?.subject?.name || user.email.split('@')[0]) : 'Войти'}
+              </span>
             </button>
             <button className="topbar-cta" type="button" onClick={startNew}>
               Собрать портрет <ArrowRight size={15} aria-hidden="true" />
