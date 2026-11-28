@@ -387,11 +387,6 @@ export function Kabinet({
 
   const renderProfileSection = () => (
     <section className="kabinet-section" id="kabinet-panel-profile" role="tabpanel" aria-labelledby="kabinet-tab-profile" hidden={activeSidebar !== 'profile'}>
-      <div className="section-head">
-        <p className="eyebrow">Профиль</p>
-        <h2>Личные данные</h2>
-      </div>
-
       {profileMessage && (
         <p className="inline-alert kabinet-message" role="status">{profileMessage}</p>
       )}
@@ -482,10 +477,6 @@ export function Kabinet({
 
   const renderSecuritySection = () => (
     <section className="kabinet-section" id="kabinet-panel-security" role="tabpanel" aria-labelledby="kabinet-tab-security" hidden={activeSidebar !== 'security'}>
-      <div className="section-head">
-        <p className="eyebrow">Безопасность</p>
-        <h2>Настройки безопасности</h2>
-      </div>
       <div className="empty-card">
         <p>Раздел в разработке. Здесь будет смена пароля, двухфакторная аутентификация и управление сессиями.</p>
       </div>
@@ -494,10 +485,6 @@ export function Kabinet({
 
   const renderSettingsSection = () => (
     <section className="kabinet-section" id="kabinet-panel-settings" role="tabpanel" aria-labelledby="kabinet-tab-settings" hidden={activeSidebar !== 'settings'}>
-      <div className="section-head">
-        <p className="eyebrow">Настройки</p>
-        <h2>Настройки приложения</h2>
-      </div>
       <div className="empty-card">
         <p>Раздел в разработке. Здесь будут настройки уведомлений, темы, языка и экспорта данных.</p>
       </div>
