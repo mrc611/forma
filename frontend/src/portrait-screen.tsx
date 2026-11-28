@@ -113,19 +113,35 @@ function SourceTag({ system, label }: { system?: string; label?: string }) {
   )
 }
 
+const SOURCE_ORDER = ['numerology', 'astrology', 'design']
+
+function systemsOf(items: { system?: string }[]): string[] {
+  return SOURCE_ORDER.filter((system) => items.some((item) => item.system === system))
+}
+
+function SourceLine({ systems }: { systems: string[] }) {
+  if (!systems.length) return null
+  return (
+    <p className="source-line">
+      <span>Источники</span>
+      {systems.map((system) => <SourceTag system={system} key={system} />)}
+    </p>
+  )
+}
+
 function ClaimList({ claims }: { claims: PortraitClaim[] }) {
   if (!claims.length) return null
   return (
-    <ul className="claim-list">
-      {claims.map((claim, index) => (
-        <li key={(claim.key ?? claim.text.slice(0, 24)) + '-' + index}>
-          <p>{claim.text}</p>
-          {(claim.system || claim.system_label) && (
-            <SourceTag system={claim.system} label={claim.system_label} />
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <SourceLine systems={systemsOf(claims)} />
+      <ul className="claim-list">
+        {claims.map((claim, index) => (
+          <li key={(claim.key ?? claim.text.slice(0, 24)) + '-' + index}>
+            <p>{claim.text}</p>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -219,11 +235,11 @@ function Sphere({ theme, defaultOpen = false }: { theme: PortraitTheme; defaultO
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>{theme.title}</summary>
+      <SourceLine systems={systemsOf(theme.blocks)} />
       <ul className="sphere-claims">
         {theme.blocks.map((block) => (
           <li className="sphere-claim" key={block.key}>
             <p>{block.text}</p>
-            <SourceTag system={block.system} />
           </li>
         ))}
       </ul>
@@ -468,9 +484,6 @@ export function PortraitDocument({
   const isFree = plan === 'free'
   const accuracy = accuracyOf(result)
   const city = subject?.place_label
-  const activeSources = ['numerology', 'astrology', 'design'].filter(
-    (system) => system === 'numerology' || (system === 'astrology' && astrology) || (system === 'design' && design),
-  )
   const preview = portrait.free_preview
   const previewSections = [
     { id: 'essence', title: 'Суть', claims: preview.essence ?? [] },
@@ -585,10 +598,6 @@ export function PortraitDocument({
           <section className="portrait-synthesis" aria-labelledby="synthesis-title">
             <ChapterTag id="synthesis-title">Один портрет</ChapterTag>
             <p className="portrait-intro">{portrait.intro}</p>
-            <div className="source-legend" aria-label="Источники портрета">
-              <span>Источники</span>
-              {activeSources.map((system) => <SourceTag system={system} key={system} />)}
-            </div>
             {sections.map((section) => (
               <section className="reading-block" key={section.id}>
                 <SubTag>{section.title}</SubTag>
@@ -619,6 +628,9 @@ export function PortraitDocument({
 
           <section className="portrait-spheres" aria-labelledby="spheres-title">
             <ChapterTag id="spheres-title">Сферы жизни</ChapterTag>
+            <p className="portrait-section-lead">
+              Те же темы, но в конкретных ситуациях: как вы действуете, решаете и общаетесь.
+            </p>
             {isFree ? (
               <p className="portrait-note">Сферы жизни откроются в полном портрете.</p>
             ) : (
@@ -632,6 +644,10 @@ export function PortraitDocument({
 
           <section className="portrait-systems" aria-labelledby="systems-title">
             <ChapterTag id="systems-title">По системам</ChapterTag>
+            <p className="portrait-section-lead">
+              Откуда взялись выводы. Переключайтесь между системами — вкладки остаются под рукой
+              при прокрутке.
+            </p>
             {isFree ? (
               <div className="portrait-systems-locked">
                 <p>

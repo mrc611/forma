@@ -5091,20 +5091,29 @@ body.picker-open {
   color: var(--pine);
 }
 
-.source-legend {
+.source-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin-top: 16px;
-  font-size: 11px;
+  margin: 6px 0 8px;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--pine-72);
+  color: var(--pine-56);
 }
 
-.source-legend > span:first-child {
+.source-line > span:first-child {
   margin-right: 2px;
+}
+
+.source-line .source-tag {
+  min-height: 20px;
+  padding: 2px 7px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: none;
 }
 
 .source-tag {
@@ -5161,8 +5170,7 @@ body.picker-open {
 .claim-list li {
   display: grid;
   justify-items: start;
-  gap: 7px;
-  padding: 13px 0;
+  padding: 11px 0;
   border-top: 1px solid var(--pine-12);
 }
 
@@ -5224,6 +5232,7 @@ body.picker-open {
 
 .portrait-systems {
   padding-top: clamp(28px, 5vw, 42px);
+  scroll-margin-top: calc(var(--header-h) + 16px);
 }
 
 .portrait-section-lead {
@@ -5637,8 +5646,8 @@ body.picker-open {
 
 .portrait-segmented {
   position: sticky;
-  top: 0;
-  z-index: 5;
+  top: calc(var(--header-h) + env(safe-area-inset-top) + 8px);
+  z-index: 12;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
@@ -5647,6 +5656,7 @@ body.picker-open {
   border: 1px solid var(--pine-18);
   border-radius: 999px;
   background: var(--paper-raised);
+  box-shadow: 0 12px 24px -18px rgba(1, 50, 48, 0.7);
 }
 
 .portrait-segmented button {
