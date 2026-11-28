@@ -423,7 +423,7 @@ export default function App() {
       {!focused ? (
         <header className="topbar">
           <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
-            <span className="brand-mark" aria-hidden="true">f</span>
+            <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
             <span className="brand-name">forma</span>
           </button>
           <nav className="topnav" aria-label="Основная навигация">
@@ -455,7 +455,7 @@ export default function App() {
         <footer className="footer">
           <div className="footer-top">
             <div className="footer-brand">
-              <span className="brand-mark" aria-hidden="true">f</span>
+              <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
               <p>Портрет, в котором три системы говорят об одном человеке.</p>
             </div>
             <nav className="footer-nav" aria-label="Ссылки в подвале">

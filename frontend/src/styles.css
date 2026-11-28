@@ -230,17 +230,11 @@ input {
 }
 
 .brand-mark {
-  display: inline-grid;
-  place-items: center;
+  display: inline-block;
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--pine);
-  color: var(--paper);
-  font-family: var(--serif);
-  font-size: 19px;
-  line-height: 1;
-  padding-bottom: 2px;
+  object-fit: cover;
 }
 
 .brand-name {
@@ -3844,8 +3838,8 @@ body.picker-open {
 }
 
 .provider-badge.is-vk {
-  background: var(--pine);
-  color: var(--paper);
+  background: var(--signal);
+  color: var(--pine);
 }
 
 .provider-badge.is-telegram {

@@ -443,22 +443,24 @@ export function AuthSheet({
                   )}
                 </label>
               )}
-              <label className="field-group">
-                <span className="field-label">
-                  {intent === 'register' ? 'Придумайте пароль' : 'Пароль'}
-                </span>
-                <span className="input-wrap">
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    autoComplete={intent === 'register' ? 'new-password' : 'current-password'}
-                    placeholder={intent === 'register' ? 'Не короче 8 символов' : 'Пароль от аккаунта'}
-                    minLength={intent === 'register' ? 8 : undefined}
-                    required
-                  />
-                </span>
-              </label>
+              {!(intent === 'login' && mode === 'phone') && (
+                <label className="field-group">
+                  <span className="field-label">
+                    {intent === 'register' ? 'Придумайте пароль' : 'Пароль'}
+                  </span>
+                  <span className="input-wrap">
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      autoComplete={intent === 'register' ? 'new-password' : 'current-password'}
+                      placeholder={intent === 'register' ? 'Не короче 8 символов' : 'Пароль от аккаунта'}
+                      minLength={intent === 'register' ? 8 : undefined}
+                      required
+                    />
+                  </span>
+                </label>
+              )}
               {intent === 'register' && (
                 <label className="field-group">
                   <span className="field-label">Повторите пароль</span>
