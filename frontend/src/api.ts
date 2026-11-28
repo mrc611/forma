@@ -50,8 +50,20 @@ export async function fetchSession(): Promise<SessionUser | null> {
   return payload.user
 }
 
-export async function login(email: string, password: string): Promise<SessionUser> {
+export async function login(identifier: string, password: string): Promise<SessionUser> {
   const response = await fetch('/api/auth/login', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ identifier, password }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function register(email: string, password: string): Promise<SessionUser> {
+  const response = await fetch('/api/auth/register', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

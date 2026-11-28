@@ -29,6 +29,16 @@ class AuthStoreTests(unittest.TestCase):
             store.delete_session(token)
             self.assertIsNone(store.user_for_session(token))
 
+    def test_phone_can_be_used_as_a_login_alias(self) -> None:
+        with tempfile.TemporaryDirectory() as tempdir:
+            store = AuthStore(Path(tempdir) / "auth.sqlite3")
+            user = store.create_user("mark@example.com", "Tpmndf123", "+7 (999) 123-45-67")
+            self.assertEqual(user.phone, "+79991234567")
+            self.assertIsNotNone(store.authenticate("8 999 123-45-67", "Tpmndf123"))
+            self.assertIsNotNone(store.authenticate("+7 999 123 45 67", "Tpmndf123"))
+            self.assertIsNone(store.authenticate("+7 999 123 45 67", "wrong-password"))
+            self.assertIsNone(store.authenticate("+7 999 000 00 00", "Tpmndf123"))
+
     def test_password_reset_revokes_existing_sessions(self) -> None:
         with tempfile.TemporaryDirectory() as tempdir:
             store = AuthStore(Path(tempdir) / "auth.sqlite3")
@@ -68,7 +78,7 @@ class AuthApiTests(unittest.TestCase):
         reset_auth_store_for_tests()
         self.app = create_app()
         self.store = AuthStore(Path(self.tempdir.name) / "auth.sqlite3")
-        self.store.ensure_user("markazhusin@gmail.com", "Tpmndf123")
+        self.store.ensure_user("markazhusin@gmail.com", "Tpmndf123", phone="+7 (999) 123-45-67")
 
     def tearDown(self) -> None:
         reset_auth_store_for_tests()
@@ -106,6 +116,53 @@ class AuthApiTests(unittest.TestCase):
                 self.assertEqual(logout.status_code, 200, logout.text)
                 after = await client.get("/auth/me")
                 self.assertEqual(after.status_code, 401)
+
+        asyncio.run(flow())
+
+    def test_register_creates_an_account_and_session(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                created = await client.post(
+                    "/auth/register",
+                    json={"email": "new@example.com", "password": "Tpmndf123"},
+                )
+                self.assertEqual(created.status_code, 201, created.text)
+                self.assertEqual(created.json()["user"]["email"], "new@example.com")
+                self.assertIn("forma_session=", created.headers["set-cookie"])
+
+                me = await client.get("/auth/me")
+                self.assertEqual(me.status_code, 200, me.text)
+                self.assertEqual(me.json()["user"]["email"], "new@example.com")
+
+                duplicate = await client.post(
+                    "/auth/register",
+                    json={"email": "NEW@example.com", "password": "Tpmndf123"},
+                )
+                self.assertEqual(duplicate.status_code, 400)
+                self.assertIn("уже существует", duplicate.json()["detail"])
+
+        asyncio.run(flow())
+
+    def test_login_by_phone_identifier(self) -> None:
+        async def flow() -> None:
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+            ) as client:
+                login = await client.post(
+                    "/auth/login",
+                    json={"identifier": "8 (999) 123-45-67", "password": "Tpmndf123"},
+                )
+                self.assertEqual(login.status_code, 200, login.text)
+                self.assertEqual(login.json()["user"]["phone"], "+79991234567")
+
+                bad = await client.post(
+                    "/auth/login",
+                    json={"identifier": "8 (999) 000-00-00", "password": "Tpmndf123"},
+                )
+                self.assertEqual(bad.status_code, 401)
+                self.assertEqual(bad.json()["detail"], "Неверный телефон или пароль.")
 
         asyncio.run(flow())
 

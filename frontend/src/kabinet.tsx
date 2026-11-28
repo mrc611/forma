@@ -1,38 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
+import { ArrowUpRight, Download, FileText, LogOut, ShieldCheck, Trash2 } from 'lucide-react'
 import {
-  ArrowRight,
-  ArrowUpRight,
-  Download,
-  FileText,
-  LoaderCircle,
-  LogOut,
-  Plus,
-  ShieldCheck,
-  Trash2,
-} from 'lucide-react'
-import {
+  createPortrait,
   deleteAccount,
   deletePortrait,
   downloadPortraitPdf,
   exportAccount,
-  fetchAccount,
   fetchPortrait,
   listPortraits,
+  savePortrait,
 } from './api'
-import type { PortraitResult, PortraitSummary, SessionUser } from './types'
-
-const LEVEL_LABEL: Record<string, string> = {
-  basic: 'базовый',
-  extended: 'расширенный',
-}
-
-const TYPE_LABEL: Record<string, string> = {
-  generator: 'Генератор',
-  manifesting_generator: 'Манифестирующий генератор',
-  manifestor: 'Манифестор',
-  projector: 'Проектор',
-  reflector: 'Рефлектор',
-}
+import { PortraitDocument } from './portrait-screen'
+import { OrderFlow } from './order-flow'
+import { toBirthInput } from './portrait-form'
+import { storePendingOrder } from './order-storage'
+import type {
+  PortraitDraft,
+  PortraitPlan,
+  PortraitResult,
+  PortraitSummary,
+} from './types'
 
 function formatDate(value: string) {
   try {
@@ -55,39 +42,55 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 export function Kabinet({
-  user,
   refreshKey,
+  draft,
+  onDraftClear,
+  onCreated,
   onOpen,
-  onNew,
+  onCheckout,
   onLogout,
   onDeleted,
 }: {
-  user: SessionUser
   refreshKey: number
-  onOpen: (result: PortraitResult) => void
-  onNew: () => void
+  draft: PortraitDraft | null
+  onDraftClear: () => void
+  onCreated: (result: PortraitResult, id?: string) => void
+  onOpen: (result: PortraitResult, id?: string) => void
+  onCheckout: () => void
   onLogout: () => Promise<void>
   onDeleted: () => void
 }) {
   const [items, setItems] = useState<PortraitSummary[]>([])
-  const [count, setCount] = useState(0)
-  const [sessionDays, setSessionDays] = useState(30)
-  const [storageReady, setStorageReady] = useState(true)
+  const [latest, setLatest] = useState<PortraitResult | null>(null)
+  const [latestId, setLatestId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [rowBusy, setRowBusy] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState<'export' | 'delete' | 'logout' | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [flowKey, setFlowKey] = useState(0)
+  const [upgradeDraft, setUpgradeDraft] = useState<PortraitDraft | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const [account, portraits] = await Promise.all([fetchAccount(), listPortraits()])
+      const portraits = await listPortraits()
       setItems(portraits)
-      setCount(account.portraits)
-      setSessionDays(account.session_days || 30)
-      setStorageReady(account.storage_ready)
+      if (portraits[0]) {
+        try {
+          const result = await fetchPortrait(portraits[0].id)
+          setLatest(result)
+          setLatestId(portraits[0].id)
+        } catch {
+          setLatest(null)
+          setLatestId(null)
+        }
+      } else {
+        setLatest(null)
+        setLatestId(null)
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось открыть кабинет.')
     } finally {
@@ -99,12 +102,87 @@ export function Kabinet({
     void load()
   }, [load, refreshKey])
 
+  const calculate = async (next: PortraitDraft, plan: PortraitPlan) => {
+    setCreating(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await createPortrait(toBirthInput(next))
+      const withOrder: PortraitResult = {
+        ...result,
+        order: { plan, created_at: new Date().toISOString() },
+      }
+      const saved = await savePortrait(withOrder)
+      onDraftClear()
+      setUpgradeDraft(null)
+      onCreated(withOrder, saved.id)
+      setLatest(withOrder)
+      setLatestId(saved.id)
+      setFlowKey((current) => current + 1)
+      setMessage('Портрет готов и сохранён в кабинете.')
+      try {
+        setItems(await listPortraits())
+      } catch {
+        // The fresh portrait is already shown; the list can refresh later.
+      }
+      window.setTimeout(() => {
+        document.getElementById('kabinet-portrait')?.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          block: 'start',
+        })
+      }, 120)
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const checkout = (next: PortraitDraft, plan: PortraitPlan) => {
+    if (plan === 'free') return
+    storePendingOrder({
+      draft: next,
+      plan,
+      created_at: new Date().toISOString(),
+    })
+    onCheckout()
+  }
+
+  const startUpgrade = () => {
+    const subject = latest?.subject
+    if (!subject) return
+    const place =
+      subject.latitude != null && subject.longitude != null && subject.tz_id
+        ? {
+            label: subject.place_label ?? '',
+            lat: subject.latitude,
+            lon: subject.longitude,
+            tz_id: subject.tz_id,
+            place_id: '',
+          }
+        : null
+    setUpgradeDraft({
+      name: subject.name,
+      nameLatin: subject.name_latin ?? '',
+      birthDate: subject.birth_date,
+      birthTime: subject.birth_time ?? '',
+      place,
+      timeAccuracy: subject.time_accuracy,
+      consent: true,
+    })
+    setFlowKey((current) => current + 1)
+    window.setTimeout(() => {
+      document.getElementById('order-progress')?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'start',
+      })
+    }, 80)
+  }
+
   const openPortrait = async (summary: PortraitSummary) => {
     setRowBusy(summary.id)
     setError('')
     try {
       const result = await fetchPortrait(summary.id)
-      onOpen(result)
+      onOpen(result, summary.id)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось открыть портрет.')
     } finally {
@@ -117,7 +195,7 @@ export function Kabinet({
     setError('')
     try {
       const blob = await downloadPortraitPdf(summary.id)
-      saveBlob(blob, `forma-portrait-${summary.id}.pdf`)
+      saveBlob(blob, 'forma-portrait-' + summary.id + '.pdf')
       setMessage('PDF скачан.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось скачать PDF.')
@@ -133,7 +211,10 @@ export function Kabinet({
     try {
       await deletePortrait(summary.id)
       setItems((current) => current.filter((item) => item.id !== summary.id))
-      setCount((current) => Math.max(0, current - 1))
+      if (latestId === summary.id) {
+        setLatest(null)
+        setLatestId(null)
+      }
       setMessage('Портрет удалён.')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось удалить портрет.')
@@ -175,157 +256,95 @@ export function Kabinet({
   return (
     <main className="kabinet">
       <header className="kabinet-head">
-        <p className="eyebrow">
-          <span className="eyebrow-dot" aria-hidden="true" />
-          Личный кабинет
-        </p>
-        <h1>Ваши портреты</h1>
-        <p className="kabinet-email">{user.email}</p>
-        <div className="kabinet-stats">
-          <div>
-            <strong>{count}</strong>
-            <span>сохранено</span>
-          </div>
-          <div>
-            <strong>{sessionDays} дн.</strong>
-            <span>сессия</span>
-          </div>
-          <div>
-            <strong>{storageReady ? 'шифр' : '—'}</strong>
-            <span>хранение</span>
-          </div>
-        </div>
-      </header>
+            <p className="eyebrow">Личный кабинет</p>
+            <h1>Ваш портрет</h1>
+            <p className="kabinet-lede">
+              Заполните данные, проверьте их и выберите формат.
+            </p>
+          </header>
 
-      {loading ? (
-        <p className="kabinet-state">
-          <LoaderCircle className="spin" size={18} aria-hidden="true" /> Открываем кабинет…
-        </p>
-      ) : items.length === 0 ? (
-        <div className="empty-card">
-          <FileText size={22} aria-hidden="true" />
-          <h2>Пока пусто</h2>
-          <p>Соберите первый портрет — он появится здесь и будет доступен в PDF.</p>
-          <button className="btn btn-primary" type="button" onClick={onNew}>
-            <Plus size={17} /> Собрать портрет
-          </button>
-        </div>
-      ) : (
-        <ul className="portrait-list">
-          {items.map((summary) => (
-            <li key={summary.id} className="portrait-row">
-              <button
-                className="portrait-open"
-                type="button"
-                onClick={() => void openPortrait(summary)}
-                disabled={rowBusy === summary.id}
-              >
-                <span className="portrait-date">{formatDate(summary.created_at)}</span>
-                <strong>{summary.name ?? 'Портрет'}</strong>
-                <small>
-                  {LEVEL_LABEL[summary.level] ?? summary.level}
-                  {summary.design_type ? ` · ${TYPE_LABEL[summary.design_type] ?? summary.design_type}` : ''}
-                  {summary.sun_sign ? ` · ${summary.sun_sign}` : ''}
-                </small>
-              </button>
-              <div className="portrait-tools">
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Скачать PDF"
-                  onClick={() => void download(summary)}
-                  disabled={rowBusy === summary.id}
-                >
-                  {rowBusy === summary.id ? (
-                    <LoaderCircle className="spin" size={18} />
-                  ) : (
-                    <Download size={18} />
-                  )}
+      <OrderFlow
+                key={flowKey}
+                initialDraft={upgradeDraft ?? draft}
+                busy={creating}
+                error={error}
+                onSubmit={calculate}
+                onCheckout={checkout}
+              />
+
+              {message && (
+                <p className="inline-alert kabinet-message" role="status">
+                  <ShieldCheck size={16} aria-hidden="true" /> {message}
+                </p>
+              )}
+              {loading && <p className="kabinet-loading">Загружаем сохранённые портреты…</p>}
+
+              {latest && (
+                <section className="kabinet-portrait" id="kabinet-portrait" aria-labelledby="saved-portrait-title">
+                  <div className="kabinet-portrait-head">
+                    <div>
+                      <p className="eyebrow">Готовый портрет</p>
+                      <h2 id="saved-portrait-title">{latest.subject?.name || latest.numerology.primary_writing}</h2>
+                    </div>
+                    <div className="kabinet-portrait-actions">
+                      <button className="btn btn-quiet" type="button" onClick={() => onOpen(latest, latestId ?? undefined)}>
+                        Открыть полностью <ArrowUpRight size={16} aria-hidden="true" />
+                      </button>
+                      {latestId && (
+                        <button className="icon-button" type="button" onClick={() => void download({ id: latestId } as PortraitSummary)} aria-label="Скачать PDF">
+                          <Download size={18} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <PortraitDocument result={latest} embedded onUpgrade={startUpgrade} />
+                </section>
+              )}
+
+              {items.length > 1 && (
+                <section className="kabinet-history" aria-labelledby="history-title">
+                  <div className="section-head">
+                    <div>
+                      <p className="eyebrow">Архив</p>
+                      <h2 id="history-title">Другие портреты</h2>
+                    </div>
+                  </div>
+                  <ul className="portrait-list">
+                    {items.map((item) => (
+                      <li className="portrait-row" key={item.id}>
+                        <button className="portrait-open" type="button" onClick={() => void openPortrait(item)} disabled={rowBusy === item.id}>
+                          <span className="portrait-date">{formatDate(item.created_at)}</span>
+                          <strong>{item.title}</strong>
+                          <small>{item.design_type ?? item.sun_sign ?? 'Портрет'}</small>
+                        </button>
+                        <div className="portrait-tools">
+                          <button className="icon-button" type="button" onClick={() => void download(item)} disabled={rowBusy === item.id} aria-label="Скачать PDF">
+                            <FileText size={17} aria-hidden="true" />
+                          </button>
+                          <button className="icon-button" type="button" onClick={() => void remove(item)} disabled={rowBusy === item.id} aria-label="Удалить портрет">
+                            <Trash2 size={17} aria-hidden="true" />
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              <footer className="kabinet-account">
+                <div className="kabinet-account-links">
+                  <button className="link-button" type="button" onClick={() => void exportAll()} disabled={actionBusy === 'export'}>
+                    Скачать все данные
+                  </button>
+                  <button className="link-button is-danger" type="button" onClick={() => void removeAccount()} disabled={actionBusy === 'delete'}>
+                    Удалить аккаунт
+                  </button>
+                </div>
+                <button className="btn btn-quiet" type="button" onClick={() => void onLogout()} disabled={actionBusy === 'logout'}>
+                  <LogOut size={16} aria-hidden="true" /> Выйти
                 </button>
-                <button
-                  className="icon-button is-danger"
-                  type="button"
-                  aria-label="Удалить портрет"
-                  onClick={() => void remove(summary)}
-                  disabled={rowBusy === summary.id}
-                >
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              </footer>
 
-      {!loading && items.length > 0 && (
-        <button className="btn btn-outline btn-block" type="button" onClick={onNew}>
-          <Plus size={17} /> Новый портрет
-        </button>
-      )}
-
-      {error && (
-        <p className="inline-alert" role="alert">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className="inline-note" role="status">
-          <ShieldCheck size={16} aria-hidden="true" /> {message}
-        </p>
-      )}
-
-      <section className="kabinet-data" aria-labelledby="data-title">
-        <h2 id="data-title">Данные и доступ</h2>
-        <p>
-          Портреты зашифрованы на сервере. Выгрузка отдаёт всё содержимое одним JSON, удаление
-          аккаунта стирает портреты и закрывает все сессии.
-        </p>
-        <div className="data-actions">
-          <button
-            className="btn btn-outline"
-            type="button"
-            onClick={() => void exportAll()}
-            disabled={actionBusy === 'export'}
-          >
-            {actionBusy === 'export' ? <LoaderCircle className="spin" size={17} /> : <Download size={17} />}
-            Выгрузить данные
-          </button>
-          <button
-            className="btn btn-quiet"
-            type="button"
-            onClick={() => {
-              setActionBusy('logout')
-              void onLogout().finally(() => setActionBusy(null))
-            }}
-            disabled={actionBusy === 'logout'}
-          >
-            <LogOut size={17} /> Выйти
-          </button>
-        </div>
-        <button className="danger-link" type="button" onClick={() => void removeAccount()}>
-          <Trash2 size={15} aria-hidden="true" /> Удалить аккаунт и все портреты
-        </button>
-      </section>
-
-      <section className="kabinet-session" aria-label="Безопасность">
-        <ShieldCheck size={18} aria-hidden="true" />
-        <div>
-          <strong>Сессия и приватность</strong>
-          <p>
-            Вход открывает cookie-сессию на {sessionDays} дней. Данные рождения не публикуются и не
-            передаются третьим лицам.
-          </p>
-        </div>
-        <ArrowRight size={16} aria-hidden="true" />
-      </section>
-
-      <p className="kabinet-foot">
-        Вы вошли как {user.email}. <button type="button" className="link-button" onClick={onNew}>Собрать новый портрет</button>
-      </p>
-      <p className="kabinet-foot-muted">
-        <ArrowUpRight size={14} aria-hidden="true" /> Портрет доступен только после входа в этот
-        аккаунт.
-      </p>
     </main>
   )
 }

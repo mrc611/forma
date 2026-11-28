@@ -227,6 +227,30 @@ def test_portrait_word_count_is_within_the_required_range() -> None:
     assert 400 <= portrait["word_count"] <= 600, portrait["word_count"]
 
 
+def test_numerology_reading_covers_each_role() -> None:
+    portrait = build_portrait(numerology=_numerology(), natal=_natal(), chart=_chart())
+    reading = portrait["numerology_reading"]
+    assert [item["role"] for item in reading] == [
+        "life_path",
+        "birthday_number",
+        "personal_year",
+        "expression",
+        "soul_urge",
+        "personality",
+    ]
+    assert reading[0]["summary"].startswith("Ваш жизненный путь в нумерологии — число 5.")
+    assert all(item["strength"] and item["growth"] and item["experiment"] for item in reading)
+
+
+def test_natal_reading_covers_sun_moon_and_ascendant() -> None:
+    portrait = build_portrait(numerology=_numerology(), natal=_natal(), chart=_chart())
+    reading = portrait["natal_reading"]
+    assert [item["body"] for item in reading] == ["sun", "moon", "ascendant"]
+    assert reading[0]["title"] == "Солнце в Тельце"
+    assert reading[2]["title"].startswith("Асцендент в ")
+    assert all(item["summary"] and item["strength"] for item in reading)
+
+
 def test_free_preview_keeps_only_the_free_part() -> None:
     portrait = build_portrait(numerology=_numerology(), natal=_natal(), chart=_chart())
     preview = portrait["free_preview"]

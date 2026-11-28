@@ -242,6 +242,170 @@ def _word_count(parts: list[str]) -> int:
     return sum(len(part.split()) for part in parts)
 
 
+NUMEROLOGY_READING_ROLES: tuple[tuple[str, str], ...] = (
+    ("life_path", "Жизненный путь"),
+    ("expression", "Выражение"),
+    ("soul_urge", "Стремление души"),
+    ("personality", "Личность"),
+)
+
+SIGN_PREPOSITIONAL = {
+    "aries": "Овне",
+    "taurus": "Тельце",
+    "gemini": "Близнецах",
+    "cancer": "Раке",
+    "leo": "Льве",
+    "virgo": "Деве",
+    "libra": "Весах",
+    "scorpio": "Скорпионе",
+    "sagittarius": "Стрельце",
+    "capricorn": "Козероге",
+    "aquarius": "Водолее",
+    "pisces": "Рыбах",
+}
+
+
+def _sign_prepositional(sign: dict[str, Any]) -> str:
+    key = str(sign.get("sign") or "")
+    return SIGN_PREPOSITIONAL.get(key, str(sign.get("sign_name") or key))
+
+
+def numerology_reading(numerology: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Собрать короткий разбор чисел из тех же блоков, что и синтез.
+
+    Основной портрет остаётся 400–600 слов, а этот слой даёт каждому числу
+    отдельный абзац: суть, сильную сторону, зону роста и эксперимент.
+    """
+    if not numerology:
+        return []
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def add(role: str, title: str, number: Any, lead: str) -> None:
+        if not isinstance(number, int):
+            return
+        block = get_block(f"num.{number}")
+        if block is None or role in seen:
+            return
+        seen.add(role)
+        items.append(
+            {
+                "key": block.key,
+                "role": role,
+                "title": f"{title} · {number}",
+                "number": number,
+                "summary": f"{lead} {block.summary}".strip(),
+                "strength": block.strength,
+                "growth": block.growth,
+                "experiment": block.experiment,
+                "tags": list(block.tags),
+            }
+        )
+
+    life_path = (numerology.get("life_path") or {}).get("value")
+    add(
+        "life_path",
+        "Жизненный путь",
+        life_path,
+        NUMEROLOGY_PREFIXES["life_path"].format(value=life_path) if life_path else "",
+    )
+
+    birthday = (numerology.get("birthday_number") or {}).get("value")
+    add(
+        "birthday_number",
+        "День рождения",
+        birthday,
+        f"Число дня рождения {birthday} — врождённый ресурс." if birthday else "",
+    )
+
+    year = (numerology.get("personal_year") or {}).get("value")
+    add(
+        "personal_year",
+        "Личный год",
+        year,
+        f"Личный год {year} — тема текущего цикла." if year else "",
+    )
+
+    names = numerology.get("names") or {}
+    primary = numerology.get("primary_name")
+    chosen = names.get(primary) if isinstance(names, dict) else None
+    if isinstance(chosen, dict):
+        for role, title in NUMEROLOGY_READING_ROLES[1:]:
+            value = (chosen.get(role) or {}).get("value")
+            add(
+                role,
+                title,
+                value,
+                NUMEROLOGY_PREFIXES[role].format(value=value) if value else "",
+            )
+    return items
+
+
+def natal_reading(natal: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Короткие абзацы по Солнцу, Луне и асценденту.
+
+    Используются те же блоки приложения А, что и в синтезе, поэтому текст не
+    расходится с основным портретом.
+    """
+    if not natal:
+        return []
+    items: list[dict[str, Any]] = []
+    planets = natal.get("planets") or []
+    for body, title, lead in (
+        (
+            "sun",
+            "Солнце",
+            "Солнце показывает, как проявляется воля и что даёт ощущение себя.",
+        ),
+        (
+            "moon",
+            "Луна",
+            "Луна — о том, как вы переживаете и что помогает восстановиться.",
+        ),
+    ):
+        planet = next(
+            (item for item in planets if isinstance(item, dict) and item.get("body") == body),
+            None,
+        )
+        if not planet or not planet.get("sign"):
+            continue
+        block = get_block(f"{body}.{planet['sign']}")
+        if block is None:
+            continue
+        items.append(
+            {
+                "key": block.key,
+                "body": body,
+                "title": f"{title} в {_sign_prepositional(planet)}",
+                "summary": f"{lead} {block.summary}".strip(),
+                "strength": block.strength,
+                "growth": block.growth,
+                "experiment": block.experiment,
+                "tags": list(block.tags),
+            }
+        )
+    ascendant = (natal.get("angles") or {}).get("ascendant") or {}
+    if isinstance(ascendant, dict) and ascendant.get("sign"):
+        block = get_block(f"asc.{ascendant['sign']}")
+        if block is not None:
+            items.append(
+                {
+                    "key": block.key,
+                    "body": "ascendant",
+                    "title": f"Асцендент в {_sign_prepositional(ascendant)}",
+                    "summary": (
+                        "Асцендент — о том, как вы входите в контакт и какое впечатление "
+                        f"производите. {block.summary}"
+                    ),
+                    "strength": block.strength,
+                    "growth": block.growth,
+                    "experiment": block.experiment,
+                    "tags": list(block.tags),
+                }
+            )
+    return items
+
+
 def build_portrait(
     *,
     numerology: dict[str, Any] | None = None,
@@ -397,6 +561,8 @@ def build_portrait(
         ],
         "themes": themes,
         "details": design_details(chart),
+        "numerology_reading": numerology_reading(numerology),
+        "natal_reading": natal_reading(natal),
         "method": method,
         "word_count": _word_count(body_texts),
         "free_preview": {

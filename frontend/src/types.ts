@@ -1,6 +1,7 @@
 export type SessionUser = {
   id: string
   email: string
+  phone: string | null
   created_at: string
 }
 
@@ -110,37 +111,84 @@ export type Planet = {
 }
 
 export type Astrology = {
-  calc_version: string
+  calc_version?: string
   system: string
   zodiac: string
   planets: Planet[]
-  angles: Record<string, { formatted: string; sign_name?: string; degree?: number }>
-  houses: { system: string; cusps?: number[] }
+  angles: Record<string, { formatted: string; sign_name?: string; degree?: number }> | null
+  houses: { system: string; cusps?: number[] } | null
   aspects: { a: string; b: string; aspect_name: string; orb: number }[]
   warnings: { code: string; body: string }[]
+  partial?: boolean
 }
 
 export type Design = {
-  calc_version: string
-  utc_birth: string
-  utc_design: string
-  activations: Activation[]
-  channels: string[]
-  channel_details: { gates: string; centers: string[] }[]
-  centers: Record<string, 'defined' | 'open'>
-  type: string
-  authority: string
-  authority_label_ru: string
-  profile: string
-  definition: string
-  cross: { angle: string; gates: Record<string, number> }
+  calc_version?: string
+  utc_birth?: string
+  utc_design?: string
+  activations?: Activation[]
+  channels?: string[]
+  channel_details?: { gates: string; centers: string[] }[]
+  centers?: Record<string, 'defined' | 'open'>
+  type?: string
+  authority?: string
+  authority_label_ru?: string
+  profile?: string
+  definition?: string
+  cross?: { angle: string; gates: Record<string, number> }
   warnings: { code: string; body: string }[]
+  partial?: boolean
+}
+
+export type PortraitClaim = {
+  text: string
+  system?: string
+  system_label?: string
+  key?: string
+  field?: string
 }
 
 export type PortraitSection = {
   id: string
   title: string
-  claims: { text: string }[]
+  claims: PortraitClaim[]
+  connection?: string
+}
+
+export type PortraitTheme = {
+  id: string
+  title: string
+  text: string
+  connection?: string
+  blocks: {
+    key: string
+    system: string
+    tags: string[]
+    text: string
+  }[]
+}
+
+export type NumerologyReadingBlock = {
+  key: string
+  role: string
+  title: string
+  number: number
+  summary: string
+  strength: string
+  growth: string
+  experiment: string
+  tags: string[]
+}
+
+export type NatalReadingBlock = {
+  key: string
+  body: string
+  title: string
+  summary: string
+  strength: string
+  growth: string
+  experiment: string
+  tags: string[]
 }
 
 export type PortraitDetail = {
@@ -158,6 +206,29 @@ export type PortraitDetail = {
   side_note?: string
 }
 
+export type PortraitMethod = {
+  title?: string
+  text?: string
+  level?: string
+  missing?: string[]
+  calc_version?: string
+  content_version?: string
+  sources?: string[]
+}
+
+export type PortraitFreePreview = {
+  essence?: PortraitClaim[]
+  strengths?: PortraitClaim[]
+  growth?: PortraitClaim[]
+  week?: PortraitClaim[]
+  locked?: {
+    strengths?: number
+    growth?: number
+    week?: number
+    themes?: number
+  }
+}
+
 export type Portrait = {
   calc_version: string
   content_version: string
@@ -166,11 +237,50 @@ export type Portrait = {
   level: 'basic' | 'extended'
   missing: string[]
   sections: PortraitSection[]
-  themes: Record<string, unknown>
+  themes: PortraitTheme[]
   details: PortraitDetail[]
-  method: { text?: string; sources?: string[] }
+  numerology_reading: NumerologyReadingBlock[]
+  natal_reading: NatalReadingBlock[]
+  method: PortraitMethod
   word_count: number
-  free_preview: Record<string, unknown>
+  free_preview: PortraitFreePreview
+}
+
+export type PortraitAccuracy = 'exact' | 'approximate' | 'unknown'
+
+export type PortraitPlan = 'free' | 'full' | 'extended'
+
+export type PortraitSubject = {
+  name: string
+  name_latin?: string | null
+  birth_date: string
+  birth_time?: string | null
+  time_accuracy: PortraitAccuracy
+  place_label?: string | null
+  tz_id?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  approximate_hours?: number
+  house_system?: string
+}
+
+export type PortraitOrder = {
+  plan: PortraitPlan
+  created_at?: string
+}
+
+export type RangeAnalysis = {
+  kind?: 'exact' | 'approximate_time' | 'unknown_time'
+  level?: string
+  window?: {
+    start_utc?: string
+    end_utc?: string
+    step_minutes?: number | null
+    samples?: number
+  }
+  hint?: string
+  missing?: string[]
+  unstable?: string[]
 }
 
 export type PortraitResult = {
@@ -178,7 +288,10 @@ export type PortraitResult = {
   numerology: Numerology
   astrology: Astrology | null
   design: Design | null
-  range?: unknown
+  reading?: Reading | null
+  range?: RangeAnalysis | null
+  subject?: PortraitSubject
+  order?: PortraitOrder
 }
 
 export type PortraitSummary = {
@@ -207,6 +320,16 @@ export type Place = {
   lon: number
   tz_id: string
   place_id: string
+}
+
+export type PortraitDraft = {
+  name: string
+  nameLatin: string
+  birthDate: string
+  birthTime: string
+  place: Place | null
+  timeAccuracy: PortraitAccuracy
+  consent: boolean
 }
 
 export type BirthInput = {

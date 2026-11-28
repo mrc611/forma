@@ -272,6 +272,14 @@ class ChartApiTests(unittest.TestCase):
         self.assertEqual(section_ids[0], "essence")
         self.assertIn("tensions", section_ids)
         self.assertTrue(all(claim["system"] for claim in body["portrait"]["sections"][0]["claims"]))
+        self.assertEqual(len(body["portrait"]["numerology_reading"]), 6)
+        self.assertEqual(len(body["portrait"]["natal_reading"]), 3)
+        self.assertEqual(body["reading"]["sections"][0]["id"], "type")
+        self.assertGreater(len(body["reading"]["sections"]), 5)
+        self.assertEqual(body["subject"]["name"], "Иван")
+        self.assertEqual(body["subject"]["birth_date"], "1990-05-17")
+        self.assertEqual(body["subject"]["birth_time"], "13:00")
+        self.assertEqual(body["subject"]["time_accuracy"], "exact")
 
     def test_portrait_with_unknown_time_returns_range(self) -> None:
         response = self.request(
@@ -285,7 +293,11 @@ class ChartApiTests(unittest.TestCase):
         self.assertEqual(body["portrait"]["level"], "basic")
         self.assertIn("birth_time", body["portrait"]["missing"])
         self.assertTrue(body["design"]["partial"])
+        self.assertNotIn("reading", body)
         self.assertIsNone(body["astrology"]["angles"])
+        self.assertIsNone(body["subject"]["birth_time"])
+        self.assertEqual(body["subject"]["time_accuracy"], "unknown")
+        self.assertIsNone(body["subject"]["place_label"])
 
     def test_portrait_requires_consent(self) -> None:
         response = self.request(

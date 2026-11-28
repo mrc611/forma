@@ -1,40 +1,48 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { ArrowRight, Check, Info, LoaderCircle, LockKeyhole, X } from 'lucide-react'
-import { ApiError, fetchProviders, login, oauthStartUrl } from './api'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowRight, Info, LoaderCircle, LockKeyhole, ShieldCheck, X } from 'lucide-react'
+import { ApiError, fetchProviders, login, oauthStartUrl, register } from './api'
 import type { Providers, SessionUser } from './types'
 
 type AuthSheetProps = {
   open: boolean
   user: SessionUser | null
+  initialIntent?: AuthIntent
   error: string | null
   onClose: () => void
   onLogin: (user: SessionUser) => void
   onLogout: () => Promise<void>
   onAccount: () => void
+  draftSaved?: boolean
 }
 
-const PROVIDER_LABEL: Record<'yandex' | 'vk' | 'telegram', string> = {
+const PROVIDER_LABEL: Record<'yandex' | 'vk', string> = {
   yandex: 'Яндекс',
   vk: 'VK',
-  telegram: 'Telegram',
 }
 
-const PROVIDER_HINT: Record<'yandex' | 'vk' | 'telegram', string> = {
-  yandex: 'Почта и имя из Яндекса',
-  vk: 'Почта из профиля VK',
-  telegram: 'Подтверждение через Telegram',
-}
+type LoginMode = 'phone' | 'email'
+type AuthIntent = 'login' | 'register'
 
-export function AuthSheet({ open, user, error, onClose, onLogin, onLogout, onAccount }: AuthSheetProps) {
+export function AuthSheet({
+  open,
+  user,
+  initialIntent = 'login',
+  error,
+  onClose,
+  onLogin,
+  onLogout,
+  onAccount,
+  draftSaved = false,
+}: AuthSheetProps) {
   const [providers, setProviders] = useState<Providers | null>(null)
-  const [email, setEmail] = useState('')
+  const [intent, setIntent] = useState<AuthIntent>(initialIntent)
+  const [mode, setMode] = useState<LoginMode>('phone')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [mode, setMode] = useState<'providers' | 'email'>('providers')
+  const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const [drag, setDrag] = useState(0)
   const sheetRef = useRef<HTMLDivElement>(null)
-  const dragStart = useRef<number | null>(null)
   const telegramRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -60,8 +68,8 @@ export function AuthSheet({ open, user, error, onClose, onLogin, onLogout, onAcc
     script.src = 'https://telegram.org/js/telegram-widget.js?22'
     script.async = true
     script.setAttribute('data-telegram-login', providers.telegram_bot)
-    script.setAttribute('data-size', 'large')
-    script.setAttribute('data-radius', '14')
+    script.setAttribute('data-size', 'medium')
+    script.setAttribute('data-radius', '10')
     script.setAttribute('data-userpic', 'false')
     script.setAttribute('data-request-access', 'write')
     script.setAttribute('data-auth-url', `${window.location.origin}/api/auth/telegram`)
@@ -73,83 +81,109 @@ export function AuthSheet({ open, user, error, onClose, onLogin, onLogout, onAcc
 
   useEffect(() => {
     if (!open) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    const previous = document.body.style.overflow
+    const previous = document.activeElement as HTMLElement | null
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     document.body.classList.add('sheet-open')
+    const sheet = sheetRef.current
+    const focusTimer = window.setTimeout(() => {
+      const selector = user ? '.sheet-body .btn-primary' : '#auth-identifier'
+      sheet?.querySelector<HTMLElement>(selector)?.focus()
+    }, 0)
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onClose()
+        return
+      }
+      if (event.key !== 'Tab' || !sheet) return
+      const focusables = Array.from(
+        sheet.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.tagName === 'IFRAME' || element.offsetParent !== null)
+      if (!focusables.length) {
+        event.preventDefault()
+        return
+      }
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const active = document.activeElement
+      if (event.shiftKey && (active === first || !sheet.contains(active))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
     window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = previous
+      window.clearTimeout(focusTimer)
+      document.body.style.overflow = previousOverflow
       document.body.classList.remove('sheet-open')
       window.removeEventListener('keydown', onKey)
+      if (previous?.isConnected) previous.focus()
     }
-  }, [open, onClose])
+  }, [onClose, open, user])
 
   useEffect(() => {
     if (open) {
+      setIntent(initialIntent)
+      setPassword('')
+      setConfirm('')
       setMessage('')
-      setDrag(0)
     }
-  }, [open])
+  }, [initialIntent, open])
 
   if (!open) return null
 
-  const handleEmailLogin = async (event: FormEvent<HTMLFormElement>) => {
+  const submitAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
+    if (intent === 'register' && password !== confirm) {
+      setMessage('Пароли не совпадают.')
+      return
+    }
     setBusy(true)
     setMessage('')
     try {
-      const session = await login(email.trim(), password)
+      const session =
+        intent === 'register'
+          ? await register(identifier.trim(), password)
+          : await login(identifier.trim(), password)
       onLogin(session)
     } catch (cause) {
-      setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
+      setMessage(
+        cause instanceof ApiError
+          ? cause.detail
+          : intent === 'register'
+            ? 'Не удалось создать аккаунт. Попробуйте ещё раз.'
+            : 'Не удалось войти. Попробуйте ещё раз.',
+      )
     } finally {
       setBusy(false)
     }
   }
 
-  const onHandleDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    dragStart.current = event.clientY
-    event.currentTarget.setPointerCapture(event.pointerId)
+  const switchMode = (next: LoginMode) => {
+    setMode(next)
+    setIdentifier('')
+    setMessage('')
   }
 
-  const onHandleMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragStart.current === null) return
-    setDrag(Math.max(0, event.clientY - dragStart.current))
+  const switchIntent = (next: AuthIntent) => {
+    setIntent(next)
+    setIdentifier('')
+    setPassword('')
+    setConfirm('')
+    setMessage('')
   }
 
-  const onHandleUp = () => {
-    if (dragStart.current !== null && drag > 96) onClose()
-    dragStart.current = null
-    setDrag(0)
-  }
-
-  const providerRows = (['yandex', 'vk'] as const).map((provider) => {
-    const enabled = providers?.[provider] ?? false
-    return (
-      <a
-        key={provider}
-        className={`provider-row ${enabled ? '' : 'is-disabled'}`}
-        href={enabled ? oauthStartUrl(provider) : undefined}
-        aria-disabled={!enabled}
-        onClick={(event) => {
-          if (!enabled) event.preventDefault()
-        }}
-      >
-        <span className={`provider-badge is-${provider}`} aria-hidden="true">
-          {provider === 'yandex' ? 'Я' : 'VK'}
-        </span>
-        <span className="provider-copy">
-          <strong>{PROVIDER_LABEL[provider]}</strong>
-          <small>{enabled ? PROVIDER_HINT[provider] : 'Не настроен на этом сервере'}</small>
-        </span>
-        <ArrowRight size={17} aria-hidden="true" />
-      </a>
-    )
-  })
+  const yandexEnabled = providers?.yandex ?? false
+  const vkEnabled = providers?.vk ?? false
+  const telegramEnabled = Boolean(providers?.telegram && providers.telegram_bot)
+  const hasProviders = yandexEnabled || vkEnabled || telegramEnabled
 
   return (
     <div className="sheet-layer" role="presentation" onClick={onClose}>
@@ -158,33 +192,22 @@ export function AuthSheet({ open, user, error, onClose, onLogin, onLogout, onAcc
         role="dialog"
         aria-modal="true"
         aria-labelledby="auth-title"
+        aria-describedby="auth-lead"
         ref={sheetRef}
-        style={{ transform: drag ? `translateY(${drag}px)` : undefined }}
         onClick={(event) => event.stopPropagation()}
       >
-        <div
-          className="sheet-drag"
-          onPointerDown={onHandleDown}
-          onPointerMove={onHandleMove}
-          onPointerUp={onHandleUp}
-          onPointerCancel={onHandleUp}
-          aria-hidden="true"
-        >
-          <i />
-        </div>
         <button className="sheet-close" type="button" onClick={onClose} aria-label="Закрыть">
           <X size={20} aria-hidden="true" />
         </button>
 
         {user ? (
           <div className="sheet-body">
-            <p className="eyebrow">Аккаунт</p>
             <h2 id="auth-title" className="sheet-title">
-              {user.email}
+              Ваш аккаунт
             </h2>
-            <p className="sheet-lead">
-              Портреты хранятся в вашем кабинете в зашифрованном виде. Сессия держится 30 дней,
-              выход доступен в любой момент.
+            <p className="sheet-account">{user.email}</p>
+            <p className="sheet-lead" id="auth-lead">
+              Портреты хранятся в кабинете. Сессия держится 30 дней, выход доступен в любой момент.
             </p>
             <button className="btn btn-primary btn-block" type="button" onClick={onAccount}>
               Открыть кабинет
@@ -202,18 +225,26 @@ export function AuthSheet({ open, user, error, onClose, onLogin, onLogout, onAcc
           </div>
         ) : (
           <div className="sheet-body">
-            <p className="eyebrow">Вход</p>
             <h2 id="auth-title" className="sheet-title">
-              Сохранить портрет
+              {intent === 'login' ? 'Войти в аккаунт' : 'Создать аккаунт'}
             </h2>
-            <p className="sheet-lead">
-              Войдите, чтобы портрет оставался под рукой, открывался на любом устройстве и
-              скачивался в PDF.
+            <p className="sheet-lead" id="auth-lead">
+              {intent === 'login'
+                ? draftSaved
+                  ? 'Войдите или создайте аккаунт, чтобы открыть заявку в кабинете.'
+                  : 'Портрет останется под рукой, откроется на любом устройстве и скачается в PDF.'
+                : 'Аккаунт — первый шаг. После регистрации откроется форма заказа: вы проверите данные и выберете формат.'}
             </p>
+
+            {draftSaved && (
+              <p className="sheet-draft-note">
+                Данные рождения сохранены в этом браузере и появятся в заявке кабинета.
+              </p>
+            )}
 
             {error === 'provider' && (
               <p className="inline-alert" role="alert">
-                Провайдер не завершил вход. Попробуйте ещё раз или войдите по почте.
+                Вход через сервис не завершился. Попробуйте снова.
               </p>
             )}
             {error === 'storage' && (
@@ -222,76 +253,157 @@ export function AuthSheet({ open, user, error, onClose, onLogin, onLogout, onAcc
               </p>
             )}
 
-            <div className="provider-list">
-              {providerRows}
-              <div className={`provider-row provider-telegram ${providers?.telegram ? '' : 'is-disabled'}`}>
-                <span className="provider-badge is-telegram" aria-hidden="true">
-                  ✈
-                </span>
-                <span className="provider-copy">
-                  <strong>Telegram</strong>
-                  <small>
-                    {providers?.telegram ? 'Подтвердите вход в окне Telegram' : 'Не настроен на этом сервере'}
-                  </small>
-                </span>
-                <span className="provider-widget" ref={telegramRef} />
-              </div>
-            </div>
-
-            <div className="sheet-divider">
-              <span>или</span>
-            </div>
-
-            {mode === 'providers' ? (
-              <button className="btn btn-outline btn-block" type="button" onClick={() => setMode('email')}>
-                Войти по почте
-              </button>
-            ) : (
-              <form className="sheet-form" onSubmit={handleEmailLogin}>
-                <label className="field-group">
-                  <span className="field-label">Почта</span>
-                  <span className="input-wrap">
+            <form className="sheet-form" onSubmit={submitAuth} aria-busy={busy}>
+              {intent === 'login' && (
+                <fieldset className="auth-method">
+                  <legend className="sr-only">Способ входа</legend>
+                  <label className={mode === 'phone' ? 'is-active' : ''}>
                     <input
-                      type="email"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      autoComplete="email"
-                      inputMode="email"
-                      placeholder="you@example.com"
-                      required
+                      type="radio"
+                      name="auth-method"
+                      value="phone"
+                      checked={mode === 'phone'}
+                      onChange={() => switchMode('phone')}
                     />
-                  </span>
-                </label>
+                    Телефон
+                  </label>
+                  <label className={mode === 'email' ? 'is-active' : ''}>
+                    <input
+                      type="radio"
+                      name="auth-method"
+                      value="email"
+                      checked={mode === 'email'}
+                      onChange={() => switchMode('email')}
+                    />
+                    Почта
+                  </label>
+                </fieldset>
+              )}
+              <label className="field-group">
+                <span className="field-label">
+                  {intent === 'register' || mode === 'email' ? 'Почта' : 'Телефон'}
+                </span>
+                <span className="input-wrap">
+                  <input
+                    id="auth-identifier"
+                    type={intent === 'register' || mode === 'email' ? 'email' : 'tel'}
+                    value={identifier}
+                    onChange={(event) => setIdentifier(event.target.value)}
+                    autoComplete={
+                      intent === 'register' ? 'email' : mode === 'phone' ? 'tel' : 'username'
+                    }
+                    inputMode={intent === 'register' || mode === 'email' ? 'email' : 'tel'}
+                    placeholder={
+                      intent === 'register' || mode === 'email'
+                        ? 'you@example.com'
+                        : 'Например, +7 999 123-45-67'
+                    }
+                    required
+                  />
+                </span>
+              </label>
+              <label className="field-group">
+                <span className="field-label">
+                  {intent === 'register' ? 'Придумайте пароль' : 'Пароль'}
+                </span>
+                <span className="input-wrap">
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete={intent === 'register' ? 'new-password' : 'current-password'}
+                    placeholder={intent === 'register' ? 'Не короче 8 символов' : 'Пароль от аккаунта'}
+                    minLength={intent === 'register' ? 8 : undefined}
+                    required
+                  />
+                </span>
+              </label>
+              {intent === 'register' && (
                 <label className="field-group">
-                  <span className="field-label">Пароль</span>
+                  <span className="field-label">Повторите пароль</span>
                   <span className="input-wrap">
                     <input
                       type="password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      autoComplete="current-password"
-                      placeholder="Не короче 8 символов"
+                      value={confirm}
+                      onChange={(event) => setConfirm(event.target.value)}
+                      autoComplete="new-password"
+                      placeholder="Ещё раз"
                       minLength={8}
                       required
                     />
                   </span>
                 </label>
-                <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
-                  {busy ? <LoaderCircle className="spin" size={17} /> : <LockKeyhole size={17} />}
-                  Войти
-                </button>
-              </form>
-            )}
+              )}
+              {message && (
+                <p className="inline-alert" role="alert">
+                  <Info size={16} aria-hidden="true" /> {message}
+                </p>
+              )}
+              <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
+                {busy ? (
+                  <LoaderCircle className="spin" size={17} aria-hidden="true" />
+                ) : (
+                  <LockKeyhole size={17} aria-hidden="true" />
+                )}
+                {intent === 'login' ? 'Войти' : 'Создать аккаунт'}
+              </button>
+              <button
+                className="auth-switch"
+                type="button"
+                onClick={() => switchIntent(intent === 'login' ? 'register' : 'login')}
+              >
+                {intent === 'login' ? 'Нет аккаунта? Создать' : 'Уже есть аккаунт? Войти'}
+              </button>
+            </form>
 
-            {message && (
-              <p className="inline-alert" role="alert">
-                <Info size={16} aria-hidden="true" /> {message}
-              </p>
+            {hasProviders && (
+              <>
+                <p className="sheet-divider">
+                  <span>или</span>
+                </p>
+                <div className="provider-list" role="group" aria-label="Продолжить через сервисы">
+                  {yandexEnabled && (
+                    <a
+                      className="provider-row"
+                      href={oauthStartUrl('yandex')}
+                      aria-label="Продолжить через Яндекс"
+                    >
+                      <span className="provider-badge is-yandex" aria-hidden="true">
+                        Я
+                      </span>
+                      <strong>{PROVIDER_LABEL.yandex}</strong>
+                      <ArrowRight size={17} aria-hidden="true" />
+                    </a>
+                  )}
+                  {vkEnabled && (
+                    <a
+                      className="provider-row"
+                      href={oauthStartUrl('vk')}
+                      aria-label="Продолжить через VK"
+                    >
+                      <span className="provider-badge is-vk" aria-hidden="true">
+                        VK
+                      </span>
+                      <strong>{PROVIDER_LABEL.vk}</strong>
+                      <ArrowRight size={17} aria-hidden="true" />
+                    </a>
+                  )}
+                  {telegramEnabled && (
+                    <div className="provider-row provider-telegram">
+                      <span className="provider-badge is-telegram" aria-hidden="true">
+                        TG
+                      </span>
+                      <strong>Telegram</strong>
+                      <span className="provider-widget" ref={telegramRef} />
+                    </div>
+                  )}
+                </div>
+              </>
             )}
 
             <p className="sheet-foot">
-              <Check size={14} aria-hidden="true" />
-              Мы не публикуем данные рождения и не передаём их третьим лицам.
+              <ShieldCheck size={14} aria-hidden="true" />
+              Данные рождения не публикуются и не передаются третьим лицам.
             </p>
           </div>
         )}

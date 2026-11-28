@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from hd_core import (
     BirthData,
@@ -125,11 +125,25 @@ class SavePortraitRequest(BaseModel):
     consent_version: str = Field(min_length=1, max_length=40)
 
 
-class LoginRequest(BaseModel):
+class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str | None = Field(default=None, min_length=3, max_length=254)
+    identifier: str | None = Field(default=None, min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+
+    @model_validator(mode="after")
+    def _require_identifier(self) -> LoginRequest:
+        if not (self.email or self.identifier):
+            raise ValueError("Укажите телефон или почту.")
+        return self
 
 
 def _request_birth(body: ChartRequest) -> BirthData:
@@ -270,20 +284,40 @@ def create_app() -> FastAPI:
             path="/",
         )
 
+    @app.post("/auth/register", status_code=201)
+    def register(body: RegisterRequest, response: Response) -> dict[str, object]:
+        """Create a local account and open its first cookie session."""
+        from .auth import AuthError, AuthUnavailable
+
+        try:
+            user = _store().create_user(body.email, body.password)
+            token = _store().create_session(user.id)
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _set_session_cookie(response, token)
+        response.headers["Cache-Control"] = "no-store"
+        return {"user": user.as_dict()}
+
     @app.post("/auth/login")
     def login(body: LoginRequest, response: Response) -> dict[str, object]:
         """Open a persistent cookie session for an existing local account."""
         from .auth import AuthError, AuthUnavailable
 
+        identifier = (body.identifier or body.email or "").strip()
+        error = (
+            "Неверный email или пароль." if "@" in identifier else "Неверный телефон или пароль."
+        )
         try:
-            user = _store().authenticate(body.email, body.password)
+            user = _store().authenticate(identifier, body.password)
             if user is None:
-                raise HTTPException(status_code=401, detail="Неверный email или пароль.")
+                raise HTTPException(status_code=401, detail=error)
             token = _store().create_session(user.id)
         except HTTPException:
             raise
         except AuthError as exc:
-            raise HTTPException(status_code=401, detail="Неверный email или пароль.") from exc
+            raise HTTPException(status_code=401, detail=error) from exc
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         _set_session_cookie(response, token)
@@ -497,13 +531,36 @@ def create_app() -> FastAPI:
             level=str(analysis["level"]),
             missing=list(analysis["missing"]),
         )
-        return {
+        result: dict[str, object] = {
             "portrait": portrait,
             "numerology": numerology,
             "astrology": natal,
             "design": design,
             "range": analysis,
+            # Метаданные нужны экрану портрета, чтобы показать имя, дату и
+            # необязательные время и город, не восстанавливая их из текста.
+            "subject": {
+                "name": body.name,
+                "name_latin": body.name_latin,
+                "birth_date": body.birth_date.isoformat(),
+                "birth_time": (
+                    body.birth_time.isoformat(timespec="minutes") if body.birth_time else None
+                ),
+                "time_accuracy": body.time_accuracy.value,
+                "place_label": body.place_label,
+                "tz_id": body.tz_id,
+                "latitude": body.latitude,
+                "longitude": body.longitude,
+                "approximate_hours": body.approximate_hours,
+                "house_system": body.house_system,
+            },
         }
+        # Полный разбор карты уже существует и используется в /charts; в портрет
+        # он не попадал, поэтому PDF и экран показывали только краткий синтез.
+        # Для диапазонного расчёта активаций нет: там разбор построить нельзя.
+        if design and not design.get("partial") and design.get("activations"):
+            result["reading"] = build_interpretation(design)
+        return result
 
     def _current_user(request: Request):
         from .auth import AuthUnavailable

@@ -4,12 +4,22 @@ import { fetchSession, logout } from './api'
 import { AuthSheet } from './auth'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
-import { ResultView } from './result'
+import { Payment } from './payment'
+import { PortraitView } from './portrait-screen'
+import { clearPendingOrder, readPendingOrder, type PendingOrder } from './order-storage'
 import { goBack, navigate, useRoute } from './router'
-import type { PortraitResult, SessionUser } from './types'
+import type { PortraitDraft, PortraitResult, SessionUser } from './types'
 
 const PORTRAIT_KEY = 'forma.portrait.v2'
 const SAVED_KEY = 'forma.portrait.saved.v2'
+const DRAFT_KEY = 'forma.request.v1'
+
+type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'payment'
+type AuthIntent = 'login' | 'register'
+
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+}
 
 function readStored<T>(key: string): T | null {
   try {
@@ -28,15 +38,74 @@ function store(key: string, value: unknown) {
   }
 }
 
+function readDraft(): PortraitDraft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw) as Partial<PortraitDraft> & { approximate?: boolean }
+    if (
+      typeof value?.name !== 'string' ||
+      typeof value.birthDate !== 'string' ||
+      !value.name.trim() ||
+      !value.birthDate
+    ) {
+      return null
+    }
+    const place = value.place
+    const validPlace =
+      place &&
+      typeof place.label === 'string' &&
+      typeof place.lat === 'number' &&
+      Number.isFinite(place.lat) &&
+      typeof place.lon === 'number' &&
+      Number.isFinite(place.lon) &&
+      typeof place.tz_id === 'string' &&
+      typeof place.place_id === 'string'
+        ? place
+        : null
+    const timeAccuracy =
+      value.timeAccuracy === 'exact' ||
+      value.timeAccuracy === 'approximate' ||
+      value.timeAccuracy === 'unknown'
+        ? value.timeAccuracy
+        : value.approximate === true
+          ? 'approximate'
+          : 'exact'
+    return {
+      name: value.name,
+      nameLatin: typeof value.nameLatin === 'string' ? value.nameLatin : '',
+      birthDate: value.birthDate,
+      birthTime: typeof value.birthTime === 'string' ? value.birthTime : '',
+      place: validPlace,
+      timeAccuracy,
+      consent: value.consent === true,
+    }
+  } catch {
+    return null
+  }
+}
+
+function clearDraftStorage() {
+  try {
+    localStorage.removeItem(DRAFT_KEY)
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 export default function App() {
   const route = useRoute()
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionChecked, setSessionChecked] = useState(false)
   const [result, setResult] = useState<PortraitResult | null>(() => readStored<PortraitResult>(PORTRAIT_KEY))
   const [savedId, setSavedId] = useState<string | null>(() => readStored<string>(SAVED_KEY))
+  const [draft, setDraft] = useState<PortraitDraft | null>(() => readDraft())
+  const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(() => readPendingOrder())
   const [refreshKey, setRefreshKey] = useState(0)
-  const baseRoute = useRef<'home' | 'result' | 'kabinet'>('home')
+  const [authIntent, setAuthIntent] = useState<AuthIntent>('login')
+  const baseRoute = useRef<BaseRoute>('home')
   const authOpen = route.name === 'vhod'
+  const viewRoute = authOpen ? baseRoute.current : route.name
 
   useEffect(() => {
     let cancelled = false
@@ -57,25 +126,26 @@ export default function App() {
 
   useEffect(() => {
     if (route.name === 'vhod') return
-    baseRoute.current = route.name === 'result' ? 'result' : route.name === 'kabinet' ? 'kabinet' : 'home'
+    baseRoute.current = route.name
   }, [route.name])
 
   useEffect(() => {
-    if (route.name === 'result' && !result) navigate('', { replace: true })
-    if (route.name !== 'vhod') window.scrollTo({ top: 0, behavior: 'auto' })
-  }, [route.name, result])
-
-  const showResult = useCallback((next: PortraitResult) => {
-    setResult(next)
-    setSavedId(null)
-    store(PORTRAIT_KEY, next)
-    try {
-      sessionStorage.removeItem(SAVED_KEY)
-    } catch {
-      // Ignore storage failures.
+    if (route.name === 'portraits' && !result) {
+      navigate(user ? 'kabinet' : '', { replace: true })
+      return
     }
-    navigate('result')
-  }, [])
+    if (route.name === 'payment' && !pendingOrder) {
+      navigate('kabinet', { replace: true })
+      return
+    }
+    if (route.name !== 'vhod') window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [route.name, result, user, pendingOrder])
+
+  useEffect(() => {
+    if (route.name !== 'payment' || !sessionChecked || user || !pendingOrder) return
+    setAuthIntent('login')
+    navigate('vhod')
+  }, [route.name, sessionChecked, user, pendingOrder])
 
   const openSaved = useCallback((next: PortraitResult, id?: string) => {
     setResult(next)
@@ -84,7 +154,16 @@ export default function App() {
       setSavedId(id)
       store(SAVED_KEY, id)
     }
-    navigate('result')
+    navigate('portraits')
+  }, [])
+
+  const markCreated = useCallback((next: PortraitResult, id?: string) => {
+    setResult(next)
+    store(PORTRAIT_KEY, next)
+    if (id) {
+      setSavedId(id)
+      store(SAVED_KEY, id)
+    }
   }, [])
 
   const markSaved = useCallback((id: string) => {
@@ -92,42 +171,82 @@ export default function App() {
     store(SAVED_KEY, id)
   }, [])
 
-  const handleLogin = useCallback((session: SessionUser) => {
-    setUser(session)
-    setRefreshKey((key) => key + 1)
-    const target = baseRoute.current === 'home' ? 'kabinet' : baseRoute.current
-    navigate(target, { replace: true })
+  const clearDraft = useCallback(() => {
+    setDraft(null)
+    clearDraftStorage()
   }, [])
+
+  const handleLogin = useCallback(
+    (session: SessionUser) => {
+      setUser(session)
+      setRefreshKey((key) => key + 1)
+      let target: BaseRoute = baseRoute.current === 'home' ? 'kabinet' : baseRoute.current
+      if (target === 'portraits' && !result) target = 'kabinet'
+      if (target === 'payment' && !pendingOrder) target = 'kabinet'
+      navigate(target, { replace: true })
+    },
+    [pendingOrder, result],
+  )
 
   const signOut = useCallback(async () => {
     try {
       await logout()
     } finally {
       setUser(null)
+      setResult(null)
       setSavedId(null)
+      setPendingOrder(null)
+      clearDraft()
+      clearPendingOrder()
       try {
+        sessionStorage.removeItem(PORTRAIT_KEY)
         sessionStorage.removeItem(SAVED_KEY)
       } catch {
         // Ignore storage failures.
       }
       navigate('', { replace: true })
     }
+  }, [clearDraft])
+
+  const openLogin = useCallback(() => {
+    setAuthIntent('login')
+    navigate('vhod')
+  }, [])
+
+  const openRegister = useCallback(() => {
+    setAuthIntent('register')
+    navigate('vhod')
   }, [])
 
   const startNew = useCallback(() => {
-    navigate('')
+    if (!user) {
+      openRegister()
+      return
+    }
+    navigate('kabinet')
     window.setTimeout(() => {
-      document.getElementById('create')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 120)
+      document.getElementById('order-progress')?.scrollIntoView({
+        behavior: scrollBehavior(),
+        block: 'start',
+      })
+    }, 180)
+  }, [openRegister, user])
+
+  const handleCheckout = useCallback(() => {
+    const order = readPendingOrder()
+    setPendingOrder(order)
+    if (order) navigate('payment')
   }, [])
 
-  const openLogin = useCallback(() => navigate('vhod'), [])
-  const closeLogin = useCallback(() => goBack(baseRoute.current === 'home' ? '' : baseRoute.current), [])
+  const closeLogin = useCallback(
+    () => goBack(baseRoute.current === 'home' ? '' : baseRoute.current),
+    [],
+  )
 
   const goSection = useCallback(
     (id: string) => {
       const scroll = () =>
-        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        document.getElementById(id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
       if (route.name !== 'home' && route.name !== 'vhod') {
         navigate('')
         window.setTimeout(scroll, 140)
@@ -138,133 +257,129 @@ export default function App() {
     [route.name],
   )
 
+  const scrollToTop = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: scrollBehavior() })
+  }, [])
+
+  const goCabinet = useCallback(() => navigate('kabinet'), [])
+
   let page
-  if (authOpen) {
-    if (baseRoute.current === 'result' && result) {
-      page = (
-        <ResultView
-          result={result}
-          user={user}
-          savedId={savedId}
-          onSaved={markSaved}
-          onBack={() => navigate('')}
-          onNeedLogin={openLogin}
-          onCabinet={() => navigate('kabinet')}
-        />
-      )
-    } else if (baseRoute.current === 'kabinet' && user) {
-      page = (
-        <Kabinet
-          user={user}
-          refreshKey={refreshKey}
-          onOpen={(next) => openSaved(next)}
-          onNew={startNew}
-          onLogout={signOut}
-          onDeleted={() => {
-            setUser(null)
-            navigate('', { replace: true })
-          }}
-        />
-      )
-    } else {
-      page = <Landing onResult={showResult} />
-    }
-  } else if (route.name === 'result' && result) {
+  if (viewRoute === 'portraits' && result) {
     page = (
-      <ResultView
+      <PortraitView
         result={result}
         user={user}
         savedId={savedId}
         onSaved={markSaved}
-        onBack={() => navigate('')}
+        onBack={() => navigate(user ? 'kabinet' : '')}
+        onCabinet={goCabinet}
         onNeedLogin={openLogin}
-        onCabinet={() => navigate('kabinet')}
+        onUpgrade={() => {
+          navigate('')
+          window.setTimeout(() => {
+            document.getElementById('plans')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+          }, 140)
+        }}
       />
     )
-  } else if (route.name === 'kabinet') {
+  } else if (viewRoute === 'kabinet') {
     page = user ? (
       <Kabinet
-        user={user}
         refreshKey={refreshKey}
-        onOpen={(next) => openSaved(next)}
-        onNew={startNew}
+        draft={draft}
+        onDraftClear={clearDraft}
+        onCreated={markCreated}
+        onOpen={openSaved}
+        onCheckout={handleCheckout}
         onLogout={signOut}
         onDeleted={() => {
           setUser(null)
+          setResult(null)
+          setPendingOrder(null)
+          clearDraft()
+          clearPendingOrder()
           navigate('', { replace: true })
         }}
       />
     ) : (
       <main className="kabinet kabinet-guest">
-        <p className="eyebrow">
-          <span className="eyebrow-dot" aria-hidden="true" />
-          Личный кабинет
-        </p>
-        <h1>Войдите, чтобы открыть портреты</h1>
+        <p className="eyebrow">Личный кабинет</p>
+        <h1>Сначала аккаунт</h1>
         <p className="kabinet-lede">
-          Портреты хранятся в аккаунте: их можно открыть с любого устройства и скачать в PDF.
+          Даже бесплатный расчёт доступен только после регистрации. Аккаунт сохранит
+          данные рождения и готовый портрет, его можно открыть с любого устройства.
         </p>
         {sessionChecked ? (
-          <button className="btn btn-primary btn-lg" type="button" onClick={openLogin}>
-            <LogIn size={18} /> Войти
-          </button>
+          <div className="guest-actions">
+            <button className="btn btn-primary btn-lg" type="button" onClick={openRegister}>
+              Создать аккаунт <ArrowRight size={18} aria-hidden="true" />
+            </button>
+            <button className="link-button" type="button" onClick={openLogin}>
+              <LogIn size={15} aria-hidden="true" /> Уже есть аккаунт
+            </button>
+          </div>
         ) : (
           <p className="kabinet-state">Проверяем сессию…</p>
         )}
         <p className="kabinet-foot-muted">
-          <FileText size={14} aria-hidden="true" /> Без аккаунта портрет доступен только до закрытия
-          вкладки.
+          <FileText size={14} aria-hidden="true" /> Форма заказа откроется в кабинете после входа.
         </p>
       </main>
     )
+  } else if (viewRoute === 'payment') {
+    page = pendingOrder ? (
+      <Payment
+        order={pendingOrder}
+        user={user}
+        onBack={goCabinet}
+      />
+    ) : (
+      <Landing user={user} onStart={startNew} onLogin={openLogin} />
+    )
   } else {
-    page = <Landing onResult={showResult} />
+    page = <Landing user={user} onStart={startNew} onLogin={openLogin} />
   }
+
+  const focused = viewRoute === 'portraits' || viewRoute === 'payment'
 
   return (
     <div className="app-shell">
-      {route.name !== 'result' ? (
-      <header className="topbar">
-        <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
-          <span className="brand-mark" aria-hidden="true">
-            f
-          </span>
-          <span className="brand-name">forma</span>
-        </button>
-        <nav className="topnav" aria-label="Основная навигация">
-          <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
-          <button type="button" onClick={() => goSection('method')}>Метод</button>
-          {result && <button type="button" onClick={() => navigate('result')}>Мой портрет</button>}
-        </nav>
-        <div className="topbar-actions">
-          <button
-            className={`account-button ${user ? 'is-authed' : ''}`}
-            type="button"
-            onClick={() => (user ? navigate('kabinet') : openLogin())}
-            aria-label={user ? `Кабинет ${user.email}` : 'Войти'}
-          >
-            <span className="account-icon">
-              <UserRound size={16} aria-hidden="true" />
-            </span>
-            <span className="account-label">{user ? 'Кабинет' : 'Войти'}</span>
+      {!focused ? (
+        <header className="topbar">
+          <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
+            <span className="brand-mark" aria-hidden="true">f</span>
+            <span className="brand-name">forma</span>
           </button>
-          <button className="topbar-cta" type="button" onClick={startNew}>
-            Собрать портрет
-            <ArrowRight size={15} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+          <nav className="topnav" aria-label="Основная навигация">
+            <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
+            <button type="button" onClick={() => goSection('plans')}>Форматы</button>
+            <button type="button" onClick={() => goSection('method')}>Метод</button>
+            {result && <button type="button" onClick={() => navigate('portraits')}>Мой портрет</button>}
+          </nav>
+          <div className="topbar-actions">
+            <button
+              className={'account-button ' + (user ? 'is-authed' : '')}
+              type="button"
+              onClick={() => (user ? navigate('kabinet') : openLogin())}
+              aria-label={user ? 'Кабинет' : 'Войти'}
+            >
+              <span className="account-icon"><UserRound size={16} aria-hidden="true" /></span>
+              <span className="account-label">{user ? 'Кабинет' : 'Войти'}</span>
+            </button>
+            <button className="topbar-cta" type="button" onClick={startNew}>
+              Собрать портрет <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+        </header>
       ) : null}
 
       {page}
 
-      {route.name !== 'result' ? (
+      {!focused ? (
         <footer className="footer">
           <div className="footer-top">
             <div className="footer-brand">
-              <span className="brand-mark" aria-hidden="true">
-                f
-              </span>
+              <span className="brand-mark" aria-hidden="true">f</span>
               <p>Портрет, в котором три системы говорят об одном человеке.</p>
             </div>
             <nav className="footer-nav" aria-label="Ссылки в подвале">
@@ -272,6 +387,7 @@ export default function App() {
                 <span>Продукт</span>
                 <button type="button" onClick={startNew}>Собрать портрет</button>
                 <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
+                <button type="button" onClick={() => goSection('plans')}>Форматы</button>
                 <button type="button" onClick={() => goSection('method')}>Метод</button>
               </div>
               <div>
@@ -279,7 +395,7 @@ export default function App() {
                 <button type="button" onClick={() => (user ? navigate('kabinet') : openLogin())}>
                   {user ? 'Кабинет' : 'Войти'}
                 </button>
-                <button type="button" onClick={() => navigate('')}>Наверх</button>
+                <button type="button" onClick={scrollToTop}>Наверх</button>
               </div>
             </nav>
           </div>
@@ -290,7 +406,7 @@ export default function App() {
         </footer>
       ) : null}
 
-      {route.name !== 'result' ? (
+      {!focused ? (
         <nav className="tabbar" aria-label="Разделы">
           <button
             type="button"
@@ -303,7 +419,7 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => (result ? navigate('result') : startNew())}
+            onClick={() => (result ? navigate('portraits') : startNew())}
             aria-label={result ? 'Открыть портрет' : 'Собрать портрет'}
           >
             <FileText size={21} aria-hidden="true" />
@@ -324,11 +440,13 @@ export default function App() {
       <AuthSheet
         open={authOpen}
         user={user}
+        initialIntent={authIntent}
         error={route.error}
         onClose={closeLogin}
         onLogin={handleLogin}
         onLogout={signOut}
-        onAccount={() => navigate('kabinet')}
+        onAccount={goCabinet}
+        draftSaved={false}
       />
     </div>
   )

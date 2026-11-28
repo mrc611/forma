@@ -26,6 +26,10 @@ class EmailAlreadyUsed(AuthError):
     """Raised when an account with this email already exists."""
 
 
+class PhoneAlreadyUsed(AuthError):
+    """Raised when an account with this phone already exists."""
+
+
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8
 _SCRYPT_P = 1
@@ -60,6 +64,19 @@ def normalize_email(email: str) -> str:
     ):
         raise AuthError("Введите корректный email.")
     return value
+
+
+def normalize_phone(phone: str) -> str:
+    """Normalize a phone to a compact +<digits> form used as a login alias."""
+    raw = phone.strip()
+    digits = "".join(character for character in raw if character.isdigit())
+    if raw.startswith("8") and len(digits) == 11:
+        digits = "7" + digits[1:]
+    elif len(digits) == 10 and not raw.startswith("+"):
+        digits = "7" + digits
+    if not 10 <= len(digits) <= 15:
+        raise AuthError("Введите корректный номер телефона.")
+    return "+" + digits
 
 
 def _validate_password(password: str) -> None:
@@ -121,9 +138,15 @@ class User:
     id: str
     email: str
     created_at: str
+    phone: str | None = None
 
-    def as_dict(self) -> dict[str, str]:
-        return {"id": self.id, "email": self.email, "created_at": self.created_at}
+    def as_dict(self) -> dict[str, str | None]:
+        return {
+            "id": self.id,
+            "email": self.email,
+            "phone": self.phone,
+            "created_at": self.created_at,
+        }
 
 
 class AuthStore:
@@ -152,6 +175,7 @@ class AuthStore:
                     CREATE TABLE IF NOT EXISTS users (
                         id TEXT PRIMARY KEY,
                         email TEXT NOT NULL UNIQUE,
+                        phone TEXT,
                         password_hash TEXT NOT NULL,
                         created_at TEXT NOT NULL
                     );
@@ -173,6 +197,15 @@ class AuthStore:
                     CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
                     """
                 )
+                columns = {
+                    row["name"] for row in connection.execute("PRAGMA table_info(users)").fetchall()
+                }
+                if "phone" not in columns:
+                    connection.execute("ALTER TABLE users ADD COLUMN phone TEXT")
+                connection.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS users_phone "
+                    "ON users(phone) WHERE phone IS NOT NULL"
+                )
             try:
                 self.path.chmod(0o600)
             except OSError:
@@ -182,46 +215,66 @@ class AuthStore:
 
     @staticmethod
     def _user(row: sqlite3.Row) -> User:
-        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+        return User(
+            id=row["id"],
+            email=row["email"],
+            phone=row["phone"],
+            created_at=row["created_at"],
+        )
 
-    def create_user(self, email: str, password: str) -> User:
+    def create_user(self, email: str, password: str, phone: str | None = None) -> User:
         normalized = normalize_email(email)
+        normalized_phone = normalize_phone(phone) if phone else None
         encoded = hash_password(password)
         user = User(
             id=secrets.token_urlsafe(12),
             email=normalized,
+            phone=normalized_phone,
             created_at=_now().isoformat(),
         )
         try:
             with self._lock, self._connect() as connection:
                 connection.execute(
-                    "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-                    (user.id, user.email, encoded, user.created_at),
+                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (user.id, user.email, user.phone, encoded, user.created_at),
                 )
         except sqlite3.IntegrityError as exc:
+            if "users.phone" in str(exc):
+                raise PhoneAlreadyUsed("Этот телефон уже привязан к другому аккаунту.") from exc
             raise EmailAlreadyUsed("Аккаунт с таким email уже существует.") from exc
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
         return user
 
-    def ensure_user(self, email: str, password: str) -> User:
+    def ensure_user(self, email: str, password: str, phone: str | None = None) -> User:
         normalized = normalize_email(email)
+        normalized_phone = normalize_phone(phone) if phone else None
         _validate_password(password)
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, created_at FROM users WHERE email = ?", (normalized,)
+                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
+                    (normalized,),
                 ).fetchone()
                 if row is not None:
                     return self._user(row)
                 user = User(
                     id=secrets.token_urlsafe(12),
                     email=normalized,
+                    phone=normalized_phone,
                     created_at=_now().isoformat(),
                 )
                 connection.execute(
-                    "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-                    (user.id, user.email, hash_password(password), user.created_at),
+                    "INSERT INTO users (id, email, phone, password_hash, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        user.id,
+                        user.email,
+                        user.phone,
+                        hash_password(password),
+                        user.created_at,
+                    ),
                 )
                 return user
         except sqlite3.Error as exc:
@@ -233,7 +286,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT u.id, u.email, u.created_at FROM identities i "
+                    "SELECT u.id, u.email, u.phone, u.created_at FROM identities i "
                     "JOIN users u ON u.id = i.user_id "
                     "WHERE i.provider = ? AND i.subject = ?",
                     (provider, subject),
@@ -241,7 +294,8 @@ class AuthStore:
                 if row is not None:
                     return self._user(row)
                 row = connection.execute(
-                    "SELECT id, email, created_at FROM users WHERE email = ?", (normalized,)
+                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
+                    (normalized,),
                 ).fetchone()
                 if row is not None:
                     user = self._user(row)
@@ -253,11 +307,12 @@ class AuthStore:
                     )
                     # У внешнего входа нет пароля: храним недоступный случайный хеш.
                     connection.execute(
-                        "INSERT INTO users (id, email, password_hash, created_at) "
-                        "VALUES (?, ?, ?, ?)",
+                        "INSERT INTO users (id, email, phone, password_hash, created_at) "
+                        "VALUES (?, ?, ?, ?, ?)",
                         (
                             user.id,
                             user.email,
+                            None,
                             hash_password(secrets.token_urlsafe(32)),
                             user.created_at,
                         ),
@@ -289,7 +344,8 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, created_at FROM users WHERE email = ?", (normalized,)
+                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
+                    (normalized,),
                 ).fetchone()
                 if row is None:
                     raise AuthError("Аккаунт не найден.")
@@ -301,15 +357,45 @@ class AuthStore:
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
-    def authenticate(self, email: str, password: str) -> User | None:
+    def set_phone(self, email: str, phone: str) -> User:
+        """Attach or replace a phone that can be used as a login alias."""
+        normalized = normalize_email(email)
+        normalized_phone = normalize_phone(phone)
         try:
-            normalized = normalize_email(email)
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
+                    (normalized,),
+                ).fetchone()
+                if row is None:
+                    raise AuthError("Аккаунт не найден.")
+                connection.execute(
+                    "UPDATE users SET phone = ? WHERE id = ?", (normalized_phone, row["id"])
+                )
+                return User(
+                    id=row["id"],
+                    email=row["email"],
+                    phone=normalized_phone,
+                    created_at=row["created_at"],
+                )
+        except sqlite3.IntegrityError as exc:
+            raise PhoneAlreadyUsed("Этот телефон уже привязан к другому аккаунту.") from exc
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def authenticate(self, identifier: str, password: str) -> User | None:
+        try:
+            if "@" in identifier:
+                column, normalized = "email", normalize_email(identifier)
+            else:
+                column, normalized = "phone", normalize_phone(identifier)
         except AuthError:
-            normalized = ""
+            column, normalized = "email", ""
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, password_hash, created_at FROM users WHERE email = ?",
+                    f"SELECT id, email, phone, password_hash, created_at "
+                    f"FROM users WHERE {column} = ?",
                     (normalized,),
                 ).fetchone()
         except sqlite3.Error as exc:
@@ -318,7 +404,7 @@ class AuthStore:
         valid = verify_password(password, encoded)
         if row is None or not valid:
             return None
-        return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+        return self._user(row)
 
     def create_session(self, user_id: str, *, days: int | None = None) -> str:
         lifetime = days if days is not None else int(os.getenv("HD_SESSION_DAYS", "30"))
@@ -346,7 +432,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    "SELECT u.id, u.email, u.created_at, s.expires_at "
+                    "SELECT u.id, u.email, u.phone, u.created_at, s.expires_at "
                     "FROM sessions s JOIN users u ON u.id = s.user_id "
                     "WHERE s.token_hash = ?",
                     (token_hash,),
@@ -356,7 +442,7 @@ class AuthStore:
                 if datetime.fromisoformat(row["expires_at"]) <= _now():
                     connection.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
                     return None
-                return User(id=row["id"], email=row["email"], created_at=row["created_at"])
+                return self._user(row)
         except (sqlite3.Error, ValueError) as exc:
             raise AuthUnavailable("Не удалось проверить сессию.") from exc
 
@@ -402,9 +488,14 @@ def reset_auth_store_for_tests() -> None:
 def seed_from_env() -> User | None:
     email = os.getenv("HD_SEED_USER_EMAIL", "").strip()
     password = os.getenv("HD_SEED_USER_PASSWORD", "")
+    phone = os.getenv("HD_SEED_USER_PHONE", "").strip()
     if not email or not password:
         return None
-    return get_auth_store().ensure_user(email, password)
+    store = get_auth_store()
+    user = store.ensure_user(email, password)
+    if phone:
+        user = store.set_phone(email, phone)
+    return user
 
 
 def _main() -> None:
@@ -418,6 +509,10 @@ def _main() -> None:
         action="store_true",
         help="replace the password and revoke all active sessions",
     )
+    parser.add_argument(
+        "--phone",
+        help="attach a phone number for phone + password login",
+    )
     args = parser.parse_args()
     store = get_auth_store()
     user = (
@@ -425,6 +520,8 @@ def _main() -> None:
         if args.reset_password
         else store.ensure_user(args.email, args.password)
     )
+    if args.phone:
+        user = store.set_phone(args.email, args.phone)
     print(f"account ready: {user.email}")
 
 

@@ -1,0 +1,626 @@
+import { useState, type ReactNode } from 'react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Download,
+  Info,
+  LoaderCircle,
+  LockKeyhole,
+  Save,
+} from 'lucide-react'
+import { downloadPortraitPdf, savePortrait } from './api'
+import type {
+  Astrology,
+  Design,
+  PortraitClaim,
+  PortraitResult,
+  Reading,
+  ReadingBlock,
+  SessionUser,
+} from './types'
+
+const SYSTEM_LABELS: Record<string, string> = {
+  numerology: 'Нумерология',
+  astrology: 'Натальная карта',
+  design: 'Human Design',
+}
+
+const TYPE_LABELS: Record<string, string> = {
+  generator: 'Генератор',
+  manifesting_generator: 'Манифестирующий генератор',
+  manifestor: 'Манифестор',
+  projector: 'Проектор',
+  reflector: 'Рефлектор',
+}
+
+const AUTHORITY_LABELS: Record<string, string> = {
+  emotional: 'эмоциональный',
+  sacral: 'сакральный',
+  splenic: 'селезёночный',
+  ego: 'эго',
+  ego_manifested: 'эго (проявленное)',
+  ego_projected: 'эго (проецируемое)',
+  self_projected: 'самопроецируемый',
+  mental: 'ментальный',
+  lunar: 'лунный',
+}
+
+const CENTER_LABELS: Record<string, string> = {
+  head: 'Голова',
+  ajna: 'Аджна',
+  throat: 'Горло',
+  g: 'G-центр',
+  heart: 'Сердце',
+  sacral: 'Сакральный',
+  solar_plexus: 'Солнечное сплетение',
+  spleen: 'Селезёнка',
+  root: 'Корень',
+}
+
+const DEFINITION_LABELS: Record<string, string> = {
+  single: 'единое',
+  split: 'разделённое',
+  triple_split: 'тройное разделение',
+  quadruple_split: 'четверное разделение',
+  no_definition: 'нет определённости',
+}
+
+const PLAN_LABELS: Record<string, string> = {
+  free: 'Базовый',
+  full: 'Полный',
+  extended: 'Расширенный',
+}
+
+function formatBirthDate(value?: string | null) {
+  if (!value) return 'Дата не указана'
+  const parts = value.split('-').map(Number)
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return value
+  return new Date(parts[0], parts[1] - 1, parts[2], 12).toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+function accuracyOf(result: PortraitResult) {
+  const fromSubject = result.subject?.time_accuracy
+  if (fromSubject) return fromSubject
+  if (result.range?.kind === 'exact') return 'exact'
+  if (result.range?.kind === 'approximate_time') return 'approximate'
+  return 'unknown'
+}
+
+function timeText(result: PortraitResult) {
+  const accuracy = accuracyOf(result)
+  if (accuracy === 'unknown' || !result.subject?.birth_time) return 'Время не указано'
+  const time = result.subject.birth_time.slice(0, 5)
+  return accuracy === 'approximate' ? time + ' ± 1 час' : time
+}
+
+function sourceLabel(system?: string) {
+  if (!system) return ''
+  return SYSTEM_LABELS[system] ?? system
+}
+
+function SourceTag({ system, label }: { system?: string; label?: string }) {
+  return (
+    <span className={'source-tag source-' + (system ?? 'neutral')}>
+      {label || sourceLabel(system)}
+    </span>
+  )
+}
+
+function ClaimList({ claims }: { claims: PortraitClaim[] }) {
+  if (!claims.length) return null
+  return (
+    <ul className="claim-list">
+      {claims.map((claim, index) => (
+        <li key={(claim.key ?? claim.text.slice(0, 24)) + '-' + index}>
+          <p>{claim.text}</p>
+          {(claim.system || claim.system_label) && (
+            <SourceTag system={claim.system} label={claim.system_label} />
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+type ReadingItem = {
+  title: string
+  summary: string
+  strength: string
+  growth: string
+  experiment: string
+}
+
+function ReadingEntry({ item }: { item: ReadingItem }) {
+  return (
+    <article className="reading-entry">
+      <h4>{item.title}</h4>
+      <p>{item.summary}</p>
+      <p><strong>Сильная сторона.</strong> {item.strength}</p>
+      <p><strong>Зона роста.</strong> {item.growth}</p>
+      <p className="reading-practice"><strong>Эксперимент.</strong> {item.experiment}</p>
+    </article>
+  )
+}
+
+function Fold({
+  title,
+  kicker,
+  source,
+  children,
+  defaultOpen = false,
+}: {
+  title: string
+  kicker: string
+  source?: string
+  children: ReactNode
+  defaultOpen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <details
+      className="fold"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>
+        <span className="fold-title">
+          <span className="fold-kicker">{kicker}</span>
+          <strong>{title}</strong>
+        </span>
+        <span className="fold-side">
+          {source && <SourceTag system={source} />}
+          <ChevronDown className="fold-chevron" size={18} aria-hidden="true" />
+        </span>
+      </summary>
+      <div className="fold-body">{children}</div>
+    </details>
+  )
+}
+
+function NumerologySystem({
+  numerology,
+  reading,
+}: {
+  numerology: PortraitResult['numerology']
+  reading: PortraitResult['portrait']['numerology_reading']
+}) {
+  const primary = numerology.names[numerology.primary_name]
+  const numbers = [
+    ['Жизненный путь', numerology.life_path.value, numerology.life_path.is_master],
+    ['День рождения', numerology.birthday_number.value, numerology.birthday_number.is_master],
+    ['Личный год', numerology.personal_year.value, numerology.personal_year.is_master],
+    ['Выражение', primary?.expression.value, primary?.expression.is_master],
+    ['Стремление души', primary?.soul_urge.value, primary?.soul_urge.is_master],
+    ['Личность', primary?.personality.value, primary?.personality.is_master],
+  ] as const
+  return (
+    <>
+      <div className="numbers-grid">
+        {numbers.map(([label, value, master]) => (
+          <div className={'number-card' + (master ? ' is-accent' : '')} key={label}>
+            <span>{label}</span>
+            <strong>{value ?? '—'}</strong>
+            {master && <small>мастер-число</small>}
+          </div>
+        ))}
+      </div>
+      <p className="fold-note">
+        Имя: {numerology.primary_writing} · {numerology.primary_script_label}
+      </p>
+      {reading.map((item) => <ReadingEntry item={item} key={item.key + item.role} />)}
+    </>
+  )
+}
+
+function AstrologySystem({
+  astrology,
+  reading,
+}: {
+  astrology: Astrology
+  reading: PortraitResult['portrait']['natal_reading']
+}) {
+  const angles = astrology.angles
+  return (
+    <>
+      {astrology.partial && (
+        <p className="fold-note is-warning">
+          <Info size={15} aria-hidden="true" />
+          Без точного времени показаны только знаки, одинаковые для всего окна.
+          Асцендент и дома требуют точного времени.
+        </p>
+      )}
+      <ul className="planet-list">
+        {astrology.planets.map((planet) => (
+          <li key={planet.body}>
+            <span>{planet.body === 'sun' ? 'Солнце' : planet.body === 'moon' ? 'Луна' : planet.body}</span>
+            <strong>{planet.sign_name}</strong>
+          </li>
+        ))}
+      </ul>
+      {angles && (
+        <dl className="number-rows">
+          {angles.ascendant?.formatted && (
+            <div><dt>Асцендент</dt><dd>{angles.ascendant.formatted}</dd></div>
+          )}
+          {angles.mc?.formatted && (
+            <div><dt>MC</dt><dd>{angles.mc.formatted}</dd></div>
+          )}
+          {astrology.houses?.system && (
+            <div><dt>Дома</dt><dd>{astrology.houses.system === 'placidus' ? 'Плацидус' : 'Целые знаки'}</dd></div>
+          )}
+        </dl>
+      )}
+      {astrology.aspects.length > 0 && (
+        <p className="fold-note">
+          Аспекты: {astrology.aspects.slice(0, 8).map((aspect) => aspect.aspect_name).join(' · ')}
+        </p>
+      )}
+      {reading.map((item) => <ReadingEntry item={item} key={item.key + item.body} />)}
+    </>
+  )
+}
+
+function DesignSystem({
+  design,
+  reading,
+  details,
+  plan,
+}: {
+  design: Design
+  reading?: Reading | null
+  details: PortraitResult['portrait']['details']
+  plan: string
+}) {
+  const centers = design.centers ?? {}
+  const channels = design.channels ?? []
+  const readingSections = reading?.sections?.filter(
+    (section) => section.id !== 'method' && (plan === 'extended' || (section.id !== 'gates' && section.id !== 'channels')),
+  )
+  return (
+    <>
+      <div className="design-facts">
+        <div><span>Тип</span><strong>{design.type ? (TYPE_LABELS[design.type] ?? design.type) : 'Зависит от времени'}</strong></div>
+        <div><span>Авторитет</span><strong>{design.authority_label_ru ?? (design.authority ? (AUTHORITY_LABELS[design.authority] ?? design.authority) : 'Зависит от времени')}</strong></div>
+        <div><span>Профиль</span><strong>{design.profile ?? '—'}</strong></div>
+        <div><span>Определённость</span><strong>{design.definition ? (DEFINITION_LABELS[design.definition] ?? design.definition) : '—'}</strong></div>
+      </div>
+      {design.partial && (
+        <p className="fold-note is-warning">
+          <Info size={15} aria-hidden="true" />
+          Время неизвестно: показаны только элементы, одинаковые для всего окна времени.
+        </p>
+      )}
+      {Object.keys(centers).length > 0 && (
+        <ul className="center-chips" aria-label="Центры">
+          {Object.entries(centers).map(([center, state]) => (
+            <li className={state === 'defined' ? 'is-defined' : ''} key={center}>
+              {CENTER_LABELS[center] ?? center}
+            </li>
+          ))}
+        </ul>
+      )}
+      {channels.length > 0 && (
+        <p className="channels-line">
+          Каналы: {channels.map((channel) => <span className="channel" key={channel}>{channel} </span>)}
+        </p>
+      )}
+      {readingSections?.map((section) => (
+        <section className="reading-chapter" key={section.id}>
+          <h4>{section.title}</h4>
+          <p className="reading-lead">{section.lead}</p>
+          {section.blocks.map((block: ReadingBlock, index: number) => (
+            <article className="reading-entry" key={block.key + '-' + index}>
+              <h5>{block.title}</h5>
+              <p>{block.body}</p>
+              {block.personal && <p className="reading-personal">{block.personal}</p>}
+              {block.practice && (
+                <p className="reading-practice"><strong>Практика.</strong> {block.practice}</p>
+              )}
+            </article>
+          ))}
+        </section>
+      ))}
+      {details.length > 0 && (
+        <div className="portrait-details">
+          <h4>Ворота и каналы</h4>
+          <ul className="detail-list">
+            {details.map((detail) => (
+              <li key={detail.key}>
+                <details>
+                  <summary>{detail.title}<span>{detail.system_label}</span></summary>
+                  <p>{detail.summary}</p>
+                  {detail.side_note && <p className="detail-note">{detail.side_note}</p>}
+                </details>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
+export function PortraitDocument({
+  result,
+  embedded = false,
+  onUpgrade,
+}: {
+  result: PortraitResult
+  embedded?: boolean
+  onUpgrade?: () => void
+}) {
+  const { portrait, numerology, astrology, design, reading } = result
+  const subject = result.subject
+  const name = subject?.name || numerology.primary_writing || 'Ваш портрет'
+  const plan = result.order?.plan ?? 'full'
+  const isFree = plan === 'free'
+  const accuracy = accuracyOf(result)
+  const city = subject?.place_label
+  const activeSources = ['numerology', 'astrology', 'design'].filter(
+    (system) => system === 'numerology' || (system === 'astrology' && astrology) || (system === 'design' && design),
+  )
+  const preview = portrait.free_preview
+  const previewSections = [
+    { id: 'essence', title: 'Суть', claims: preview.essence ?? [] },
+    { id: 'strengths', title: 'Сильные стороны', claims: preview.strengths ?? [] },
+    { id: 'growth', title: 'Зоны роста', claims: preview.growth ?? [] },
+    { id: 'week', title: 'Рекомендации на неделю', claims: preview.week ?? [] },
+  ].filter((section) => section.claims.length > 0)
+  const sections = isFree ? previewSections : portrait.sections
+  const NameTag = embedded ? 'h2' : 'h1'
+  const ChapterTag = embedded ? 'h3' : 'h2'
+  const SubTag = embedded ? 'h4' : 'h3'
+  const missingLabels = (portrait.method.missing ?? portrait.missing).map((item) =>
+    item === 'birth_time' ? 'время рождения' : item === 'birth_place' ? 'город рождения' : item,
+  )
+  return (
+    <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
+      <header className="portrait-identity">
+        <p className="eyebrow">
+          Единый портрет · {PLAN_LABELS[plan] ?? plan} · {portrait.content_version ?? 'v1'}
+        </p>
+        <NameTag>{name}</NameTag>
+        <dl className="identity-facts">
+          <div><dt>Дата рождения</dt><dd>{formatBirthDate(subject?.birth_date)}</dd></div>
+          <div><dt>Время</dt><dd>{timeText(result)}</dd></div>
+          {city && <div><dt>Город</dt><dd>{city}</dd></div>}
+        </dl>
+        {accuracy === 'unknown' && (
+          <div className="portrait-unknown" role="note">
+            <Info size={17} aria-hidden="true" />
+            <p>
+              <strong>Время рождения не указано.</strong> В портрете оставлено только то, что
+              устойчиво для всего дня: асцендент, дома и часть карты не рассчитываются.
+              {subject?.place_label ? '' : ' Город тоже не указан, поэтому проверены все часовые пояса даты.'}
+            </p>
+          </div>
+        )}
+        {accuracy === 'approximate' && (
+          <p className="portrait-note">
+            <Info size={15} aria-hidden="true" /> Время указано приблизительно: показаны элементы,
+            одинаковые для окна ±1 час.
+          </p>
+        )}
+      </header>
+
+      <section className="portrait-synthesis" aria-labelledby="synthesis-title">
+        <ChapterTag id="synthesis-title">Один портрет</ChapterTag>
+        <p className="portrait-intro">{portrait.intro}</p>
+        <div className="source-legend" aria-label="Источники портрета">
+          <span>Источники</span>
+          {activeSources.map((system) => <SourceTag system={system} key={system} />)}
+        </div>
+        {sections.map((section) => (
+          <section className="reading-block" key={section.id}>
+            <SubTag>{section.title}</SubTag>
+            <ClaimList claims={section.claims} />
+            {(section as { connection?: string }).connection && (
+              <p className="claim-connection">{(section as { connection?: string }).connection}</p>
+            )}
+          </section>
+        ))}
+        {isFree && (
+          <aside className="portrait-locked">
+            <LockKeyhole size={20} aria-hidden="true" />
+            <div>
+              <h3>В полном портрете больше</h3>
+              <p>
+                Добавятся все сильные стороны, зоны роста, напряжения, темы и
+                рекомендации, а также разборы по трём системам и PDF.
+              </p>
+            </div>
+            {onUpgrade && (
+              <button className="btn btn-outline" type="button" onClick={onUpgrade}>
+                Выбрать формат <ArrowUpRight size={16} aria-hidden="true" />
+              </button>
+            )}
+          </aside>
+        )}
+      </section>
+
+      <section className="portrait-systems" aria-labelledby="systems-title">
+        <ChapterTag id="systems-title">По системам</ChapterTag>
+        <p className="portrait-section-lead">
+          Разверните систему, чтобы увидеть расчёт и источники каждого утверждения.
+        </p>
+        {isFree ? (
+          <div className="portrait-systems-locked">
+            <p>
+              Подробные блоки по нумерологии, натальной карте и Human Design открываются
+              в полном и расширенном портрете.
+            </p>
+            {onUpgrade && (
+              <button className="btn btn-outline" type="button" onClick={onUpgrade}>
+                Посмотреть форматы <ArrowUpRight size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="fold-stack">
+            <Fold title="Нумерология" kicker="Числа" source="numerology">
+              <NumerologySystem numerology={numerology} reading={portrait.numerology_reading} />
+            </Fold>
+            {astrology && (
+              <Fold title="Натальная карта" kicker="Небо" source="astrology">
+                <AstrologySystem astrology={astrology} reading={portrait.natal_reading} />
+              </Fold>
+            )}
+            {design && (
+              <Fold title="Human Design" kicker="Тело" source="design">
+                <DesignSystem design={design} reading={reading} details={portrait.details} plan={plan} />
+              </Fold>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section className="portrait-method" aria-labelledby="method-title">
+        <Fold title="Как посчитано" kicker="Метод и ограничения" defaultOpen={false}>
+          <p className="method-text">{portrait.method.text}</p>
+          <dl className="method-facts">
+            <div><dt>Версия расчёта</dt><dd>{portrait.method.calc_version ?? portrait.calc_version}</dd></div>
+            <div><dt>Версия контента</dt><dd>{portrait.method.content_version ?? portrait.content_version}</dd></div>
+            <div><dt>Точность</dt><dd>{accuracy === 'exact' ? 'точное время' : accuracy === 'approximate' ? 'примерное время' : 'время неизвестно'}</dd></div>
+          </dl>
+          {missingLabels.length > 0 && (
+            <p className="fold-note">
+              Не рассчитано: {missingLabels.join(', ')}.
+            </p>
+          )}
+          {result.range?.hint && <p className="fold-note">{result.range.hint}</p>}
+          {result.range?.window?.samples && (
+            <p className="fold-note">
+              Проверено отсчётов: {result.range.window.samples}
+              {result.range.window.step_minutes ? ', шаг ' + result.range.window.step_minutes + ' минут' : ''}.
+            </p>
+          )}
+          <p className="disclaimer">
+            Нумерология, астрология и Human Design не имеют научного подтверждения.
+            Портрет — инструмент саморефлексии, а не характеристика человека, диагноз или прогноз.
+          </p>
+        </Fold>
+      </section>
+    </article>
+  )
+}
+
+export function PortraitView({
+  result,
+  user,
+  savedId,
+  onSaved,
+  onBack,
+  onCabinet,
+  onNeedLogin,
+  onUpgrade,
+}: {
+  result: PortraitResult
+  user: SessionUser | null
+  savedId: string | null
+  onSaved: (id: string) => void
+  onBack: () => void
+  onCabinet: () => void
+  onNeedLogin: () => void
+  onUpgrade: () => void
+}) {
+  const [busy, setBusy] = useState<'pdf' | 'save' | null>(null)
+  const [message, setMessage] = useState('')
+
+  const ensureSaved = async (): Promise<string | null> => {
+    if (!user) {
+      setMessage('Войдите в аккаунт, чтобы сохранить портрет и скачать PDF.')
+      onNeedLogin()
+      return null
+    }
+    if (savedId) return savedId
+    const summary = await savePortrait(result)
+    onSaved(summary.id)
+    return summary.id
+  }
+
+  const handlePdf = async () => {
+    if (busy) return
+    setBusy('pdf')
+    setMessage('')
+    try {
+      const id = await ensureSaved()
+      if (!id) return
+      const blob = await downloadPortraitPdf(id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'forma-portrait-' + id + '.pdf'
+      link.rel = 'noopener'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+      setMessage('PDF скачан.')
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Не удалось собрать PDF.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleSave = async () => {
+    if (busy) return
+    setBusy('save')
+    setMessage('')
+    try {
+      const id = await ensureSaved()
+      if (!id) return
+      setMessage('Портрет сохранён в кабинете.')
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Не удалось сохранить портрет.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <main className="result portrait-screen">
+      <div className="result-bar">
+        <button className="icon-button" type="button" onClick={onBack} aria-label="Назад в кабинет">
+          <ArrowLeft size={20} aria-hidden="true" />
+        </button>
+        <span className="result-bar-title">Единый портрет</span>
+        <button
+          className="icon-button"
+          type="button"
+          onClick={handlePdf}
+          aria-label="Скачать PDF"
+          disabled={busy === 'pdf'}
+        >
+          {busy === 'pdf' ? <LoaderCircle className="spin" size={19} /> : <Download size={19} />}
+        </button>
+      </div>
+
+      <PortraitDocument result={result} onUpgrade={onUpgrade} />
+
+      <div className="result-actions">
+        <button className="btn btn-primary" type="button" onClick={handleSave} disabled={busy === 'save'}>
+          {busy === 'save' ? <LoaderCircle className="spin" size={17} /> : <Save size={17} />}
+          {savedId ? 'В кабинете' : 'Сохранить в кабинет'}
+        </button>
+        {savedId && (
+          <button className="btn btn-quiet" type="button" onClick={onCabinet}>
+            Кабинет <ArrowUpRight size={16} />
+          </button>
+        )}
+      </div>
+
+      {message && (
+        <p className="inline-alert result-message" role="status">
+          <Check size={16} aria-hidden="true" /> {message}
+        </p>
+      )}
+    </main>
+  )
+}

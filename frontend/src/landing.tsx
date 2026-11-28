@@ -1,19 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import {
-  ArrowRight,
-  ChevronRight,
-  Clock3,
-  Globe2,
-  Info,
-  LoaderCircle,
-  MapPin,
-  Search,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react'
-import { ApiError, createPortrait, searchPlaces } from './api'
-import { QuoteRotator, type Quote } from './quote-rotator'
-import type { Place, PortraitResult } from './types'
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { QuoteRotator } from './quote-rotator'
+import { PLANS } from './plans'
+import type { SessionUser } from './types'
 
 const SYSTEMS = [
   {
@@ -39,9 +28,461 @@ const SYSTEMS = [
   },
 ] as const
 
-const RING_RADII = [148, 116, 84]
+// ===== NUMEROLOGY: Sacred Geometry / Life Path =====
+function NumerologyVisual() {
+  return (
+    <div className="visual-numerology" aria-hidden="true">
+      <svg viewBox="0 0 400 400" className="numerology-svg">
+        <defs>
+          <radialGradient id="numGrad1" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.15" />
+            <stop offset="100%" stopColor="var(--signal)" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="numGrad2" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="var(--pine)" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="var(--pine)" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        
+        {/* Background sacred geometry - Flower of Life pattern */}
+        <g className="flower-of-life" fill="none" stroke="var(--pine-12)" strokeWidth="0.8">
+          {[0, 60, 120, 180, 240, 300].map((angle, i) => (
+            <circle
+              key={i}
+              cx={200 + 50 * Math.cos((angle - 90) * Math.PI / 180)}
+              cy={200 + 50 * Math.sin((angle - 90) * Math.PI / 180)}
+              r={50}
+              className="flower-circle"
+              style={{ animationDelay: `${i * 0.15}s` }}
+            />
+          ))}
+          <circle cx="200" cy="200" r={50} className="flower-circle" style={{ animationDelay: '0.9s' }} />
+        </g>
 
-const QUOTES: Quote[] = [
+        {/* Expanding rings - life path ripple */}
+        <g className="ripple-rings" fill="none" stroke="var(--signal)" strokeWidth="1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <circle
+              key={i}
+              cx="200" cy="200" r={30}
+              className="ripple-ring"
+              style={{ animationDelay: `${i * 0.8}s` }}
+            />
+          ))}
+        </g>
+
+        {/* Central number geometry - 11/22 master numbers */}
+        <g className="master-numbers" transform="translate(200, 200)">
+          {/* Number 11 - two pillars */}
+          <g className="number-eleven" transform="translate(-35, -20)">
+            <rect x="0" y="0" width="8" height="60" rx="4" fill="var(--signal)" className="pillar" style={{ animationDelay: '0.2s' }} />
+            <rect x="22" y="0" width="8" height="60" rx="4" fill="var(--signal)" className="pillar" style={{ animationDelay: '0.4s' }} />
+            <line x1="4" y1="65" x2="30" y2="65" stroke="var(--signal)" strokeWidth="3" strokeLinecap="round" className="base-line" style={{ animationDelay: '0.6s' }} />
+          </g>
+          
+          {/* Number 22 - master builder */}
+          <g className="number-twentytwo" transform="translate(27, -20)">
+            <path d="M0,0 L20,0 L20,20 L0,20 Z M0,20 L20,40 L20,60 L0,40 Z" fill="none" stroke="var(--pine)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="master-shape" style={{ animationDelay: '0.8s' }} />
+          </g>
+        </g>
+
+        {/* Floating particles - numerical energy */}
+        <g className="num-particles" fill="var(--signal)">
+          {[...Array(12)].map((_, i) => {
+            const angle = (i * 30) * Math.PI / 180
+            const radius = 120 + Math.sin(i * 0.7) * 20
+            return (
+              <circle
+                key={i}
+                cx={200 + radius * Math.cos(angle)}
+                cy={200 + radius * Math.sin(angle)}
+                r={3}
+                className="num-particle"
+                style={{ animationDelay: `${i * 0.1}s`, animationDuration: `${3 + i * 0.2}s` }}
+              />
+            )
+          })}
+        </g>
+
+        {/* Golden ratio spiral hint */}
+        <path
+          className="golden-spiral"
+          d="M200,200 
+             C200,200 210,200 210,190
+             C210,190 220,190 220,180
+             C220,180 220,170 230,170
+             C230,170 230,160 240,160
+             C240,160 240,150 250,150
+             C250,150 250,140 260,140
+             C260,140 260,130 270,130"
+          fill="none"
+          stroke="var(--signal-ink)"
+          strokeWidth="1.5"
+          strokeDasharray="8 4"
+          opacity="0.3"
+        />
+      </svg>
+    </div>
+  )
+}
+
+// ===== NATAL CHART: Celestial Mechanics / Zodiac Wheel =====
+function AstroVisual() {
+  const planets = [
+    { name: 'sun', angle: -90, distance: 0, size: 16, color: 'var(--signal)', orbit: 0, speed: 0 },
+    { name: 'mercury', angle: -45, distance: 48, size: 5, color: 'var(--pine-72)', orbit: 48, speed: 4.15 },
+    { name: 'venus', angle: 15, distance: 72, size: 7, color: '#e8c58d', orbit: 72, speed: 1.62 },
+    { name: 'earth', angle: 60, distance: 96, size: 7, color: '#4a90d9', orbit: 96, speed: 1 },
+    { name: 'mars', angle: 120, distance: 128, size: 6, color: '#d94a2b', orbit: 128, speed: 0.53 },
+    { name: 'jupiter', angle: 200, distance: 176, size: 12, color: '#d4a574', orbit: 176, speed: 0.084 },
+    { name: 'saturn', angle: 280, distance: 224, size: 10, color: '#f4e4bc', orbit: 224, speed: 0.034 },
+  ]
+
+  return (
+    <div className="visual-astro" aria-hidden="true">
+      <svg viewBox="0 0 400 400" className="astro-svg">
+        <defs>
+          <radialGradient id="skyGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="var(--pine)" stopOpacity="0.08" />
+            <stop offset="60%" stopColor="var(--pine)" stopOpacity="0.02" />
+            <stop offset="100%" stopColor="transparent" />
+          </radialGradient>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" result="coloredBlur" />
+            <feMerge>
+              <feMergeNode in="coloredBlur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {/* Background starfield */}
+        <g className="starfield" fill="var(--pine-34)">
+          {[...Array(60)].map((_, i) => (
+            <circle
+              key={i}
+              cx={Math.random() * 400}
+              cy={Math.random() * 400}
+              r={Math.random() * 1.5 + 0.3}
+              className="star"
+              style={{ animationDelay: `${Math.random() * 2}s`, animationDuration: `${2 + Math.random() * 3}s` }}
+            />
+          ))}
+        </g>
+
+        {/* Zodiac wheel - 12 signs */}
+        <g className="zodiac-wheel" transform="translate(200, 200)" fill="none" stroke="var(--pine-12)" strokeWidth="0.6">
+          {[...Array(12)].map((_, i) => {
+            const angle = i * 30 - 90
+            return (
+              <g key={i} className="zodiac-sector" style={{ animationDelay: `${i * 0.05}s` }}>
+                <path d={`M0,0 L${240 * Math.cos(angle * Math.PI / 180)},${240 * Math.sin(angle * Math.PI / 180)}`} />
+                <path d={`M0,0 L${240 * Math.cos((angle + 30) * Math.PI / 180)},${240 * Math.sin((angle + 30) * Math.PI / 180)}`} />
+                <path d={`M${180 * Math.cos(angle * Math.PI / 180)},${180 * Math.sin(angle * Math.PI / 180)} A180,180 0 0,1 ${180 * Math.cos((angle + 30) * Math.PI / 180)},${180 * Math.sin((angle + 30) * Math.PI / 180)}`} />
+                <text
+                  x={210 * Math.cos((angle + 15) * Math.PI / 180)}
+                  y={210 * Math.sin((angle + 15) * Math.PI / 180) + 4}
+                  textAnchor="middle"
+                  fontSize="9"
+                  fill="var(--pine-56)"
+                  fontFamily="var(--serif)"
+                  transform={`rotate(${angle + 15})`}
+                  className="zodiac-glyph"
+                >
+                  {['♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓'][i]}
+                </text>
+              </g>
+            )
+          })}
+        </g>
+
+        {/* Planetary orbits */}
+        <g className="orbits" fill="none" stroke="var(--pine-06)" strokeWidth="0.8" transform="translate(200, 200)">
+          {planets.filter(p => p.orbit > 0).map((planet, i) => (
+            <circle
+              key={planet.name}
+              r={planet.orbit}
+              className="orbit-ring"
+              style={{ animationDelay: `${i * 0.1}s` }}
+            />
+          ))}
+        </g>
+
+        {/* Planets */}
+        <g className="planets" transform="translate(200, 200)">
+          {planets.map((planet) => (
+            <g
+              key={planet.name}
+              className="planet-group"
+              style={{
+                animationDelay: `${Math.random() * 2}s`,
+              }}
+              data-orbit-radius={planet.orbit}
+              data-orbit-speed={20 / (planet.speed || 0.01)}
+              data-initial-angle={planet.angle}
+            >
+              {/* Planet with glow */}
+              <circle
+                r={planet.size}
+                fill={planet.color}
+                filter="url(#glow)"
+                className="planet-body"
+              />
+              {/* Saturn rings */}
+              {planet.name === 'saturn' && (
+                <ellipse
+                  rx={planet.size * 2.2}
+                  ry={planet.size * 0.8}
+                  fill="none"
+                  stroke="var(--paper)"
+                  strokeWidth="1.5"
+                  opacity="0.6"
+                  className="saturn-rings"
+                />
+              )}
+              {/* Sun corona */}
+              {planet.name === 'sun' && (
+                <g className="sun-corona" fill="var(--signal)" fillOpacity="0.15">
+                  {[0, 1, 2].map((i) => (
+                    <circle key={i} r={planet.size + 8 + i * 8} className="corona-ring" style={{ animationDelay: `${i * 0.5}s` }} />
+                  ))}
+                </g>
+              )}
+            </g>
+          ))}
+        </g>
+
+        {/* Central ascendant/MC cross */}
+        <g className="angles-cross" transform="translate(200, 200)" stroke="var(--signal)" strokeWidth="1.5" strokeLinecap="round" opacity="0.5">
+          <line x1="-80" y1="0" x2="80" y2="0" className="mc-line" />
+          <line x1="0" y1="-80" x2="0" y2="80" className="asc-line" />
+          <circle r="4" fill="var(--signal)" className="center-point" />
+        </g>
+
+        {/* Aspect lines - subtle connections between planets */}
+        <g className="aspect-lines" fill="none" stroke="var(--signal-ink)" strokeWidth="0.5" strokeDasharray="4 6" opacity="0.15" transform="translate(200, 200)">
+          <line x1={96 * Math.cos(60 * Math.PI / 180)} y1={96 * Math.sin(60 * Math.PI / 180)} x2={128 * Math.cos(120 * Math.PI / 180)} y2={128 * Math.sin(120 * Math.PI / 180)} className="aspect-trine" />
+          <line x1={0} y1={0} x2={176 * Math.cos(200 * Math.PI / 180)} y2={176 * Math.sin(200 * Math.PI / 180)} className="aspect-opposition" />
+          <line x1={48 * Math.cos(-45 * Math.PI / 180)} y1={48 * Math.sin(-45 * Math.PI / 180)} x2={96 * Math.cos(60 * Math.PI / 180)} y2={96 * Math.sin(60 * Math.PI / 180)} className="aspect-sextile" />
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+// ===== HUMAN DESIGN: BodyGraph / Energy Flow =====
+function DesignVisual() {
+  // 9 Centers with positions (simplified bodygraph layout)
+  const centers = [
+    { id: 'head', name: 'Голова', cx: 200, cy: 55, r: 22, type: 'pressure', gates: [64, 61, 63] },
+    { id: 'ajna', name: 'Аджна', cx: 200, cy: 115, r: 28, type: 'awareness', gates: [47, 24, 4, 17, 43, 11] },
+    { id: 'throat', name: 'Горло', cx: 200, cy: 170, r: 32, type: 'manifestation', gates: [62, 23, 56, 35, 12, 45, 33, 8, 31, 20, 16] },
+    { id: 'g', name: 'G-центр', cx: 200, cy: 240, r: 30, type: 'identity', gates: [1, 13, 25, 46, 2, 15, 10, 7] },
+    { id: 'heart', name: 'Сердце', cx: 115, cy: 195, r: 26, type: 'motor', gates: [21, 40, 26, 51] },
+    { id: 'sacral', name: 'Сакральный', cx: 285, cy: 195, r: 26, type: 'motor', gates: [5, 14, 29, 59, 9, 3, 42, 27, 34] },
+    { id: 'spleen', name: 'Селезёнка', cx: 115, cy: 280, r: 26, type: 'awareness', gates: [48, 57, 44, 50, 32, 28, 18] },
+    { id: 'solar', name: 'Солнечное сплетение', cx: 285, cy: 280, r: 26, type: 'motor', gates: [6, 37, 22, 36, 30, 55, 49] },
+    { id: 'root', name: 'Корень', cx: 200, cy: 345, r: 28, type: 'pressure', gates: [53, 60, 52, 19, 39, 41, 58, 38, 54] },
+  ]
+
+  const channels = [
+    { from: 'head', to: 'ajna', gates: [64, 47] },
+    { from: 'head', to: 'ajna', gates: [61, 24] },
+    { from: 'head', to: 'ajna', gates: [63, 4] },
+    { from: 'ajna', to: 'throat', gates: [17, 62] },
+    { from: 'ajna', to: 'throat', gates: [43, 23] },
+    { from: 'ajna', to: 'throat', gates: [11, 56] },
+    { from: 'throat', to: 'g', gates: [1, 8] },
+    { from: 'throat', to: 'g', gates: [13, 33] },
+    { from: 'throat', to: 'g', gates: [46, 29] },
+    { from: 'g', to: 'heart', gates: [21, 25] },
+    { from: 'g', to: 'sacral', gates: [2, 14] },
+    { from: 'g', to: 'sacral', gates: [15, 5] },
+    { from: 'heart', to: 'root', gates: [21, 53] },
+    { from: 'heart', to: 'spleen', gates: [26, 44] },
+    { from: 'sacral', to: 'root', gates: [29, 60] },
+    { from: 'sacral', to: 'solar', gates: [59, 6] },
+    { from: 'sacral', to: 'spleen', gates: [9, 57] },
+    { from: 'spleen', to: 'root', gates: [32, 54] },
+    { from: 'solar', to: 'root', gates: [36, 39] },
+  ]
+
+  const centerColors = {
+    pressure: 'var(--signal)',
+    awareness: 'var(--pine)',
+    manifestation: 'var(--signal-ink)',
+    identity: '#e8c58d',
+    motor: '#d94a2b',
+  }
+
+  return (
+    <div className="visual-design" aria-hidden="true">
+      <svg viewBox="0 0 400 400" className="design-svg">
+        <defs>
+          <filter id="centerGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="4" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <linearGradient id="channelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.6" />
+            <stop offset="50%" stopColor="var(--pine)" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="var(--signal-ink)" stopOpacity="0.6" />
+          </linearGradient>
+        </defs>
+
+        {/* Background energy field */}
+        <rect width="400" height="400" fill="url(#bodyField)" className="body-field" />
+        <defs>
+          <radialGradient id="bodyField" cx="50%" cy="55%" r="70%">
+            <stop offset="0%" stopColor="var(--pine)" stopOpacity="0.04" />
+            <stop offset="100%" stopColor="transparent" />
+          </radialGradient>
+        </defs>
+
+        {/* Channels - animated energy flow */}
+        <g className="channels" fill="none" stroke="url(#channelGrad)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" filter="url(#centerGlow)">
+          {channels.map((channel, i) => {
+            const from = centers.find(c => c.id === channel.from)!
+            const to = centers.find(c => c.id === channel.to)!
+            return (
+              <path
+                key={`${channel.from}-${channel.to}-${i}`}
+                d={`M${from.cx},${from.cy} Q${(from.cx + to.cx) / 2},${(from.cy + to.cy) / 2 - 20} ${to.cx},${to.cy}`}
+                className="channel-path"
+                style={{
+                  animationDelay: `${i * 0.08}s`,
+                  animationDuration: `${2 + Math.random() * 1}s`,
+                }}
+              />
+            )
+          })}
+        </g>
+
+        {/* Centers */}
+        <g className="centers">
+          {centers.map((center, i) => (
+            <g
+              key={center.id}
+              className="center-group"
+              style={{ animationDelay: `${i * 0.1}s` }}
+              transform={`translate(${center.cx}, ${center.cy})`}
+            >
+              {/* Outer glow ring */}
+              <circle
+                r={center.r + 8}
+                fill={centerColors[center.type as keyof typeof centerColors]}
+                fillOpacity="0.08"
+                className="center-glow"
+                style={{ animationDelay: `${i * 0.1}s` }}
+              />
+              {/* Center body */}
+              <circle
+                r={center.r}
+                fill={centerColors[center.type as keyof typeof centerColors]}
+                fillOpacity="0.15"
+                stroke={centerColors[center.type as keyof typeof centerColors]}
+                strokeWidth="2"
+                className="center-body"
+                filter="url(#centerGlow)"
+              />
+              {/* Inner pulse */}
+              <circle
+                r={center.r * 0.4}
+                fill={centerColors[center.type as keyof typeof centerColors]}
+                fillOpacity="0.4"
+                className="center-pulse"
+                style={{ animationDelay: `${i * 0.1}s` }}
+              />
+              {/* Center label */}
+              <text
+                x="0"
+                y={center.r + 22}
+                textAnchor="middle"
+                fontSize="9"
+                fill="var(--pine-72)"
+                fontFamily="var(--sans)"
+                fontWeight="500"
+                className="center-label"
+              >
+                {center.name}
+              </text>
+              {/* Gate indicators - small dots around center */}
+              <g className="gate-dots" fill={centerColors[center.type as keyof typeof centerColors]}>
+                {center.gates.slice(0, 6).map((gate, gi) => {
+                  const angle = (gi * 60 - 90) * Math.PI / 180
+                  return (
+                    <circle
+                      key={gate}
+                      cx={(center.r + 10) * Math.cos(angle)}
+                      cy={(center.r + 10) * Math.sin(angle)}
+                      r={2.5}
+                      className="gate-dot"
+                      style={{ animationDelay: `${i * 0.1 + gi * 0.05}s` }}
+                    />
+                  )
+                })}
+              </g>
+            </g>
+          ))}
+        </g>
+
+        {/* Central vertical energy line - Kundalini / Hara line */}
+        <g className="central-channel" transform="translate(200, 0)" stroke="var(--signal)" strokeWidth="2" strokeLinecap="round" fill="none">
+          <path d="M0,55 Q0,170 0,240 Q0,300 0,370" className="kundalini-path" strokeDasharray="8 4" opacity="0.3" />
+          {/* Chakra points along central channel */}
+          {[55, 115, 170, 240, 280, 345].map((cy, i) => (
+            <circle key={i} cx={0} cy={cy} r={4} fill="var(--signal)" className="chakra-point" style={{ animationDelay: `${i * 0.2}s` }} />
+          ))}
+        </g>
+
+        {/* Floating geometric particles - neutrino stream */}
+        <g className="neutrino-stream" fill="var(--signal)" fillOpacity="0.6">
+          {[...Array(20)].map((_, i) => {
+            const startX = Math.random() * 400
+            const startY = 400 + Math.random() * 100
+            const driftX = (Math.random() - 0.5) * 100
+            return (
+              <circle
+                key={i}
+                cx={startX}
+                cy={startY}
+                r={Math.random() * 2 + 1}
+                className="neutrino-particle"
+                style={{
+                  animationDelay: `${Math.random() * 8}s`,
+                  animationDuration: `${6 + Math.random() * 4}s`,
+                }}
+                data-drift-x={driftX}
+              />
+            )
+          })}
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+// ===== HeroInstrument wrapper that renders the active visual =====
+function HeroInstrument({ active }: { active: number }) {
+  const visuals = [
+    <NumerologyVisual key="numerology" />,
+    <AstroVisual key="astro" />,
+    <DesignVisual key="design" />,
+  ]
+  return (
+    <div className="instrument" aria-hidden="true">
+      <div className="instrument-viewport">
+        {visuals[active]}
+      </div>
+    </div>
+  )
+}
+
+
+const QUOTES = [
   {
     id: 'projector',
     rank: 1,
@@ -86,565 +527,188 @@ const QUOTES: Quote[] = [
   },
 ]
 
-type Plan = {
-  id: string
-  name: string
-  price: string
-  note: string
-  featured?: boolean
-  features: string[]
-}
 
-const PLANS: Plan[] = [
-  {
-    id: 'basic',
-    name: 'Базовый портрет',
-    price: '0 ₽',
-    note: 'Бесплатно',
-    features: [
-      'Краткое описание личности',
-      'Число жизненного пути',
-      'Знак Солнца',
-      'Тип Human Design',
-      'Несколько основных характеристик',
-      'Предложение открыть полный разбор',
-    ],
-  },
-  {
-    id: 'full',
-    name: 'Полный портрет',
-    price: '990 ₽',
-    note: 'Разовая покупка',
-    featured: true,
-    features: [
-      'Все три системы',
-      'Сильные стороны и зоны роста',
-      'Синтез повторяющихся характеристик',
-      'Противоречия и внутренние напряжения',
-      'Рекомендации и эксперименты на неделю',
-      'Персональный PDF',
-    ],
-  },
-  {
-    id: 'extended',
-    name: 'Расширенный портрет',
-    price: '1 990 ₽',
-    note: 'Разовая покупка',
-    features: [
-      'Всё из полного портрета',
-      'Подробная натальная карта',
-      'Подробный Human Design',
-      'Все активированные ворота и каналы',
-      'Расшифровка центров',
-      'Профиль, авторитет, крест воплощения',
-      'Подробная интерпретация чисел имени',
-      'Расширенный PDF',
-    ],
-  },
-]
-
-function HeroInstrument({ active }: { active: number }) {
-  const ticks = Array.from({ length: 72 }, (_, index) => index)
-  return (
-    <div className="instrument" aria-hidden="true">
-      <svg viewBox="0 0 360 360" role="presentation">
-        {ticks.map((tick) => (
-          <line
-            key={tick}
-            className={`instrument-tick ${tick % 6 === 0 ? 'is-major' : ''}`}
-            x1="180"
-            y1="10"
-            x2="180"
-            y2={tick % 6 === 0 ? 19 : 15}
-            transform={`rotate(${tick * 5} 180 180)`}
-          />
-        ))}
-        {RING_RADII.map((radius, index) => (
-          <g key={radius} className={active === index ? 'is-active' : ''}>
-            <circle
-              className="instrument-ring"
-              cx="180"
-              cy="180"
-              r={radius}
-              strokeDasharray={`${2 * Math.PI * radius * 0.32} ${2 * Math.PI * radius}`}
-              transform={`rotate(${-90 + index * 24} 180 180)`}
-            />
-            <circle
-              className="instrument-dot"
-              cx={180 + radius * Math.cos(((index * 24 - 68) * Math.PI) / 180)}
-              cy={180 + radius * Math.sin(((index * 24 - 68) * Math.PI) / 180)}
-              r={active === index ? 4.2 : 2.6}
-            />
-          </g>
-        ))}
-        <circle className="instrument-core" cx="180" cy="180" r="46" />
-        <text className="instrument-core-title" x="180" y="178" textAnchor="middle">
-          FORMA
-        </text>
-        <text className="instrument-core-sub" x="180" y="194" textAnchor="middle">
-          3 системы
-        </text>
-      </svg>
-    </div>
-  )
-}
-
-function normalizeTimeInput(value: string) {
-  const cleaned = value.replace(/[^\d:]/g, '').slice(0, 5)
-  if (cleaned.includes(':')) {
-    const [rawHour, rawMinute = ''] = cleaned.split(':')
-    const hour = rawHour.replace(/\D/g, '').slice(0, 2)
-    const minute = rawMinute.replace(/\D/g, '').slice(0, 2)
-    return `${hour}:${minute}`
-  }
-  const digits = cleaned.replace(/\D/g, '').slice(0, 4)
-  if (!digits) return ''
-  if (digits.length <= 2) return digits
-  if (digits.length === 3 && Number(digits[0]) > 2) return `0${digits[0]}:${digits.slice(1)}`
-  return `${digits.slice(0, 2)}:${digits.slice(2)}`
-}
-
-function padLocalTime(value: string) {
-  const match = value.match(/^(\d{1,2}):(\d{2})$/)
-  return match ? `${match[1].padStart(2, '0')}:${match[2]}` : value
-}
-
-function isValidLocalTime(value: string) {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(padLocalTime(value))
-}
-
-function PlacePicker({
-  value,
-  onChange,
-  onSelect,
-  error,
-}: {
-  value: string
-  onChange: (value: string) => void
-  onSelect: (place: Place) => void
-  error: string
-}) {
-  const [results, setResults] = useState<Place[]>([])
-  const [loading, setLoading] = useState(false)
-  const [open, setOpen] = useState(false)
-  const [searchError, setSearchError] = useState('')
-  const rootRef = useRef<HTMLDivElement>(null)
-
+function useReveal(rootRef: { current: HTMLElement | null }) {
   useEffect(() => {
-    if (value.trim().length < 3) {
-      setResults([])
-      setOpen(false)
-      return
-    }
-    const controller = new AbortController()
-    const timer = window.setTimeout(async () => {
-      setLoading(true)
-      setSearchError('')
-      try {
-        const places = await searchPlaces(value, controller.signal)
-        setResults(places)
-        setOpen(true)
-      } catch (cause) {
-        if (!controller.signal.aborted) {
-          setSearchError(cause instanceof Error ? cause.message : 'Поиск временно недоступен.')
-          setResults([])
-          setOpen(true)
+    const root = rootRef.current
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!('IntersectionObserver' in window)) return
+    const items = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'))
+    if (!items.length) return
+    root.classList.add('reveal-ready')
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue
+          entry.target.classList.add('is-revealed')
+          observer.unobserve(entry.target)
         }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false)
-      }
-    }, 320)
+      },
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 },
+    )
+    for (const item of items) observer.observe(item)
     return () => {
-      window.clearTimeout(timer)
-      controller.abort()
+      observer.disconnect()
+      root.classList.remove('reveal-ready')
     }
-  }, [value])
-
-  useEffect(() => {
-    const onPointer = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointer)
-    return () => document.removeEventListener('pointerdown', onPointer)
-  }, [])
-
-  return (
-    <div className="place-picker" ref={rootRef}>
-      <div className={`input-wrap ${error ? 'has-error' : ''}`}>
-        <MapPin size={17} aria-hidden="true" />
-        <input
-          id="birth-place"
-          type="search"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onFocus={() => results.length > 0 && setOpen(true)}
-          autoComplete="off"
-          maxLength={120}
-          placeholder="Например, Рига"
-          aria-autocomplete="list"
-          aria-controls="place-results"
-          aria-expanded={open}
-          aria-invalid={Boolean(error)}
-          required
-        />
-        {loading ? (
-          <LoaderCircle className="spin" size={17} aria-label="Ищем места" />
-        ) : (
-          <Search size={16} aria-hidden="true" />
-        )}
-      </div>
-      {error && (
-        <span className="field-error" role="alert">
-          {error}
-        </span>
-      )}
-      {open && (
-        <div className="place-menu" id="place-results" role="listbox" aria-label="Результаты поиска мест">
-          {searchError ? (
-            <div className="place-empty">{searchError}</div>
-          ) : results.length ? (
-            results.map((place) => (
-              <button
-                key={place.place_id}
-                className="place-option"
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={() => {
-                  onSelect(place)
-                  setOpen(false)
-                }}
-              >
-                <MapPin size={16} aria-hidden="true" />
-                <span>
-                  <strong>{place.label}</strong>
-                  <small>{place.tz_id}</small>
-                </span>
-                <ChevronRight size={15} aria-hidden="true" />
-              </button>
-            ))
-          ) : (
-            <div className="place-empty">Ничего не найдено. Укажите город и страну.</div>
-          )}
-          <div className="place-attribution">Поиск мест — Open-Meteo · GeoNames</div>
-        </div>
-      )}
-    </div>
-  )
+  }, [rootRef])
 }
 
-export function Landing({ onResult }: { onResult: (result: PortraitResult) => void }) {
+export function Landing({
+  user,
+  onStart,
+  onLogin,
+}: {
+  user: SessionUser | null
+  onStart: () => void
+  onLogin: () => void
+}) {
   const [active, setActive] = useState(0)
-  const [name, setName] = useState('')
-  const [nameLatin, setNameLatin] = useState('')
-  const [birthDate, setBirthDate] = useState('')
-  const [birthTime, setBirthTime] = useState('')
-  const [placeText, setPlaceText] = useState('')
-  const [selectedPlace, setSelectedPlace] = useState<Place | null>(null)
-  const [approximate, setApproximate] = useState(false)
-  const [consent, setConsent] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const [formError, setFormError] = useState('')
-  const [placeError, setPlaceError] = useState('')
+  const landingRef = useRef<HTMLElement>(null)
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const indicatorRef = useRef<HTMLDivElement>(null)
+
+  useReveal(landingRef)
 
   const system = SYSTEMS[active]
 
-  const choosePlace = (place: Place) => {
-    setSelectedPlace(place)
-    setPlaceText(place.label)
-    setPlaceError('')
-  }
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const onTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next: number | null = null
+    if (event.key === 'ArrowRight') next = (index + 1) % SYSTEMS.length
+    if (event.key === 'ArrowLeft') next = (index - 1 + SYSTEMS.length) % SYSTEMS.length
+    if (event.key === 'Home') next = 0
+    if (event.key === 'End') next = SYSTEMS.length - 1
+    if (next === null) return
     event.preventDefault()
-    if (loading) return
-    setFormError('')
-    setPlaceError('')
-    const localTime = padLocalTime(birthTime)
-    if (name.trim().length < 2) {
-      setFormError('Укажите имя так, как оно записано в свидетельстве о рождении.')
-      return
-    }
-    if (!isValidLocalTime(localTime)) {
-      setFormError('Укажите время в формате 24 часов, например 13:00.')
-      return
-    }
-    if (!selectedPlace) {
-      setPlaceError('Выберите место рождения, чтобы подтвердить часовой пояс.')
-      return
-    }
-    if (!consent) {
-      setFormError('Подтвердите обработку данных рождения для расчёта.')
-      return
-    }
+    setActive(next)
+    tabRefs.current[next]?.focus()
+  }
 
-    setLoading(true)
-    try {
-      const result = await createPortrait({
-        name: name.trim(),
-        ...(nameLatin.trim() ? { name_latin: nameLatin.trim() } : {}),
-        birth_date: birthDate,
-        birth_time: localTime,
-        tz_id: selectedPlace.tz_id,
-        latitude: selectedPlace.lat,
-        longitude: selectedPlace.lon,
-        place_label: selectedPlace.label,
-        time_accuracy: approximate ? 'approximate' : 'exact',
-        house_system: 'placidus',
-        consent: true,
-      })
-      onResult(result)
-    } catch (cause) {
-      setFormError(
-        cause instanceof ApiError
-          ? cause.detail
-          : 'Не удалось собрать портрет. Проверьте соединение и попробуйте ещё раз.',
-      )
-    } finally {
-      setLoading(false)
+  const start = () => onStart()
+
+  const updateIndicator = () => {
+    const activeTab = tabRefs.current[active]
+    const indicator = indicatorRef.current
+    if (activeTab && indicator) {
+      const rect = activeTab.getBoundingClientRect()
+      const containerRect = activeTab.parentElement?.getBoundingClientRect()
+      if (containerRect) {
+        indicator.style.transform = `translateX(${rect.left - containerRect.left}px)`
+        indicator.style.width = `${rect.width}px`
+      }
     }
   }
+
+  useEffect(() => {
+    updateIndicator()
+    window.addEventListener('resize', updateIndicator)
+    return () => window.removeEventListener('resize', updateIndicator)
+  }, [active])
 
   return (
-    <main className="landing">
+    <main className="landing" ref={landingRef}>
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-grid">
           <div className="hero-copy">
-            <p className="eyebrow">
-              <span className="eyebrow-dot" aria-hidden="true" />
-              Нумерология · Натальная карта · Human Design
-            </p>
             <h1 id="hero-title" className="hero-title">
-              Три системы.
-              <br />
-              <em>Один портрет</em> о вас.
+              <span>Три системы.</span>
+              <span>
+                <em>Один портрет</em>
+              </span>
+              <span>о вас.</span>
             </h1>
             <p className="hero-lead">
               Числа, небо и тело складываются в один разбор: ваш ритм, способ принимать решения
               и сильные стороны — без общих фраз и чужих сценариев.
             </p>
-            <div className="hero-switch" role="tablist" aria-label="Системы портрета">
-              {SYSTEMS.map((item, index) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active === index}
-                  className={active === index ? 'is-active' : ''}
-                  onClick={() => setActive(index)}
-                >
-                  <span>{item.kicker}</span>
-                  {item.title}
-                </button>
-              ))}
+            <div className="hero-tabs" role="tablist" aria-label="Системы портрета">
+              <div className="hero-tabs-track" ref={(el) => { tabRefs.current = []; if (el) Array.from(el.children).forEach((child, i) => { tabRefs.current[i] = child as HTMLButtonElement; }); }}>
+                {SYSTEMS.map((item, index) => (
+                  <button
+                    key={item.id}
+                    id={`system-tab-${item.id}`}
+                    ref={(element) => {
+                      tabRefs.current[index] = element
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={active === index}
+                    aria-controls="system-panel"
+                    tabIndex={active === index ? 0 : -1}
+                    className={`hero-tab ${active === index ? 'is-active' : ''}`}
+                    onClick={() => setActive(index)}
+                    onKeyDown={(event) => onTabKeyDown(event, index)}
+                  >
+                    <span className="hero-tab-kicker">{item.kicker}</span>
+                    <span className="hero-tab-title">{item.title}</span>
+                  </button>
+                ))}
+                <div className="hero-tab-indicator" ref={indicatorRef} aria-hidden="true" />
+              </div>
             </div>
-            <p className="hero-system-note">{system.note}</p>
-            <ul className="hero-facts">
-              <li>
-                <Clock3 size={15} aria-hidden="true" /> около 2 минут
-              </li>
-              <li>
-                <ShieldCheck size={15} aria-hidden="true" /> без публикации
-              </li>
-              <li>
-                <Sparkles size={15} aria-hidden="true" /> PDF в кабинете
-              </li>
-            </ul>
+            <div
+              className="hero-system-panel"
+              id="system-panel"
+              role="tabpanel"
+              aria-labelledby={`system-tab-${system.id}`}
+              tabIndex={0}
+            >
+              <p className="hero-system-note">{system.note}</p>
+            </div>
           </div>
 
           <HeroInstrument active={active} />
         </div>
 
-        <div className="hero-form-shell">
-          <div className="form-card" id="create">
-            <div className="form-head">
-              <div>
-                <p className="eyebrow">
-                  <span className="eyebrow-dot" aria-hidden="true" />
-                  Собрать портрет
-                </p>
-                <h2 className="form-title">Данные рождения</h2>
-              </div>
-              <span className="form-badge">бесплатно</span>
-            </div>
-            <p className="form-intro">Заполните так, как записано в документах. Время — местное, в городе рождения.</p>
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="form-row">
-                <label className="field-group" htmlFor="birth-name">
-                  <span className="field-label">Имя</span>
-                  <span className="input-wrap">
-                    <input
-                      id="birth-name"
-                      value={name}
-                      onChange={(event) => {
-                        setName(event.target.value)
-                        if (formError) setFormError('')
-                      }}
-                      autoComplete="given-name"
-                      maxLength={120}
-                      placeholder="Как в свидетельстве"
-                      required
-                    />
-                  </span>
-                </label>
-                <label className="field-group" htmlFor="birth-name-latin">
-                  <span className="field-label">
-                    Латиницей <em>необязательно</em>
-                  </span>
-                  <span className="input-wrap">
-                    <input
-                      id="birth-name-latin"
-                      value={nameLatin}
-                      onChange={(event) => setNameLatin(event.target.value)}
-                      autoComplete="off"
-                      maxLength={120}
-                      placeholder="Mark"
-                    />
-                  </span>
-                </label>
-              </div>
-
-              <div className="form-row">
-                <label className="field-group" htmlFor="birth-date">
-                  <span className="field-label">Дата рождения</span>
-                  <span className="input-wrap">
-                    <input
-                      id="birth-date"
-                      type="date"
-                      value={birthDate}
-                      onChange={(event) => setBirthDate(event.target.value)}
-                      max={new Date().toISOString().slice(0, 10)}
-                      required
-                    />
-                  </span>
-                </label>
-                <label className="field-group" htmlFor="birth-time">
-                  <span className="field-label">Время рождения</span>
-                  <span className="input-wrap">
-                    <input
-                      id="birth-time"
-                      className="time-input"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={5}
-                      placeholder="чч:мм"
-                      value={birthTime}
-                      onChange={(event) => setBirthTime(normalizeTimeInput(event.target.value))}
-                      onBlur={() => setBirthTime((current) => padLocalTime(current))}
-                      aria-invalid={Boolean(birthTime) && !isValidLocalTime(birthTime)}
-                      required
-                    />
-                    <Clock3 size={16} aria-hidden="true" />
-                  </span>
-                </label>
-              </div>
-
-              <label className="field-group" htmlFor="birth-place">
-                <span className="field-label">Место рождения</span>
-                <PlacePicker
-                  value={placeText}
-                  onChange={(value) => {
-                    setPlaceText(value)
-                    if (selectedPlace && value !== selectedPlace.label) setSelectedPlace(null)
-                    setPlaceError('')
-                  }}
-                  onSelect={choosePlace}
-                  error={placeError}
-                />
-              </label>
-              {selectedPlace && (
-                <p className="timezone-chip">
-                  <Globe2 size={15} aria-hidden="true" />
-                  Часовой пояс <strong>{selectedPlace.tz_id}</strong>
-                </p>
-              )}
-
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={approximate}
-                  onChange={(event) => setApproximate(event.target.checked)}
-                />
-                <span>
-                  <strong>Время приблизительное</strong>
-                  <small>Покажем только устойчивые элементы карты</small>
-                </span>
-              </label>
-
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={consent}
-                  onChange={(event) => setConsent(event.target.checked)}
-                  required
-                />
-                <span>
-                  Согласен(на) на обработку даты, времени и места рождения для расчёта. Без
-                  отдельного действия ничего не сохраняется.
-                </span>
-              </label>
-
-              {formError && (
-                <p className="inline-alert" role="alert">
-                  <Info size={16} aria-hidden="true" /> {formError}
-                </p>
-              )}
-
-              <button
-                className="btn btn-primary btn-block btn-lg"
-                type="submit"
-                disabled={loading || !birthDate || !birthTime || !consent}
-              >
-                {loading ? (
-                  <>
-                    <LoaderCircle className="spin" size={18} /> Собираем портрет…
-                  </>
-                ) : (
-                  <>
-                    Показать мой портрет <ArrowRight size={18} aria-hidden="true" />
-                  </>
-                )}
-              </button>
-              <p className="form-foot">
-                <ShieldCheck size={14} aria-hidden="true" />
-                Данные уходят на расчёт и не остаются в браузере. Портрет сохраняется только по
-                вашей команде.
-              </p>
-            </form>
-          </div>
-        </div>
+        <aside className="hero-start" id="create" aria-labelledby="start-title">
+          <p className="eyebrow">Шаг 1 · Аккаунт</p>
+          <h2 id="start-title">Сначала аккаунт. Потом — портрет.</h2>
+          <p className="hero-start-lead">
+            Заказ открывается в личном кабинете. Так данные рождения и готовый разбор
+            остаются только у вас и доступны с любого устройства.
+          </p>
+          <ul className="hero-start-list">
+            <li><span>01</span> Создайте аккаунт</li>
+            <li><span>02</span> Проверьте данные и выберите формат</li>
+            <li><span>03</span> Получите портрет в кабинете</li>
+          </ul>
+          <button className="btn btn-primary btn-lg btn-block" type="button" onClick={start}>
+            {user ? 'Перейти в кабинет' : 'Создать аккаунт'} <ArrowRight size={18} aria-hidden="true" />
+          </button>
+          {!user && (
+            <button className="link-button hero-start-login" type="button" onClick={onLogin}>
+              Уже есть аккаунт? Войти
+            </button>
+          )}
+          <p className="hero-start-note">
+            <ShieldCheck size={14} aria-hidden="true" />
+            Бесплатный расчёт тоже доступен только после регистрации.
+          </p>
+        </aside>
       </section>
 
       <section className="section section-sample" aria-labelledby="sample-title">
-        <div className="section-head">
-          <p className="eyebrow">
-            <span className="eyebrow-dot" aria-hidden="true" />
-            Как это читается
-          </p>
-          <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
+        <div className="section-head" data-reveal>
+          <h2 id="sample-title">Не «вы интроверт», а&nbsp;«вам нужен свой ритм»</h2>
           <p>
             Шесть фрагментов из разных разделов портрета — от чисел до ворот. Каждый говорит о
             конкретной ситуации и узнаваемом опыте.
           </p>
         </div>
-        <QuoteRotator quotes={QUOTES} />
+        <div className="sample-stage" data-reveal>
+          <QuoteRotator quotes={QUOTES} />
+        </div>
       </section>
 
       <section className="section section-inside" id="inside" aria-labelledby="inside-title">
-        <div className="section-head">
-          <p className="eyebrow">
-            <span className="eyebrow-dot" aria-hidden="true" />
-            Что внутри
-          </p>
+        <div className="section-head" data-reveal>
           <h2 id="inside-title">Три языка об одном человеке</h2>
           <p>
             Мы не выбираем «главную» систему. Портрет складывается там, где все три говорят
             похоже, — а расхождения объясняем честно.
           </p>
         </div>
-        <ol className="system-list">
+        <ol className="system-list" data-reveal>
           {SYSTEMS.map((item, index) => (
             <li key={item.id} className="system-item">
               <span className="system-index">0{index + 1}</span>
@@ -659,18 +723,14 @@ export function Landing({ onResult }: { onResult: (result: PortraitResult) => vo
       </section>
 
       <section className="section section-plans" id="plans" aria-labelledby="plans-title">
-        <div className="section-head">
-          <p className="eyebrow">
-            <span className="eyebrow-dot" aria-hidden="true" />
-            Форматы
-          </p>
-          <h2 id="plans-title">Сначала бесплатно. Дальше — глубже.</h2>
+        <div className="section-head" data-reveal>
+          <h2 id="plans-title">Бесплатный старт — после регистрации.</h2>
           <p>
-            Базовый портрет показывает главное. Полный добавляет синтез и эксперименты, расширенный
-            открывает ворота, каналы и натальную карту целиком.
+            Аккаунт — первое условие заказа. Дальше в кабинете вы проверите данные и выберете
+            формат: бесплатный, полный или расширенный.
           </p>
         </div>
-        <div className="plans-grid">
+        <div className="plans-grid" data-reveal>
           {PLANS.map((plan) => (
             <article
               key={plan.id}
@@ -693,23 +753,18 @@ export function Landing({ onResult }: { onResult: (result: PortraitResult) => vo
         <button
           className="btn btn-primary btn-lg plans-cta"
           type="button"
-          onClick={() =>
-            document.getElementById('create')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-          }
+          onClick={start}
+          data-reveal
         >
-          Начать с бесплатного портрета <ArrowRight size={18} aria-hidden="true" />
+          Создать аккаунт и начать <ArrowRight size={18} aria-hidden="true" />
         </button>
       </section>
 
       <section className="section section-method" id="method" aria-labelledby="method-title">
-        <div className="section-head">
-          <p className="eyebrow">
-            <span className="eyebrow-dot" aria-hidden="true" />
-            Метод
-          </p>
+        <div className="section-head" data-reveal>
           <h2 id="method-title">Точный расчёт. Понятный язык.</h2>
         </div>
-        <div className="method-grid">
+        <div className="method-grid" data-reveal>
           <div className="method-card">
             <span className="method-index">01</span>
             <h3>Современные данные</h3>
@@ -737,22 +792,10 @@ export function Landing({ onResult }: { onResult: (result: PortraitResult) => vo
         </div>
       </section>
 
-      <section className="cta-band" aria-labelledby="cta-title">
-        <div>
-          <p className="eyebrow">
-            <span className="eyebrow-dot" aria-hidden="true" />
-            Ваш портрет
-          </p>
-          <h2 id="cta-title">Начните с одного разбора.</h2>
-        </div>
-        <button
-          className="btn btn-primary btn-lg"
-          type="button"
-          onClick={() =>
-            document.getElementById('create')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-          }
-        >
-          Заполнить данные <ArrowRight size={18} aria-hidden="true" />
+      <section className="cta-band" aria-labelledby="cta-title" data-reveal>
+        <h2 id="cta-title">Начните с одного разбора.</h2>
+        <button className="btn btn-primary btn-lg" type="button" onClick={start}>
+          Создать аккаунт <ArrowRight size={18} aria-hidden="true" />
         </button>
       </section>
     </main>

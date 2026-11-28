@@ -21,14 +21,16 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
+    CondPageBreak,
     KeepTogether,
-    PageBreak,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
     Table,
     TableStyle,
 )
+
+from hd_core.interpretation import build_interpretation
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 
@@ -58,6 +60,14 @@ TYPE_LABELS = {
     "manifestor": "Манифестор",
     "projector": "Проектор",
     "reflector": "Рефлектор",
+}
+
+DEFINITION_LABELS = {
+    "single": "единое",
+    "split": "разделённое",
+    "triple_split": "тройное разделение",
+    "quadruple_split": "четверное разделение",
+    "no_definition": "нет определённости",
 }
 
 AUTHORITY_LABELS = {
@@ -138,6 +148,27 @@ def _styles() -> dict[str, ParagraphStyle]:
         "claim": ParagraphStyle(
             "claim", fontName=regular, fontSize=9.8, leading=14.4, textColor=PINE, spaceAfter=6
         ),
+        "h4": ParagraphStyle(
+            "h4",
+            fontName=regular,
+            fontSize=9.8,
+            leading=13.6,
+            textColor=PINE,
+            spaceBefore=3,
+            spaceAfter=1,
+        ),
+        "practice": ParagraphStyle(
+            "practice",
+            fontName=regular,
+            fontSize=8.6,
+            leading=12.4,
+            textColor=INK_SOFT,
+            leftIndent=6,
+            borderPadding=4,
+            backColor=colors.HexColor("#EDE4D4"),
+            spaceBefore=2,
+            spaceAfter=6,
+        ),
     }
 
 
@@ -208,6 +239,12 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
     astro = payload.get("astrology") if isinstance(payload.get("astrology"), dict) else {}
     design = payload.get("design") if isinstance(payload.get("design"), dict) else {}
     level = str(portrait.get("level") or "basic")
+    reading = payload.get("reading") if isinstance(payload.get("reading"), dict) else None
+    if reading is None and design and design.get("activations") and not design.get("partial"):
+        try:
+            reading = build_interpretation(design)
+        except (KeyError, TypeError, ValueError):
+            reading = None
 
     name = numerology.get("primary_writing") or "Портрет"
     story.append(Paragraph("FORMA · ЕДИНЫЙ ПОРТРЕТ", styles["kicker"]))
@@ -249,6 +286,26 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
                 block.append(Paragraph(f"• {_text(text)}", styles["claim"]))
         story.append(KeepTogether(block))
 
+    numerology_reading = portrait.get("numerology_reading") or []
+    if isinstance(numerology_reading, list) and numerology_reading:
+        story.append(CondPageBreak(70 * mm))
+        story.append(Paragraph("Числа: что они означают", styles["h2"]))
+        for item in numerology_reading:
+            if not isinstance(item, dict):
+                continue
+            flow = [Paragraph(_text(item.get("title")), styles["h3"])]
+            if item.get("summary"):
+                flow.append(Paragraph(_text(item["summary"]), styles["body"]))
+            for label, key in (
+                ("Сильная сторона", "strength"),
+                ("Зона роста", "growth"),
+                ("Эксперимент", "experiment"),
+            ):
+                value = item.get(key)
+                if value:
+                    flow.append(Paragraph(f"<b>{label}.</b> {_text(value)}", styles["body"]))
+            story.append(KeepTogether(flow))
+
     if numerology:
         life_path = _field(numerology, "life_path", "value")
         rows = [
@@ -274,7 +331,7 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
                 ]
             )
             rows.append(("Написание", f"{chosen.get('writing')} · {chosen.get('script_label')}"))
-        story.append(PageBreak())
+        story.append(CondPageBreak(70 * mm))
         story.append(Paragraph("Нумерология", styles["h2"]))
         story.append(_kv_table(rows, styles))
 
@@ -310,7 +367,7 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
             story.append(Paragraph(f"Асцендент: {_text(ascendant)}", styles["body"]))
         houses = astro.get("houses") or {}
         if isinstance(houses, dict) and houses.get("system"):
-            label = "Whole Sign" if houses["system"] == "whole_sign" else "Плацидус"
+            label = "Целые знаки" if houses["system"] == "whole_sign" else "Плацидус"
             story.append(Paragraph(f"Система домов: {label}", styles["small"]))
         aspects = astro.get("aspects") or []
         if aspects:
@@ -327,6 +384,24 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
                         )
                     )
 
+    natal_reading = portrait.get("natal_reading") or []
+    if isinstance(natal_reading, list) and natal_reading:
+        story.append(CondPageBreak(60 * mm))
+        story.append(Paragraph("Что говорит карта", styles["h2"]))
+        for item in natal_reading:
+            if not isinstance(item, dict):
+                continue
+            story.append(Paragraph(_text(item.get("title")), styles["h3"]))
+            story.append(Paragraph(_text(item.get("summary")), styles["body"]))
+            for label, key in (
+                ("Сильная сторона", "strength"),
+                ("Зона роста", "growth"),
+                ("Эксперимент", "experiment"),
+            ):
+                value = item.get(key)
+                if value:
+                    story.append(Paragraph(f"<b>{label}.</b> {_text(value)}", styles["body"]))
+
     if design:
         story.append(Paragraph("Human Design", styles["h2"]))
         rows = [
@@ -336,7 +411,12 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
                 AUTHORITY_LABELS.get(str(design.get("authority")), str(design.get("authority"))),
             ),
             ("Профиль", str(design.get("profile") or "—")),
-            ("Определённость", str(design.get("definition") or "—")),
+            (
+                "Определённость",
+                DEFINITION_LABELS.get(
+                    str(design.get("definition")), str(design.get("definition") or "—")
+                ),
+            ),
         ]
         centers = design.get("centers") or {}
         if isinstance(centers, dict) and centers:
@@ -354,7 +434,34 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
             rows.append(("Примечание", "Показаны только элементы, устойчивые для окна времени."))
         story.append(_kv_table(rows, styles))
 
-    story.append(PageBreak())
+    if reading:
+        story.append(CondPageBreak(80 * mm))
+        story.append(Paragraph(_text(reading.get("title") or "Полный разбор карты"), styles["h2"]))
+        if reading.get("intro"):
+            story.append(Paragraph(_text(reading["intro"]), styles["body"]))
+        for section in reading.get("sections") or []:
+            if not isinstance(section, dict) or section.get("id") in {"gates", "method"}:
+                continue
+            story.append(Paragraph(_text(section.get("title")), styles["h2"]))
+            if section.get("lead"):
+                story.append(Paragraph(_text(section["lead"]), styles["small"]))
+            for block in section.get("blocks") or []:
+                if not isinstance(block, dict):
+                    continue
+                flow: list[Any] = [Paragraph(_text(block.get("title")), styles["h4"])]
+                if block.get("body"):
+                    flow.append(Paragraph(_text(block["body"]), styles["body"]))
+                if block.get("personal"):
+                    flow.append(Paragraph(_text(block["personal"]), styles["small"]))
+                if block.get("practice"):
+                    flow.append(
+                        Paragraph(
+                            f"<b>Практика.</b> {_text(block['practice'])}", styles["practice"]
+                        )
+                    )
+                story.append(KeepTogether(flow))
+
+    story.append(CondPageBreak(80 * mm))
     story.append(Paragraph("Как посчитано", styles["h2"]))
     method = portrait.get("method") or {}
     method_text = method.get("text") or "Расчёт выполнен детерминированно."
@@ -368,6 +475,28 @@ def build_portrait_pdf(payload: dict[str, Any]) -> bytes:
             styles["small"],
         )
     )
+
+    details = portrait.get("details") or []
+    if isinstance(details, list) and details:
+        story.append(CondPageBreak(70 * mm))
+        story.append(Paragraph("Справочник: ворота и каналы", styles["h2"]))
+        for item in details:
+            if not isinstance(item, dict):
+                continue
+            flow = [Paragraph(_text(item.get("title") or item.get("key")), styles["h4"])]
+            if item.get("side_note"):
+                flow.append(Paragraph(_text(item["side_note"]), styles["small"]))
+            if item.get("summary"):
+                flow.append(Paragraph(_text(item["summary"]), styles["body"]))
+            for label, key in (
+                ("Сильная сторона", "strength"),
+                ("Зона роста", "growth"),
+                ("Эксперимент", "experiment"),
+            ):
+                value = item.get(key)
+                if value:
+                    flow.append(Paragraph(f"<b>{label}.</b> {_text(value)}", styles["small"]))
+            story.append(KeepTogether(flow))
 
     document.build(story, onFirstPage=_page_decor, onLaterPages=_page_decor)
     return buffer.getvalue()
