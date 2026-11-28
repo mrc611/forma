@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
@@ -86,6 +86,35 @@ export function Kabinet({
   const [creating, setCreating] = useState(false)
   const [flowKey, setFlowKey] = useState(0)
   const [upgradeDraft, setUpgradeDraft] = useState<PortraitDraft | null>(null)
+
+  // When a portrait already exists, prefill the form with its name/data so
+  // users can still edit it instead of seeing the empty "Ваше имя" placeholder.
+  const latestDraft = useMemo<PortraitDraft | null>(
+    () =>
+      latest?.subject
+        ? {
+            name: latest.subject.name,
+            nameLatin: latest.subject.name_latin ?? '',
+            birthDate: latest.subject.birth_date,
+            birthTime: latest.subject.birth_time ?? '',
+            place:
+              latest.subject.latitude != null &&
+              latest.subject.longitude != null &&
+              latest.subject.tz_id
+                ? {
+                    label: latest.subject.place_label ?? '',
+                    lat: latest.subject.latitude,
+                    lon: latest.subject.longitude,
+                    tz_id: latest.subject.tz_id,
+                    place_id: '',
+                  }
+                : null,
+            timeAccuracy: latest.subject.time_accuracy,
+            consent: true,
+          }
+        : null,
+    [latest],
+  )
   const [activeSidebar, setActiveSidebar] = useState<'portrait' | 'profile' | 'security' | 'settings'>('portrait')
   useEffect(() => {
     setProfilePhone(user?.phone ?? '')
@@ -172,27 +201,8 @@ export function Kabinet({
   }
 
   const startUpgrade = () => {
-    const subject = latest?.subject
-    if (!subject) return
-    const place =
-      subject.latitude != null && subject.longitude != null && subject.tz_id
-        ? {
-            label: subject.place_label ?? '',
-            lat: subject.latitude,
-            lon: subject.longitude,
-            tz_id: subject.tz_id,
-            place_id: '',
-          }
-        : null
-    setUpgradeDraft({
-      name: subject.name,
-      nameLatin: subject.name_latin ?? '',
-      birthDate: subject.birth_date,
-      birthTime: subject.birth_time ?? '',
-      place,
-      timeAccuracy: subject.time_accuracy,
-      consent: true,
-    })
+    if (!latestDraft) return
+    setUpgradeDraft(latestDraft)
     setFlowKey((current) => current + 1)
     window.setTimeout(() => {
       document.getElementById('order-progress')?.scrollIntoView({
@@ -286,7 +296,7 @@ export function Kabinet({
     <section className="kabinet-section" id="kabinet-panel-portrait" role="tabpanel" aria-labelledby="kabinet-tab-portrait" hidden={activeSidebar !== 'portrait'}>
       <OrderFlow
         key={flowKey}
-        initialDraft={upgradeDraft ?? draft}
+        initialDraft={upgradeDraft ?? draft ?? latestDraft}
         entitlement={user?.entitlement}
         busy={creating}
         error={error}
