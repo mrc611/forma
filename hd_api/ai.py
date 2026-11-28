@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 
 PROMPT_VERSION = "ai-summary-v1"
-MODEL = "mistral-large-latest"
+MODEL = os.getenv("HD_AI_MODEL", "mistral-small-latest").strip() or "mistral-small-latest"
 ENDPOINT = "https://api.mistral.ai/v1/chat/completions"
 
 SYSTEM_PROMPT = """Вы — редактор раздела «Общий вывод» в сервисе саморефлексии Forma.

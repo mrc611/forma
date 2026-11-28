@@ -201,7 +201,8 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_NOTIFICORE_ORIGINATOR` | альфа-имя отправителя, по умолчанию `Forma` |
 | `HD_NOTIFICORE_BASE_URL` | база REST API, по умолчанию `https://api.notificore.ru/rest` |
 | `MISTRAL_API_KEY` | ключ Mistral для одного запроса на портрет (`POST /portraits/ai-summary`) |
-| `FORMA_AI_PROXY` | SOCKS5h-прокси только для AI-запроса, например `socks5h://127.0.0.1:1080` |
+| `FORMA_AI_PROXY` | HTTP-прокси только для AI-запроса, например `http://127.0.0.1:1080` |
+| `HD_AI_MODEL` | модель Mistral для общего вывода, по умолчанию `mistral-small-latest` |
 | `FORMA_AI_CACHE_DIR` | каталог кэша ответов по хэшу обезличенного контекста |
 
 SMS-коды уходят через `POST https://api.notificore.ru/rest/sms/create` с заголовком `X-API-KEY`.
