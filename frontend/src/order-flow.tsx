@@ -133,7 +133,7 @@ export function OrderFlow({
                     value={draft?.nameLatin ?? ''}
                     maxLength={120}
                     autoComplete="off"
-                    placeholder="Mark"
+                    placeholder="Автоматически из имени"
                     onChange={(event) => {
                       const value = event.target.value
                       const patch: Partial<PortraitDraft> = { nameLatin: value }

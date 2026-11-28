@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { searchPlaces } from './api'
 import { DatePicker, DateTimePicker, TimePicker } from './date-time-picker'
+import { toLatinName } from './latin-name'
 import type { BirthInput, Place, PortraitAccuracy, PortraitDraft } from './types'
 
 function padLocalTime(value: string) {
@@ -399,6 +400,7 @@ export function PortraitForm({
   const [name, setName] = useState(initial?.name ?? '')
   const [nameShort, setNameShort] = useState(initial?.nameShort ?? '')
   const [nameLatin, setNameLatin] = useState(initial?.nameLatin ?? '')
+  const [latinTouched, setLatinTouched] = useState(Boolean(initial?.nameLatin))
   const [namePrimary, setNamePrimary] = useState(initial?.namePrimary ?? 'full')
   const [birthDate, setBirthDate] = useState(initial?.birthDate ?? '')
   const [birthTime, setBirthTime] = useState(initial?.birthTime ?? '')
@@ -417,6 +419,10 @@ export function PortraitForm({
   const nameRef = useRef<HTMLInputElement>(null)
 
   const nameReady = name.trim().length >= 2
+
+  useEffect(() => {
+    if (!latinTouched && name.trim() && !nameLatin) setNameLatin(toLatinName(name))
+  }, [latinTouched, name, nameLatin])
 
   useEffect(() => {
     const available = [
@@ -491,6 +497,7 @@ export function PortraitForm({
 
   const onNameChange = (value: string) => {
     setName(value)
+    if (!latinTouched) setNameLatin(toLatinName(value))
     if (!genderTouched) setGender(inferGender(value))
     if (formError) setFormError('')
   }
@@ -782,10 +789,7 @@ export function PortraitForm({
                   <input
                     id="birth-name"
                     value={name}
-                    onChange={(event) => {
-                      setName(event.target.value)
-                      if (formError) setFormError('')
-                    }}
+                    onChange={(event) => onNameChange(event.target.value)}
                     autoComplete="off"
                     maxLength={120}
                     placeholder="Как в свидетельстве"
@@ -802,10 +806,13 @@ export function PortraitForm({
                     <input
                       id="birth-name-latin"
                       value={nameLatin}
-                      onChange={(event) => setNameLatin(event.target.value)}
+                      onChange={(event) => {
+                        setLatinTouched(true)
+                        setNameLatin(event.target.value)
+                      }}
                       autoComplete="off"
                       maxLength={120}
-                      placeholder="Mark"
+                      placeholder="Автоматически из имени"
                     />
                   </span>
                 </label>
