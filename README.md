@@ -244,7 +244,9 @@ systemctl status forma-autodeploy.timer
 journalctl -u forma-autodeploy -n 100 --no-pager
 ```
 
-Ручной прогон — `systemctl start forma-autodeploy.service`. Скрипт деплоя лежит в
+Ручной прогон — `systemctl start forma-autodeploy.service`. Таймер проверяет `main` каждые
+30 секунд, поэтому отдельный вебхук или GitHub Actions не нужен; ручные правки файлов на
+сервере при следующем деплое перезаписываются. Скрипт деплоя лежит в
 `scripts/deploy/remote.sh`; серверные данные, `.venv`, эфемериды и `private/` при обновлении
 не перезаписываются.
 
