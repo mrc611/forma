@@ -13,6 +13,12 @@ import type {
   StaffOverview,
 } from './types'
 
+export type RegisterResult = SessionUser & {
+  email_sent?: boolean
+  email_detail?: string
+  activation_url?: string
+}
+
 export class ApiError extends Error {
   status: number
   detail: string
@@ -70,7 +76,7 @@ export async function login(identifier: string, password: string): Promise<Sessi
   return payload.user
 }
 
-export async function register(email: string, password: string): Promise<SessionUser> {
+export async function register(email: string, password: string): Promise<RegisterResult> {
   const response = await fetch('/api/auth/register', {
     method: 'POST',
     credentials: 'include',
@@ -78,8 +84,44 @@ export async function register(email: string, password: string): Promise<Session
     body: JSON.stringify({ email, password }),
   })
   if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as {
+    user: SessionUser
+    email_sent?: boolean
+    email_detail?: string
+    activation_url?: string
+  }
+  return {
+    ...payload.user,
+    email_sent: payload.email_sent,
+    email_detail: payload.email_detail,
+    activation_url: payload.activation_url,
+  }
+}
+
+export async function activateEmail(token: string): Promise<SessionUser> {
+  const response = await fetch('/api/auth/activate', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ token }),
+  })
+  if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as { user: SessionUser }
   return payload.user
+}
+
+export async function resendActivation(): Promise<{
+  sent: boolean
+  detail: string
+  activation_url?: string
+}> {
+  const response = await fetch('/api/auth/activation/resend', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return (await response.json()) as { sent: boolean; detail: string; activation_url?: string }
 }
 
 export async function logout(): Promise<void> {

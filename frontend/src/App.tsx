@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, FileText, House, LogIn, UserRound } from 'lucide-react'
-import { ApiError, exchangeOAuthCode, fetchSession, logout } from './api'
+import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation } from './api'
 import { AuthSheet } from './auth'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
@@ -43,9 +43,18 @@ function readOAuthCallback(): OAuthCallback {
   return { provider: deviceId ? 'vk' : 'yandex', code, state, deviceId }
 }
 
+function readActivationToken(): string | null {
+  return new URLSearchParams(window.location.search).get('activate')
+}
+
+function registrationActivationUrl(session: SessionUser): string {
+  const url = (session as { activation_url?: unknown }).activation_url
+  return typeof url === 'string' && url ? url : ''
+}
+
 function clearOAuthQuery(): void {
   const url = new URL(window.location.href)
-  for (const key of ['code', 'state', 'device_id', 'error', 'error_description']) {
+  for (const key of ['code', 'state', 'device_id', 'error', 'error_description', 'activate']) {
     url.searchParams.delete(key)
   }
   window.history.replaceState(null, '', url.pathname + url.search + url.hash)
@@ -147,13 +156,19 @@ export default function App() {
   const [authIntent, setAuthIntent] = useState<AuthIntent>('login')
   const [cabinetSection, setCabinetSection] = useState<'portrait' | 'explore'>('portrait')
   const oauthCallback = useRef<OAuthCallback>(readOAuthCallback()).current
+  const activationToken = useRef<string | null>(readActivationToken()).current
+  const activationRef = useRef<{ token: string; promise: Promise<SessionUser> } | null>(null)
   const [oauthPending, setOAuthPending] = useState(Boolean(oauthCallback))
+  const [activationNotice, setActivationNotice] = useState('')
+  const [activationTone, setActivationTone] = useState<'success' | 'error'>('success')
+  const [activationBusy, setActivationBusy] = useState(false)
+  const authPending = oauthPending || Boolean(activationToken)
   const baseRoute = useRef<BaseRoute>('home')
   const authOpen = route.name === 'vhod'
   const viewRoute = authOpen ? baseRoute.current : route.name
 
   useEffect(() => {
-    if (oauthPending) return
+    if (authPending) return
     let cancelled = false
     void fetchSession()
       .then((session) => {
@@ -167,7 +182,37 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [oauthPending])
+  }, [authPending])
+
+  useEffect(() => {
+    if (!activationToken) return
+    if (!activationRef.current || activationRef.current.token !== activationToken) {
+      activationRef.current = {
+        token: activationToken,
+        promise: activateEmail(activationToken),
+      }
+    }
+    let cancelled = false
+    void activationRef.current.promise
+      .then((session) => {
+        if (cancelled) return
+        setUser(session)
+        setSessionKnown(true)
+        setActivationNotice('Email подтверждён.')
+        navigate('kabinet', { replace: true })
+      })
+      .catch(() => {
+        if (cancelled) return
+        setUser(null)
+        navigate('vhod?error=activation', { replace: true })
+      })
+      .finally(() => {
+        if (!cancelled) setSessionChecked(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activationToken])
 
   useEffect(() => {
     if (!oauthCallback) return
@@ -290,11 +335,20 @@ export default function App() {
     clearPortraitSession()
   }, [clearPortraitSession, result, savedId, sessionChecked, sessionKnown, user])
 
+  const showActivationFallback = useCallback((session: SessionUser) => {
+    const manualUrl = registrationActivationUrl(session)
+    if (manualUrl) {
+      setActivationTone('error')
+      setActivationNotice(`Письмо не отправлено. Ссылка для подтверждения: ${manualUrl}`)
+    }
+  }, [])
+
   const handleLogin = useCallback(
     (session: SessionUser) => {
       setUser(session)
       setSessionKnown(true)
       setRefreshKey((key) => key + 1)
+      showActivationFallback(session)
       const plan = readSelectedPlan()
       if (plan && plan !== 'free' && session.entitlement !== 'extended') {
         const order = storePlanIntent(plan)
@@ -311,7 +365,7 @@ export default function App() {
       if (target === 'payment' && !pendingOrder) target = 'kabinet'
       navigate(target, { replace: true })
     },
-    [pendingOrder, result],
+    [pendingOrder, result, showActivationFallback],
   )
 
   const signOut = useCallback(async () => {
@@ -324,9 +378,30 @@ export default function App() {
       clearDraft()
       clearPendingOrder()
       clearSelectedPlan()
+      setActivationNotice('')
       navigate('', { replace: true })
     }
   }, [clearDraft, clearPortraitSession])
+
+  const resendActivationEmail = useCallback(async () => {
+    setActivationBusy(true)
+    try {
+      const result = await resendActivation()
+      setActivationTone(result.sent ? 'success' : 'error')
+      setActivationNotice(
+        result.sent
+          ? 'Письмо отправлено. Проверьте почту.'
+          : result.activation_url
+            ? `Письмо не отправлено. Ссылка для подтверждения: ${result.activation_url}`
+            : result.detail || 'Не удалось отправить письмо.',
+      )
+    } catch {
+      setActivationTone('error')
+      setActivationNotice('Не удалось отправить письмо. Попробуйте позже.')
+    } finally {
+      setActivationBusy(false)
+    }
+  }, [])
 
   const openLogin = useCallback((plan?: PortraitPlan) => {
     if (plan) storeSelectedPlan(plan)
@@ -360,6 +435,7 @@ export default function App() {
     setUser(session)
     setSessionKnown(true)
     setRefreshKey((key) => key + 1)
+    showActivationFallback(session)
     storeSelectedPlan(effectivePlan)
     if (effectivePlan === 'free' || privileged) {
       clearPendingOrder()
@@ -376,7 +452,7 @@ export default function App() {
     const order = storePlanIntent(effectivePlan)
     setPendingOrder(order)
     navigate('payment')
-  }, [])
+  }, [showActivationFallback])
 
   const handleCheckout = useCallback(() => {
     const order = readPendingOrder()
@@ -561,6 +637,29 @@ export default function App() {
           </div>
         </header>
       ) : null}
+
+      {!focused && activationNotice && (
+        <p
+          className={`inline-alert activation-notice${activationTone === 'success' ? ' is-success' : ''}`}
+          role={activationTone === 'success' ? 'status' : 'alert'}
+        >
+          {activationNotice}
+        </p>
+      )}
+
+      {!focused && user && user.email_verified === false && (
+        <div className="activation-banner" role="status">
+          <span>Подтвердите email, чтобы завершить активацию аккаунта.</span>
+          <button
+            className="btn btn-quiet"
+            type="button"
+            disabled={activationBusy}
+            onClick={() => void resendActivationEmail()}
+          >
+            {activationBusy ? 'Отправляем…' : 'Отправить письмо ещё раз'}
+          </button>
+        </div>
+      )}
 
       {page}
 

@@ -354,11 +354,12 @@ def create_app() -> FastAPI:
 
     @app.post("/auth/register", status_code=201)
     def register(body: RegisterRequest, response: Response) -> dict[str, object]:
-        """Create a local account and open its first cookie session."""
+        """Create a local account, send an activation link and open its first session."""
         from .auth import AuthError, AuthUnavailable
+        from .email import EmailUnavailable, activation_url, send_activation_email
 
         try:
-            user = _store().create_user(body.email, body.password)
+            user = _store().create_user(body.email, body.password, email_verified=False)
             token = _store().create_session(user.id)
         except AuthError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -366,7 +367,26 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         _set_session_cookie(response, token)
         response.headers["Cache-Control"] = "no-store"
-        return {"user": user.as_dict()}
+        email_sent = True
+        email_detail = ""
+        manual_url = ""
+        try:
+            activation = _store().create_email_activation(user.id)
+            try:
+                send_activation_email(user.email, activation)
+            except EmailUnavailable as exc:
+                email_sent = False
+                email_detail = str(exc)
+                manual_url = activation_url(activation)
+        except AuthUnavailable as exc:
+            email_sent = False
+            email_detail = str(exc)
+        return {
+            "user": user.as_dict(),
+            "email_sent": email_sent,
+            "email_detail": email_detail,
+            "activation_url": manual_url,
+        }
 
     @app.post("/auth/login")
     def login(body: LoginRequest, response: Response) -> dict[str, object]:
@@ -406,6 +426,73 @@ def create_app() -> FastAPI:
         payload = user.as_dict()
         payload["linked_providers"] = _store().list_identities(user.id)
         return {"user": payload}
+
+    @app.post("/auth/activate")
+    def activate_email(
+        body: dict[str, Any], request: Request, response: Response
+    ) -> dict[str, object]:
+        """Confirm an emailed one-time token and open a session for its owner."""
+        from .auth import AuthUnavailable
+
+        token = body.get("token")
+        if not isinstance(token, str) or not token.strip():
+            raise HTTPException(status_code=400, detail="Укажите код подтверждения.")
+        try:
+            user = _store().verify_email_activation(token)
+            if user is None:
+                # A retried click from the same browser must not turn into an error.
+                confirmed = _store().user_for_used_email_activation(token)
+                session_user = _store().user_for_session(request.cookies.get("forma_session"))
+                if (
+                    confirmed is None
+                    or session_user is None
+                    or session_user.id != confirmed.id
+                    or not confirmed.email_verified
+                ):
+                    raise HTTPException(
+                        status_code=400, detail="Ссылка недействительна или истекла."
+                    )
+                response.headers["Cache-Control"] = "no-store"
+                return {"user": confirmed.as_dict(), "activated": True}
+            session = _store().create_session(user.id)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _set_session_cookie(response, session)
+        response.headers["Cache-Control"] = "no-store"
+        return {"user": user.as_dict(), "activated": True}
+
+    @app.post("/auth/activation/resend")
+    def resend_activation(request: Request) -> dict[str, object]:
+        from .auth import AuthUnavailable
+        from .email import EmailUnavailable, activation_url, send_activation_email
+
+        try:
+            user = _store().user_for_session(request.cookies.get("forma_session"))
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if user is None:
+            raise HTTPException(status_code=401, detail="Войдите в аккаунт, чтобы продолжить.")
+        if user.email_verified:
+            return {"sent": False, "detail": "Email уже подтверждён.", "activation_url": ""}
+        try:
+            if _store().recent_email_activation(user.id):
+                return {
+                    "sent": False,
+                    "detail": "Письмо уже отправлено недавно.",
+                    "activation_url": "",
+                }
+            token = _store().create_email_activation(user.id)
+            try:
+                send_activation_email(user.email, token)
+            except EmailUnavailable as exc:
+                return {
+                    "sent": False,
+                    "detail": str(exc),
+                    "activation_url": activation_url(token),
+                }
+        except AuthUnavailable as exc:
+            return {"sent": False, "detail": str(exc), "activation_url": ""}
+        return {"sent": True, "detail": "", "activation_url": ""}
 
     @app.post("/auth/logout")
     def logout(request: Request, response: Response) -> dict[str, bool]:
@@ -1099,9 +1186,30 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+        from .email import EmailUnavailable, activation_url, send_activation_email
+
+        email_sent = True
+        email_detail = ""
+        manual_url = ""
+        try:
+            token = _store().create_email_activation(updated.id)
+            try:
+                send_activation_email(updated.email, token)
+            except EmailUnavailable as exc:
+                email_sent = False
+                email_detail = str(exc)
+                manual_url = activation_url(token)
+        except AuthUnavailable as exc:
+            email_sent = False
+            email_detail = str(exc)
         payload = updated.as_dict()
         payload["linked_providers"] = _store().list_identities(updated.id)
-        return {"user": payload}
+        return {
+            "user": payload,
+            "email_sent": email_sent,
+            "email_detail": email_detail,
+            "activation_url": manual_url,
+        }
 
     @app.get("/me/identities")
     def list_identities(request: Request) -> dict[str, object]:

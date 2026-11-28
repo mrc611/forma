@@ -374,6 +374,11 @@ export function AuthSheet({
                 Хранилище аккаунтов временно недоступно. Попробуйте позже.
               </p>
             )}
+            {error === 'activation' && (
+              <p className="inline-alert" role="alert">
+                Ссылка подтверждения недействительна или истекла. Войдите и запросите новое письмо в кабинете.
+              </p>
+            )}
 
             <form className="sheet-form" onSubmit={submitAuth} aria-busy={busy}>
               {intent === 'login' && (

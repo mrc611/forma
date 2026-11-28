@@ -41,6 +41,8 @@ ROLE_FREE_UNLIMITED = "free_unlimited"
 # Только bootstrap-идентификаторы; админку не выдаём через интерфейс.
 ROLE_STAFF = "staff"
 
+_USER_SELECT = "SELECT id, email, phone, created_at, role, email_verified FROM users"
+
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8
 _SCRYPT_P = 1
@@ -192,8 +194,10 @@ class User:
     role: str = ROLE_USER
     # Resolved by the account store that loaded the user, never by the client.
     entitlement: str | None = None
+    # Existing/OAuth accounts stay verified; new email/password accounts get a link.
+    email_verified: bool = True
 
-    def as_dict(self) -> dict[str, str | None]:
+    def as_dict(self) -> dict[str, object]:
         return {
             "id": self.id,
             "email": self.email,
@@ -201,6 +205,7 @@ class User:
             "created_at": self.created_at,
             "entitlement": user_entitlement(self),
             "role": self.role,
+            "email_verified": self.email_verified,
         }
 
 
@@ -255,7 +260,8 @@ class AuthStore:
                         email TEXT NOT NULL UNIQUE,
                         phone TEXT,
                         password_hash TEXT NOT NULL,
-                        created_at TEXT NOT NULL
+                        created_at TEXT NOT NULL,
+                        email_verified INTEGER NOT NULL DEFAULT 1
                     );
                     CREATE TABLE IF NOT EXISTS sessions (
                         token_hash TEXT PRIMARY KEY,
@@ -287,6 +293,15 @@ class AuthStore:
                         expires_at TEXT NOT NULL,
                         used_by TEXT
                     );
+                    CREATE TABLE IF NOT EXISTS email_activations (
+                        token_hash TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        used_at TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS email_activations_user
+                        ON email_activations(user_id);
                     """
                 )
                 columns = {
@@ -297,6 +312,10 @@ class AuthStore:
                 if "role" not in columns:
                     connection.execute(
                         f"ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT '{ROLE_USER}'"
+                    )
+                if "email_verified" not in columns:
+                    connection.execute(
+                        "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1"
                     )
                 connection.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS users_phone "
@@ -353,6 +372,7 @@ class AuthStore:
         columns = row.keys()
         stored_role = row["role"] if "role" in columns else ROLE_USER
         role = _effective_role(row["email"], row["phone"], stored_role)
+        verified = bool(row["email_verified"]) if "email_verified" in columns else True
         return User(
             id=row["id"],
             email=row["email"],
@@ -360,9 +380,17 @@ class AuthStore:
             created_at=row["created_at"],
             role=role,
             entitlement=self._entitlement_for(row["email"], row["phone"], role),
+            email_verified=verified,
         )
 
-    def create_user(self, email: str, password: str, phone: str | None = None) -> User:
+    def create_user(
+        self,
+        email: str,
+        password: str,
+        phone: str | None = None,
+        *,
+        email_verified: bool = True,
+    ) -> User:
         normalized = normalize_email(email)
         normalized_phone = normalize_phone(phone) if phone else None
         encoded = hash_password(password)
@@ -374,13 +402,23 @@ class AuthStore:
             created_at=_now().isoformat(),
             role=role,
             entitlement=self._entitlement_for(normalized, normalized_phone, role),
+            email_verified=email_verified,
         )
         try:
             with self._lock, self._connect() as connection:
                 connection.execute(
-                    "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (user.id, user.email, user.phone, encoded, user.created_at, user.role),
+                    "INSERT INTO users "
+                    "(id, email, phone, password_hash, created_at, role, email_verified) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        user.id,
+                        user.email,
+                        user.phone,
+                        encoded,
+                        user.created_at,
+                        user.role,
+                        int(email_verified),
+                    ),
                 )
         except sqlite3.IntegrityError as exc:
             if "users.phone" in str(exc):
@@ -397,7 +435,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
+                    _USER_SELECT + " WHERE email = ?",
                     (normalized,),
                 ).fetchone()
                 if row is not None:
@@ -446,7 +484,8 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT u.id, u.email, u.phone, u.created_at FROM identities i "
+                    "SELECT u.id, u.email, u.phone, u.created_at, u.role, u.email_verified "
+                    "FROM identities i "
                     "JOIN users u ON u.id = i.user_id "
                     "WHERE i.provider = ? AND i.subject = ?",
                     (provider, subject),
@@ -517,7 +556,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE email = ?",
+                    _USER_SELECT + " WHERE email = ?",
                     (normalized,),
                 ).fetchone()
                 if row is None:
@@ -536,7 +575,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?",
+                    _USER_SELECT + " WHERE id = ?",
                     (user_id,),
                 ).fetchone()
                 if row is None:
@@ -562,11 +601,103 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?", (user_id,)
+                    _USER_SELECT + " WHERE id = ?", (user_id,)
                 ).fetchone()
                 if row is None:
                     return None
                 return self._user(row)
+        except sqlite3.Error:
+            return None
+
+    def create_email_activation(self, user_id: str, *, ttl_hours: int = 24) -> str:
+        token = secrets.token_urlsafe(24)
+        token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        now = _now()
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "UPDATE email_activations SET used_at = ? "
+                    "WHERE user_id = ? AND used_at IS NULL",
+                    (now.isoformat(), user_id),
+                )
+                connection.execute(
+                    "INSERT INTO email_activations "
+                    "(token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (
+                        token_hash,
+                        user_id,
+                        now.isoformat(),
+                        (now + timedelta(hours=ttl_hours)).isoformat(),
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+        return token
+
+    def recent_email_activation(self, user_id: str, *, seconds: int = 60) -> bool:
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT created_at FROM email_activations "
+                    "WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
+                    (user_id,),
+                ).fetchone()
+            if row is None:
+                return False
+            created = datetime.fromisoformat(row["created_at"])
+            return _now() - created < timedelta(seconds=seconds)
+        except (sqlite3.Error, ValueError):
+            return False
+
+    def verify_email_activation(self, token: str) -> User | None:
+        token_hash = hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+        now = _now()
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    "SELECT user_id, expires_at FROM email_activations "
+                    "WHERE token_hash = ? AND used_at IS NULL",
+                    (token_hash,),
+                ).fetchone()
+                if row is None:
+                    return None
+                try:
+                    expires = datetime.fromisoformat(row["expires_at"])
+                except ValueError:
+                    return None
+                if expires <= now:
+                    return None
+                connection.execute(
+                    "UPDATE email_activations SET used_at = ? WHERE token_hash = ?",
+                    (now.isoformat(), token_hash),
+                )
+                connection.execute(
+                    "UPDATE users SET email_verified = 1 WHERE id = ?", (row["user_id"],)
+                )
+                user_row = connection.execute(
+                    "SELECT id, email, phone, created_at, role, email_verified "
+                    "FROM users WHERE id = ?",
+                    (row["user_id"],),
+                ).fetchone()
+                if user_row is None:
+                    return None
+                return self._user(user_row)
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def user_for_used_email_activation(self, token: str) -> User | None:
+        """Look up an already confirmed token so a retried click is harmless."""
+        token_hash = hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT u.id, u.email, u.phone, u.created_at, u.role, u.email_verified "
+                    "FROM users u "
+                    "JOIN email_activations a ON a.user_id = u.id "
+                    "WHERE a.token_hash = ? AND a.used_at IS NOT NULL",
+                    (token_hash,),
+                ).fetchone()
+                return self._user(row) if row is not None else None
         except sqlite3.Error:
             return None
 
@@ -575,14 +706,14 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?", (user_id,)
+                    _USER_SELECT + " WHERE id = ?", (user_id,)
                 ).fetchone()
                 if row is None:
                     raise AuthError("Аккаунт не найден.")
                 connection.execute(
-                    "UPDATE users SET email = ? WHERE id = ?", (normalized, user_id)
+                    "UPDATE users SET email = ?, email_verified = 0 WHERE id = ?",
+                    (normalized, user_id),
                 )
-                # Update password_hash? no. Just email.
                 role = _effective_role(normalized, row["phone"], row["role"])
                 return User(
                     id=row["id"],
@@ -591,6 +722,7 @@ class AuthStore:
                     created_at=row["created_at"],
                     role=role,
                     entitlement=self._entitlement_for(normalized, row["phone"], role),
+                    email_verified=False,
                 )
         except sqlite3.IntegrityError as exc:
             raise EmailAlreadyUsed("Этот email уже используется.") from exc
@@ -646,8 +778,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 rows = connection.execute(
-                    "SELECT id, email, phone, created_at, role FROM users "
-                    "ORDER BY created_at DESC LIMIT ?",
+                    _USER_SELECT + " ORDER BY created_at DESC LIMIT ?",
                     (max(1, min(limit, 500)),),
                 ).fetchall()
                 return [self._user(row) for row in rows]
@@ -660,8 +791,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    f"SELECT id, email, phone, created_at, role FROM users "
-                    f"WHERE {column} = ?",
+                    f"{_USER_SELECT} WHERE {column} = ?",
                     (normalized,),
                 ).fetchone()
                 return self._user(row) if row is not None else None
@@ -679,7 +809,7 @@ class AuthStore:
                 if cursor.rowcount != 1:
                     raise AuthError("Аккаунт не найден.")
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?",
+                    _USER_SELECT + " WHERE id = ?",
                     (user_id,),
                 ).fetchone()
                 return self._user(row)
@@ -690,8 +820,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 rows = connection.execute(
-                    "SELECT id, email, phone, created_at, role FROM users "
-                    "WHERE role = ? ORDER BY created_at DESC",
+                    _USER_SELECT + " WHERE role = ? ORDER BY created_at DESC",
                     (role,),
                 ).fetchall()
                 return [self._user(row) for row in rows]
@@ -780,7 +909,7 @@ class AuthStore:
                 if datetime.fromisoformat(invite["expires_at"]) <= _now():
                     raise AuthError("Срок приглашения истёк.")
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at, role FROM users WHERE id = ?",
+                    _USER_SELECT + " WHERE id = ?",
                     (user_id,),
                 ).fetchone()
                 if row is None:
@@ -828,7 +957,7 @@ class AuthStore:
                 if existing is not None and existing["user_id"] != user_id:
                     raise IdentityConflict("Этот вход уже привязан к другому аккаунту.")
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE id = ?", (user_id,)
+                    _USER_SELECT + " WHERE id = ?", (user_id,)
                 ).fetchone()
                 if row is None:
                     raise AuthError("Пользователь не найден.")
@@ -858,7 +987,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 row = connection.execute(
-                    "SELECT id, email, phone, created_at FROM users WHERE phone = ?", (normalized,)
+                    _USER_SELECT + " WHERE phone = ?", (normalized,)
                 ).fetchone()
                 if row is not None:
                     return self._user(row)
@@ -899,7 +1028,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    f"SELECT id, email, phone, password_hash, created_at "
+                    f"SELECT id, email, phone, password_hash, created_at, role, email_verified "
                     f"FROM users WHERE {column} = ?",
                     (normalized,),
                 ).fetchone()
@@ -937,7 +1066,8 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    "SELECT u.id, u.email, u.phone, u.created_at, u.role, s.expires_at "
+                    "SELECT u.id, u.email, u.phone, u.created_at, u.role, u.email_verified, "
+                    "s.expires_at "
                     "FROM sessions s JOIN users u ON u.id = s.user_id "
                     "WHERE s.token_hash = ?",
                     (token_hash,),

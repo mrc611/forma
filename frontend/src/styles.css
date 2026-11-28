@@ -1913,6 +1913,37 @@ body.picker-open {
   color: var(--success);
 }
 
+.activation-notice {
+  margin: 12px auto 0;
+  max-width: 720px;
+  overflow-wrap: anywhere;
+}
+
+.activation-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 12px auto 0;
+  max-width: 720px;
+  padding: 12px 16px;
+  border: 1px solid var(--pine-18);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  font-size: 13.5px;
+}
+
+.activation-banner .btn {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .activation-banner {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .inline-note {
   display: flex;
   align-items: flex-start;

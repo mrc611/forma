@@ -202,7 +202,7 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_SESSION_DAYS` | срок cookie-сессии, 1–90 дней |
 | `HD_PUBLIC_ORIGIN` | публичный origin фронтенда для OAuth-callback и ссылок-приглашений |
 | `HD_STAFF_IDENTIFIERS` | email/телефон суперпользователей с доступом к `/staff`; по умолчанию `markazhusin@gmail.com` |
-| `HD_SMTP_HOST` / `HD_SMTP_PORT` / `HD_SMTP_USER` / `HD_SMTP_PASSWORD` / `HD_SMTP_FROM` | SMTP для отправки приглашений Free Unlimited; без `HD_SMTP_HOST` ссылка выдаётся вручную |
+| `HD_SMTP_HOST` / `HD_SMTP_PORT` / `HD_SMTP_USER` / `HD_SMTP_PASSWORD` / `HD_SMTP_FROM` | SMTP для писем активации и приглашений Free Unlimited; отправитель по умолчанию `noreply@611.su`, порт `587` (STARTTLS). Без `HD_SMTP_HOST` ссылка выдаётся вручную |
 | `HD_YANDEX_CLIENT_ID` / `HD_YANDEX_CLIENT_SECRET` | вход через Яндекс; callback приложения — `https://611.su/`, SPA читает `code` и `state` на главной |
 | `HD_YANDEX_REDIRECT_URI` / `HD_VK_REDIRECT_URI` | явный callback, если приложение провайдера зарегистрировано на другом адресе |
 | `HD_VK_CLIENT_ID` | ID приложения VK ID, обмен кода идёт по PKCE без секрета |
@@ -221,6 +221,13 @@ SMS-коды уходят через `POST https://api.notificore.ru/rest/sms/cr
 Без `HD_NOTIFICORE_API_KEY` работает локальный mock с кодом `1234` (только вне production);
 тестовый ключ Notificore не отправляет реальные SMS, но уже использует случайный код, который
 возвращается в `dev_code` для разработки. Ошибка провайдера не открывает вход по запасному коду.
+
+Email-регистрация создаёт аккаунт с `email_verified: false` и отправляет одноразовую ссылку
+активации (`POST /api/auth/activate`, 24 часа). Повторная отправка — `POST /api/auth/activation/resend`
+не чаще одного письма в минуту. Смена email также требует подтверждения. Существующие аккаунты и
+входы через провайдеров считаются подтверждёнными. Ошибка SMTP не блокирует регистрацию: если
+письмо не ушло, одноразовая ссылка возвращается в ответе регистрации, смены email и повторной
+отправки, чтобы подтверждение можно было завершить вручную.
 
 Блок «Общий вывод» запрашивает модель один раз и кэшируется. `POST /api/portraits/ai-summary`
 требует сессию, идентификатор сохранённого портрета и расширенный тираж; контекст собирается

@@ -5,6 +5,7 @@ export type SessionUser = {
   created_at: string
   entitlement?: string | null
   role?: string | null
+  email_verified?: boolean
   linked_providers?: string[] | null
 }
 
