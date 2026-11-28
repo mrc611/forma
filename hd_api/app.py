@@ -749,7 +749,9 @@ def create_app() -> FastAPI:
         user = _current_user(request)
         try:
             if not is_staff(_store().get_user_by_id(user.id) or user):
-                raise HTTPException(status_code=403, detail="Доступ только для сотрудников.")
+                raise HTTPException(
+                    status_code=403, detail="Доступ только для суперпользователей."
+                )
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return user
@@ -1258,6 +1260,7 @@ def create_app() -> FastAPI:
             return {
                 "unlimited": store.list_unlimited(),
                 "staff": [item.as_dict() for item in store.list_staff()],
+                "free_unlimited": [item.as_dict() for item in store.list_free_unlimited()],
                 "invites": store.list_invites(),
                 "users": [item.as_dict() for item in store.list_users()],
             }
@@ -1293,15 +1296,16 @@ def create_app() -> FastAPI:
         return {"removed": removed, "items": items}
 
     @app.post("/staff/roles")
-    def grant_staff_role(body: StaffActionRequest, request: Request) -> dict[str, object]:
-        from .auth import AuthError, AuthUnavailable
+    def grant_free_unlimited(body: StaffActionRequest, request: Request) -> dict[str, object]:
+        """Выдать Free Unlimited; роль суперпользователя здесь не выдаётся."""
+        from .auth import ROLE_FREE_UNLIMITED, AuthError, AuthUnavailable
 
         _require_staff(request)
         try:
             target = _store().find_user(body.identifier or "")
             if target is None:
                 raise HTTPException(status_code=404, detail="Аккаунт не найден.")
-            updated = _store().set_role(target.id, "staff")
+            updated = _store().set_role(target.id, ROLE_FREE_UNLIMITED)
         except AuthError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except AuthUnavailable as exc:

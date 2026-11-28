@@ -6,7 +6,7 @@ import {
   redeemStaffInvite,
   staffAddUnlimited,
   staffCreateInvite,
-  staffGrantRole,
+  staffGrantFreeUnlimited,
   staffRemoveUnlimited,
   staffSendInvite,
 } from './api'
@@ -51,6 +51,7 @@ export function Staff({
   const [inviteEmail, setInviteEmail] = useState('')
   const [roleTarget, setRoleTarget] = useState('')
   const [lastInvite, setLastInvite] = useState('')
+  const [freeUnlocked, setFreeUnlocked] = useState(false)
   const autoRedeemed = useRef(false)
 
   useEffect(() => {
@@ -96,7 +97,8 @@ export function Staff({
     void redeemStaffInvite(code)
       .then((updated) => {
         onUserChange?.(updated)
-        setNotice('Приглашение применено. У вас роль сотрудника.')
+        setFreeUnlocked(true)
+        setNotice('Free Unlimited подключён. Админка доступна только суперпользователю.')
         sessionStorage.removeItem(STAFF_INVITE_KEY)
         return refresh()
       })
@@ -138,7 +140,7 @@ export function Staff({
         <div className="staff-guest">
           <p className="eyebrow">Служебная зона</p>
           <h1>Админка Forma</h1>
-          <p>Войдите в аккаунт с ролью сотрудника, чтобы управлять доступом.</p>
+          <p>Войдите в аккаунт суперпользователя, чтобы управлять доступом.</p>
           <button className="btn btn-primary" type="button" onClick={login}>
             Войти <ArrowUpRight size={16} aria-hidden="true" />
           </button>
@@ -151,20 +153,37 @@ export function Staff({
   }
 
   if (!me?.is_staff) {
+    if (freeUnlocked || user.role === 'free_unlimited') {
+      return (
+        <main className="kabinet staff">
+          <div className="staff-guest">
+            <p className="eyebrow">Доступ активирован</p>
+            <h1>Free Unlimited подключён</h1>
+            <p>
+              Полный портрет и несколько сохранённых портретов доступны в кабинете.
+              Админка доступна только суперпользователю.
+            </p>
+            {notice && (
+              <p className="inline-alert is-success" role="status"><ShieldCheck size={16} aria-hidden="true" /> {notice}</p>
+            )}
+            <button className="btn btn-primary" type="button" onClick={onBack}>
+              В кабинет <ArrowUpRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </main>
+      )
+    }
     return (
       <main className="kabinet staff">
         <div className="staff-guest">
           <p className="eyebrow">Служебная зона</p>
-          <h1>Нужна роль сотрудника</h1>
+          <h1>Нужна роль суперпользователя</h1>
           <p>
-            Откройте одноразовую ссылку-приглашение из письма — роль применится к текущему
-            аккаунту. Если ссылки нет, попросите суперпользователя выслать новую.
+            Приглашение Free Unlimited даёт полный доступ в кабинете, но не открывает
+            админку. Если вам нужна админка, обратитесь к суперпользователю.
           </p>
           {error && (
             <p className="inline-alert" role="alert"><Info size={16} aria-hidden="true" /> {error}</p>
-          )}
-          {notice && (
-            <p className="inline-alert is-success" role="status"><ShieldCheck size={16} aria-hidden="true" /> {notice}</p>
           )}
           <button className="link-button" type="button" onClick={onBack}>
             <ArrowLeft size={15} aria-hidden="true" /> На главную
@@ -175,16 +194,16 @@ export function Staff({
   }
 
   const unlimited = overview?.unlimited ?? []
-  const staff = overview?.staff ?? []
+  const freeUnlimited = overview?.free_unlimited ?? []
   const invites = overview?.invites ?? []
 
   return (
     <main className="kabinet staff">
       <header className="staff-head">
         <div>
-          <p className="eyebrow">Суперпользователь · staff.611.su</p>
+          <p className="eyebrow">Суперпользователь · 611.su/staff</p>
           <h1>Управление доступом</h1>
-          <p>Безлимит, роли и приглашения. Изменения применяются к живым сессиям сразу.</p>
+          <p>Безлимит, Free Unlimited и приглашения. Изменения применяются к живым сессиям сразу.</p>
         </div>
         <button className="btn btn-quiet" type="button" onClick={onBack}>
           В кабинет <ArrowUpRight size={16} aria-hidden="true" />
@@ -271,15 +290,15 @@ export function Staff({
         <section className="staff-card" aria-labelledby="staff-invite-title">
           <div className="staff-card-head">
             <UserRound size={18} aria-hidden="true" />
-            <h2 id="staff-invite-title">Приглашение сотрудника</h2>
+            <h2 id="staff-invite-title">Приглашение Free Unlimited</h2>
           </div>
           <p className="staff-card-lede">
-            Код одноразовый и действует 7 дней. В хранилище лежит только хэш; саму ссылку
-            нужно передать получателю.
+            Полный доступ к портрету без админки. Код одноразовый и действует 7 дней;
+            в хранилище лежит только хэш, саму ссылку нужно передать получателю.
           </p>
           <div className="staff-form">
             <label className="field-group" htmlFor="staff-invite-target">
-              <span className="field-label">Кому выдать роль</span>
+              <span className="field-label">Кому выдать Free Unlimited</span>
               <span className="input-wrap">
                 <input
                   id="staff-invite-target"
@@ -358,7 +377,9 @@ export function Staff({
                 <li key={item.id}>
                   <span>
                     {item.target}
-                    <small>{item.used_by ? 'использовано' : `до ${formatDate(item.expires_at)}`}</small>
+                    <small>
+                      Free Unlimited · {item.used_by ? 'использовано' : `до ${formatDate(item.expires_at)}`}
+                    </small>
                   </span>
                 </li>
               ))}
@@ -369,10 +390,11 @@ export function Staff({
         <section className="staff-card" aria-labelledby="staff-role-title">
           <div className="staff-card-head">
             <UserRound size={18} aria-hidden="true" />
-            <h2 id="staff-role-title">Роль по номеру</h2>
+            <h2 id="staff-role-title">Free Unlimited по контакту</h2>
           </div>
           <p className="staff-card-lede">
-            Назначить роль staff существующему аккаунту по телефону или email — без приглашения.
+            Назначить Free Unlimited существующему аккаунту по телефону или email — без
+            приглашения. Доступ к админке не выдаётся.
           </p>
           <form
             className="staff-form"
@@ -383,10 +405,10 @@ export function Staff({
               void run(
                 'grant-role',
                 async () => {
-                  await staffGrantRole(value)
+                  await staffGrantFreeUnlimited(value)
                   setRoleTarget('')
                 },
-                'Роль staff назначена.',
+                'Free Unlimited назначен.',
               )
             }}
           >
@@ -408,7 +430,7 @@ export function Staff({
             </button>
           </form>
           <ul className="staff-list">
-            {staff.map((item) => (
+            {freeUnlimited.map((item) => (
               <li key={item.id}>
                 <span>{item.phone ?? item.email}</span>
               </li>

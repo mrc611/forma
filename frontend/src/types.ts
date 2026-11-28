@@ -20,6 +20,7 @@ export type StaffInvite = {
 export type StaffOverview = {
   unlimited: string[]
   staff: SessionUser[]
+  free_unlimited: SessionUser[]
   invites: StaffInvite[]
   users: SessionUser[]
 }

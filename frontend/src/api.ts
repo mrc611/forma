@@ -297,7 +297,7 @@ export async function staffRemoveUnlimited(identifier: string): Promise<string[]
   return ((await response.json()) as { items: string[] }).items
 }
 
-export async function staffGrantRole(identifier: string): Promise<SessionUser> {
+export async function staffGrantFreeUnlimited(identifier: string): Promise<SessionUser> {
   const response = await fetch('/api/staff/roles', {
     method: 'POST',
     credentials: 'include',

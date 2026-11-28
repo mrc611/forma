@@ -1,4 +1,4 @@
-"""Optional SMTP transport for staff invites.
+"""Optional SMTP transport for Free Unlimited invites.
 
 Nothing is sent unless the deployment configures SMTP explicitly; the admin UI
 still gets a one-time link it can forward manually.
@@ -35,11 +35,12 @@ def send_staff_invite(to: str, code: str, *, hours: int = 168) -> None:
         raise EmailUnavailable("Не задан адрес отправителя HD_SMTP_FROM.")
 
     message = EmailMessage()
-    message["Subject"] = "Forma — приглашение в админку"
+    message["Subject"] = "Forma — Free Unlimited"
     message["From"] = sender
     message["To"] = to
     message.set_content(
-        "Откройте админку Forma по ссылке ниже и войдите в свой аккаунт.\n\n"
+        "Откройте ссылку ниже и войдите в свой аккаунт — доступ Free Unlimited "
+        "применится автоматически.\n\n"
         f"{invite_url(code)}\n\n"
         f"Ссылка одноразовая, действует {hours} часов. Никому её не передавайте.\n"
     )

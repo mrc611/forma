@@ -35,6 +35,12 @@ class IdentityConflict(AuthError):
     """Raised when a link would merge two different accounts."""
 
 
+ROLE_USER = "user"
+# Выдаётся из админки: полный доступ без возможности открыть /staff.
+ROLE_FREE_UNLIMITED = "free_unlimited"
+# Только bootstrap-идентификаторы; админку не выдаём через интерфейс.
+ROLE_STAFF = "staff"
+
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8
 _SCRYPT_P = 1
@@ -154,7 +160,7 @@ def normalize_identifier(value: str) -> str:
 
 
 def _bootstrap_staff_identifiers() -> set[str]:
-    """Identifiers that get the staff role on sight (first superuser bootstrap)."""
+    """Identifiers that get the superuser role on sight (first bootstrap)."""
     raw = os.getenv("HD_STAFF_IDENTIFIERS", "markazhusin@gmail.com")
     result: set[str] = set()
     for item in raw.split(","):
@@ -168,13 +174,13 @@ def _bootstrap_staff_identifiers() -> set[str]:
     return result
 
 
-def _effective_role(email: str, phone: str | None, stored: str = "user") -> str:
-    if stored == "staff":
-        return "staff"
+def _effective_role(email: str, phone: str | None, stored: str = ROLE_USER) -> str:
+    if stored == ROLE_STAFF:
+        return ROLE_STAFF
     bootstrap = _bootstrap_staff_identifiers()
     if email in bootstrap or (phone is not None and phone in bootstrap):
-        return "staff"
-    return stored or "user"
+        return ROLE_STAFF
+    return stored or ROLE_USER
 
 
 @dataclass(frozen=True)
@@ -183,7 +189,7 @@ class User:
     email: str
     created_at: str
     phone: str | None = None
-    role: str = "user"
+    role: str = ROLE_USER
     # Resolved by the account store that loaded the user, never by the client.
     entitlement: str | None = None
 
@@ -199,7 +205,9 @@ class User:
 
 
 def user_entitlement(user: User, store: AuthStore | None = None) -> str | None:
-    """Платный тираж и безлимит выдаёт только серверный список идентификаторов."""
+    """Полный тираж даёт серверная роль или список идентификаторов."""
+    if user.role in (ROLE_STAFF, ROLE_FREE_UNLIMITED):
+        return "extended"
     if user.entitlement is not None:
         return user.entitlement
     if store is None:
@@ -215,7 +223,8 @@ def user_entitlement(user: User, store: AuthStore | None = None) -> str | None:
 
 
 def is_staff(user: User) -> bool:
-    return user.role == "staff"
+    """Только суперпользователи получают доступ к админке."""
+    return user.role == ROLE_STAFF
 
 
 class AuthStore:
@@ -272,7 +281,7 @@ class AuthStore:
                     CREATE TABLE IF NOT EXISTS staff_invites (
                         code_hash TEXT PRIMARY KEY,
                         target TEXT NOT NULL,
-                        role TEXT NOT NULL DEFAULT 'staff',
+                        role TEXT NOT NULL DEFAULT 'free_unlimited',
                         created_by TEXT,
                         created_at TEXT NOT NULL,
                         expires_at TEXT NOT NULL,
@@ -287,11 +296,25 @@ class AuthStore:
                     connection.execute("ALTER TABLE users ADD COLUMN phone TEXT")
                 if "role" not in columns:
                     connection.execute(
-                        "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'"
+                        f"ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT '{ROLE_USER}'"
                     )
                 connection.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS users_phone "
                     "ON users(phone) WHERE phone IS NOT NULL"
+                )
+                # Роли, выданные ранее через админку, больше не дают доступ к ней.
+                connection.execute(
+                    "UPDATE users SET role = ? WHERE role = ?",
+                    (ROLE_FREE_UNLIMITED, ROLE_STAFF),
+                )
+                for identifier in _bootstrap_staff_identifiers():
+                    connection.execute(
+                        "UPDATE users SET role = ? WHERE email = ? OR phone = ?",
+                        (ROLE_STAFF, identifier, identifier),
+                    )
+                connection.execute(
+                    "UPDATE staff_invites SET role = ? WHERE role = ?",
+                    (ROLE_FREE_UNLIMITED, ROLE_STAFF),
                 )
                 for identifier in _DEFAULT_UNLIMITED_IDENTIFIERS:
                     connection.execute(
@@ -306,7 +329,11 @@ class AuthStore:
         except (OSError, sqlite3.Error) as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
-    def _entitlement_for(self, email: str, phone: str | None) -> str | None:
+    def _entitlement_for(
+        self, email: str, phone: str | None, role: str = ROLE_USER
+    ) -> str | None:
+        if role in (ROLE_STAFF, ROLE_FREE_UNLIMITED):
+            return "extended"
         # Always read the live table: access can be granted or revoked while a
         # session is active, and a stale in-memory cache would keep old perks.
         try:
@@ -324,27 +351,29 @@ class AuthStore:
 
     def _user(self, row: sqlite3.Row) -> User:
         columns = row.keys()
-        stored_role = row["role"] if "role" in columns else "user"
+        stored_role = row["role"] if "role" in columns else ROLE_USER
+        role = _effective_role(row["email"], row["phone"], stored_role)
         return User(
             id=row["id"],
             email=row["email"],
             phone=row["phone"],
             created_at=row["created_at"],
-            role=_effective_role(row["email"], row["phone"], stored_role),
-            entitlement=self._entitlement_for(row["email"], row["phone"]),
+            role=role,
+            entitlement=self._entitlement_for(row["email"], row["phone"], role),
         )
 
     def create_user(self, email: str, password: str, phone: str | None = None) -> User:
         normalized = normalize_email(email)
         normalized_phone = normalize_phone(phone) if phone else None
         encoded = hash_password(password)
+        role = _effective_role(normalized, normalized_phone)
         user = User(
             id=secrets.token_urlsafe(12),
             email=normalized,
             phone=normalized_phone,
             created_at=_now().isoformat(),
-            role=_effective_role(normalized, normalized_phone),
-            entitlement=self._entitlement_for(normalized, normalized_phone),
+            role=role,
+            entitlement=self._entitlement_for(normalized, normalized_phone, role),
         )
         try:
             with self._lock, self._connect() as connection:
@@ -373,13 +402,14 @@ class AuthStore:
                 ).fetchone()
                 if row is not None:
                     return self._user(row)
+                role = _effective_role(normalized, normalized_phone)
                 user = User(
                     id=secrets.token_urlsafe(12),
                     email=normalized,
                     phone=normalized_phone,
                     created_at=_now().isoformat(),
-                    role=_effective_role(normalized, normalized_phone),
-                    entitlement=self._entitlement_for(normalized, normalized_phone),
+                    role=role,
+                    entitlement=self._entitlement_for(normalized, normalized_phone, role),
                 )
                 connection.execute(
                     "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
@@ -444,7 +474,7 @@ class AuthStore:
                     email=account_email,
                     created_at=_now().isoformat(),
                     role=role,
-                    entitlement=self._entitlement_for(account_email, None),
+                    entitlement=self._entitlement_for(account_email, None, role),
                 )
                 connection.execute(
                     "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
@@ -514,13 +544,14 @@ class AuthStore:
                 connection.execute(
                     "UPDATE users SET phone = ? WHERE id = ?", (normalized_phone, row["id"])
                 )
+                role = _effective_role(row["email"], normalized_phone, row["role"])
                 return User(
                     id=row["id"],
                     email=row["email"],
                     phone=normalized_phone,
                     created_at=row["created_at"],
-                    role=_effective_role(row["email"], normalized_phone, row["role"]),
-                    entitlement=self._entitlement_for(row["email"], normalized_phone),
+                    role=role,
+                    entitlement=self._entitlement_for(row["email"], normalized_phone, role),
                 )
         except sqlite3.IntegrityError as exc:
             raise PhoneAlreadyUsed("Этот телефон уже привязан к другому аккаунту.") from exc
@@ -552,13 +583,14 @@ class AuthStore:
                     "UPDATE users SET email = ? WHERE id = ?", (normalized, user_id)
                 )
                 # Update password_hash? no. Just email.
+                role = _effective_role(normalized, row["phone"], row["role"])
                 return User(
                     id=row["id"],
                     email=normalized,
                     phone=row["phone"],
                     created_at=row["created_at"],
-                    role=_effective_role(normalized, row["phone"], row["role"]),
-                    entitlement=self._entitlement_for(normalized, row["phone"]),
+                    role=role,
+                    entitlement=self._entitlement_for(normalized, row["phone"], role),
                 )
         except sqlite3.IntegrityError as exc:
             raise EmailAlreadyUsed("Этот email уже используется.") from exc
@@ -637,7 +669,7 @@ class AuthStore:
             raise AuthUnavailable("Не удалось найти аккаунт.") from exc
 
     def set_role(self, user_id: str, role: str) -> User:
-        if role not in ("user", "staff"):
+        if role not in (ROLE_USER, ROLE_FREE_UNLIMITED, ROLE_STAFF):
             raise AuthError("Неизвестная роль.")
         try:
             with self._lock, self._connect() as connection:
@@ -654,21 +686,31 @@ class AuthStore:
         except sqlite3.Error as exc:
             raise AuthUnavailable("Не удалось изменить роль.") from exc
 
-    def list_staff(self) -> list[User]:
+    def _list_by_role(self, role: str, error: str) -> list[User]:
         try:
             with self._connect() as connection:
                 rows = connection.execute(
                     "SELECT id, email, phone, created_at, role FROM users "
-                    "WHERE role = 'staff' ORDER BY created_at DESC"
+                    "WHERE role = ? ORDER BY created_at DESC",
+                    (role,),
                 ).fetchall()
                 return [self._user(row) for row in rows]
         except sqlite3.Error as exc:
-            raise AuthUnavailable("Не удалось прочитать список сотрудников.") from exc
+            raise AuthUnavailable(error) from exc
+
+    def list_staff(self) -> list[User]:
+        """Только суперпользователи с доступом к админке."""
+        return self._list_by_role(ROLE_STAFF, "Не удалось прочитать список суперпользователей.")
+
+    def list_free_unlimited(self) -> list[User]:
+        return self._list_by_role(
+            ROLE_FREE_UNLIMITED, "Не удалось прочитать список Free Unlimited."
+        )
 
     def create_invite(
         self, target: str, created_by: str, hours: int = 168
     ) -> tuple[str, dict[str, object]]:
-        """Issue a single-use staff invite; only the hash is stored."""
+        """Issue a single-use Free Unlimited invite; only the hash is stored."""
         normalized = normalize_identifier(target)
         code = secrets.token_urlsafe(18)
         code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
@@ -676,7 +718,7 @@ class AuthStore:
         expires = created + timedelta(hours=max(1, min(hours, 720)))
         payload = {
             "target": normalized,
-            "role": "staff",
+            "role": ROLE_FREE_UNLIMITED,
             "created_at": created.isoformat(),
             "expires_at": expires.isoformat(),
         }
@@ -689,7 +731,7 @@ class AuthStore:
                     (
                         code_hash,
                         normalized,
-                        "staff",
+                        ROLE_FREE_UNLIMITED,
                         created_by[:64],
                         created.isoformat(),
                         expires.isoformat(),
@@ -751,16 +793,18 @@ class AuthStore:
                     "UPDATE staff_invites SET used_by = ? WHERE code_hash = ? AND used_by IS NULL",
                     (user_id, code_hash),
                 )
+                # Приглашения из админки никогда не выдают доступ к админке.
+                role = _effective_role(row["email"], row["phone"], ROLE_FREE_UNLIMITED)
                 connection.execute(
-                    "UPDATE users SET role = ? WHERE id = ?", (invite["role"], user_id)
+                    "UPDATE users SET role = ? WHERE id = ?", (ROLE_FREE_UNLIMITED, user_id)
                 )
                 return User(
                     id=row["id"],
                     email=row["email"],
                     phone=row["phone"],
                     created_at=row["created_at"],
-                    role=_effective_role(row["email"], row["phone"], invite["role"]),
-                    entitlement=self._entitlement_for(row["email"], row["phone"]),
+                    role=role,
+                    entitlement=self._entitlement_for(row["email"], row["phone"], role),
                 )
         except AuthError:
             raise
@@ -826,7 +870,7 @@ class AuthStore:
                     phone=normalized,
                     created_at=_now().isoformat(),
                     role=role,
-                    entitlement=self._entitlement_for(placeholder_email, normalized),
+                    entitlement=self._entitlement_for(placeholder_email, normalized, role),
                 )
                 connection.execute(
                     "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
@@ -980,20 +1024,31 @@ def _main() -> None:
         help="add an email or phone to the unlimited-access list",
     )
     parser.add_argument(
+        "--grant-free-unlimited",
+        metavar="IDENTIFIER",
+        help="give the Free Unlimited role without admin access",
+    )
+    parser.add_argument(
         "--grant-staff",
         metavar="IDENTIFIER",
-        help="give the staff role to the account with this email or phone",
+        help="give the superuser role manually (admin access)",
     )
     args = parser.parse_args()
     store = get_auth_store()
     if args.add_unlimited:
         print(f"unlimited access: {store.add_unlimited(args.add_unlimited, 'cli')}")
         return
+    if args.grant_free_unlimited:
+        target = store.find_user(args.grant_free_unlimited)
+        if target is None:
+            parser.error("Аккаунт с таким идентификатором не найден.")
+        print(f"Free Unlimited: {store.set_role(target.id, ROLE_FREE_UNLIMITED).email}")
+        return
     if args.grant_staff:
         target = store.find_user(args.grant_staff)
         if target is None:
             parser.error("Аккаунт с таким идентификатором не найден.")
-        print(f"staff role: {store.set_role(target.id, 'staff').email}")
+        print(f"superuser role: {store.set_role(target.id, ROLE_STAFF).email}")
         return
     if not args.email or not args.password:
         parser.error("укажите email и пароль или одну из команд администрирования")
