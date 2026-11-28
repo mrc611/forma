@@ -225,7 +225,7 @@ PDF собирается на сервере ReportLab с локальным Dej
 ## Автодеплой
 
 Production: [611.su](https://611.su). Источник истины — ветка `main` репозитория
-`markazhusin/forma`. После любого push в `main` VDS в течение ~30 секунд проверяет
+`markazhusin/forma`. После любого push в `main` VDS в течение примерно минуты проверяет
 `origin/main`, собирает фронтенд и публикует новый релиз.
 
 На сервере это делает `forma-autodeploy.service` + `forma-autodeploy.timer`:
@@ -244,9 +244,11 @@ systemctl status forma-autodeploy.timer
 journalctl -u forma-autodeploy -n 100 --no-pager
 ```
 
-Ручной прогон — `systemctl start forma-autodeploy.service`. Таймер проверяет `main` каждые
-30 секунд, поэтому отдельный вебхук или GitHub Actions не нужен; ручные правки файлов на
-сервере при следующем деплое перезаписываются. Скрипт деплоя лежит в
+Ручной прогон — `systemctl start forma-autodeploy.service`. Если сборка коммита упала, она
+не повторяется до нового push; повторить вручную можно через
+`FORCE=1 /usr/local/sbin/forma-autodeploy`. Таймер проверяет `main` каждые 30 секунд,
+поэтому отдельный вебхук или GitHub Actions не нужен; ручные правки файлов на сервере при
+следующем деплое перезаписываются. Скрипт деплоя лежит в
 `scripts/deploy/remote.sh`; серверные данные, `.venv`, эфемериды и `private/` при обновлении
 не перезаписываются.
 
