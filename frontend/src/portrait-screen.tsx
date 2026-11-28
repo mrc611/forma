@@ -526,6 +526,9 @@ export function PortraitDocument({
   const [activeSystem, setActiveSystem] = useState(systems[0].id)
   const currentSystem = systems.find((item) => item.id === activeSystem) ?? systems[0]
   const passport = passportRows(result)
+  const passportGroups = ['numerology', 'astrology', 'design']
+    .map((system) => ({ system, rows: passport.filter((row) => row.system === system) }))
+    .filter((group) => group.rows.length > 0)
   return (
     <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
       <header className="portrait-identity">
@@ -560,12 +563,20 @@ export function PortraitDocument({
         <aside className="portrait-passport" aria-labelledby="passport-title">
           <ChapterTag id="passport-title">Паспорт</ChapterTag>
           <div className="passport-rows">
-            {passport.map((row) => (
-              <div className="passport-row" key={row.label}>
-                <span>{row.label}</span>
-                <b>{row.value}</b>
-                {row.system && <SourceTag system={row.system} />}
-              </div>
+            {passportGroups.map((group) => (
+              <section className="passport-group" key={group.system}>
+                <h3 className="passport-group-title">
+                  {SYSTEM_LABELS[group.system] ?? group.system}
+                </h3>
+                <dl className="passport-group-rows">
+                  {group.rows.map((row) => (
+                    <div className="passport-row" key={row.label}>
+                      <dt>{row.label}</dt>
+                      <dd>{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
             ))}
           </div>
         </aside>

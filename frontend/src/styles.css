@@ -5513,29 +5513,55 @@ body.picker-open {
   font-size: 22px;
 }
 
+.passport-group + .passport-group {
+  margin-top: 12px;
+}
+
+.passport-group-title {
+  margin: 0 0 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--signal-ink);
+}
+
+.passport-group-title::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--signal);
+  vertical-align: 2px;
+}
+
+.passport-group-rows {
+  margin: 0;
+}
+
 .passport-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--pine-12);
-  font-size: 14px;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--pine-06);
+  font-size: 13px;
+  line-height: 1.35;
 }
 
-.passport-row > span {
+.passport-row dt {
   color: var(--pine-72);
 }
 
-.passport-row > b {
+.passport-row dd {
+  margin: 0;
   font-family: var(--serif);
   font-weight: 500;
   text-align: right;
-}
-
-.passport-row .source-tag {
-  flex-basis: 100%;
+  overflow-wrap: anywhere;
 }
 
 .portrait-spheres {
