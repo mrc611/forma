@@ -416,6 +416,7 @@ export function AuthSheet({
                   </label>
                 </fieldset>
               )}
+              {!(isPhoneLogin && smsStage === 'code') && (
               <label className="field-group">
                 <span className="field-label">
                   {intent === 'register' || mode === 'email' ? 'Почта' : 'Телефон'}
@@ -448,34 +449,59 @@ export function AuthSheet({
                   )}
                 </span>
               </label>
+              )} 
 
               {isPhoneLogin && smsStage === 'code' && (
                 <>
-                  <label className="field-group">
-                    <span className="field-label">Код из SMS</span>
-                    <span className="input-wrap">
+                  {smsDevCode && import.meta.env.DEV && (
+                    <span className="field-hint">Dev-код: {smsDevCode}</span>
+                  )}
+                  <div className="sms-code-group" role="group" aria-label="Код из SMS">
+                    {[0, 1, 2, 3].map((index) => (
                       <input
-                        id="auth-sms-code"
+                        key={index}
+                        id={`auth-sms-code-${index}`}
+                        className="sms-code-input"
                         type="text"
                         inputMode="numeric"
-                        value={smsCode}
-                        onChange={(event) => setSmsCode(event.target.value.replace(/\\D/g, '').slice(0, 4))}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault()
-                            if (smsCode.length === 4 && !busy) void verifyCode()
+                        autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                        maxLength={1}
+                        value={smsCode[index] ?? ''}
+                        onChange={(event) => {
+                          const digit = event.target.value.replace(/\D/g, '').slice(-1)
+                          const next = smsCode.split('')
+                          if (digit) {
+                            next[index] = digit
+                            setSmsCode(next.join('').slice(0, 4))
+                            const nxt = document.getElementById(`auth-sms-code-${index + 1}`)
+                            nxt?.focus()
+                          } else {
+                            next[index] = ''
+                            setSmsCode(next.join(''))
                           }
                         }}
-                        autoComplete="one-time-code"
-                        placeholder="1234"
-                        maxLength={4}
-                        required
+                        onKeyDown={(event) => {
+                          if (event.key === 'Backspace' && !smsCode[index] && index > 0) {
+                            const prev = document.getElementById(`auth-sms-code-${index - 1}`)
+                            prev?.focus()
+                          }
+                          if (event.key === 'Enter' && smsCode.length === 4 && !busy) {
+                            event.preventDefault()
+                            void verifyCode()
+                          }
+                        }}
+                        onPaste={(event) => {
+                          const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4)
+                          if (pasted) {
+                            event.preventDefault()
+                            setSmsCode(pasted)
+                            const target = document.getElementById(`auth-sms-code-${Math.min(pasted.length, 3)}`)
+                            target?.focus()
+                          }
+                        }}
                       />
-                    </span>
-                    {smsDevCode && import.meta.env.DEV && (
-                      <span className="field-hint">Dev-код: {smsDevCode}</span>
-                    )}
-                  </label>
+                    ))}
+                  </div>
                   <div className="sms-resend">
                     {smsCountdown > 0 ? (
                       <span className="field-hint">Запросить новый код через {smsCountdown} с</span>
