@@ -317,6 +317,7 @@ export type PortraitSummary = {
   title: string
   level: string
   name: string | null
+  birth_date: string | null
   life_path: number | null
   design_type: string | null
   sun_sign: string | null

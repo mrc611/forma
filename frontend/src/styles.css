@@ -3183,6 +3183,10 @@ body.picker-open {
   color: var(--pine-72);
 }
 
+.portrait-open .portrait-birth {
+  color: var(--pine-56);
+}
+
 .portrait-tools {
   display: flex;
   align-items: center;

@@ -33,7 +33,7 @@ export function OrderFlow({
   useEffect(() => {
     if (!draft) return
     try {
-      localStorage.setItem('forma.request.v1', JSON.stringify(draft))
+      localStorage.setItem('forma.request.v2', JSON.stringify(draft))
     } catch {
       // ignore storage failures
     }

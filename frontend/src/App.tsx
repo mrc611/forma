@@ -12,7 +12,8 @@ import type { PortraitDraft, PortraitResult, SessionUser } from './types'
 
 const PORTRAIT_KEY = 'forma.portrait.v2'
 const SAVED_KEY = 'forma.portrait.saved.v2'
-const DRAFT_KEY = 'forma.request.v1'
+const DRAFT_KEY = 'forma.request.v2'
+const LEGACY_DRAFT_KEY = 'forma.request.v1'
 
 type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'payment'
 type AuthIntent = 'login' | 'register'
@@ -64,6 +65,8 @@ function store(key: string, value: unknown) {
 
 function readDraft(): PortraitDraft | null {
   try {
+    // Old drafts could be prefilled from a previous portrait; drop them once.
+    localStorage.removeItem(LEGACY_DRAFT_KEY)
     const raw = localStorage.getItem(DRAFT_KEY)
     if (!raw) return null
     const value = JSON.parse(raw) as Partial<PortraitDraft> & { approximate?: boolean }
@@ -111,6 +114,7 @@ function readDraft(): PortraitDraft | null {
 function clearDraftStorage() {
   try {
     localStorage.removeItem(DRAFT_KEY)
+    localStorage.removeItem(LEGACY_DRAFT_KEY)
   } catch {
     // Ignore storage failures.
   }

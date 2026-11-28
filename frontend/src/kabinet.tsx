@@ -27,8 +27,10 @@ import type {
 } from './types'
 
 function formatDate(value: string) {
+  // Date-only values must stay in the user's calendar day, not shift to UTC.
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value
   try {
-    return new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+    return new Date(normalized).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
   } catch {
     return value
   }
@@ -88,8 +90,8 @@ export function Kabinet({
   const [flowKey, setFlowKey] = useState(0)
   const [upgradeDraft, setUpgradeDraft] = useState<PortraitDraft | null>(null)
 
-  // When a portrait already exists, prefill the form with its name/data so
-  // users can still edit it instead of seeing the empty "Ваше имя" placeholder.
+  // Only the explicit "upgrade" action reuses saved subject data. A new portrait
+  // always starts from an empty form, so nothing leaks from an earlier reading.
   const latestDraft = useMemo<PortraitDraft | null>(
     () =>
       latest?.subject
@@ -300,8 +302,8 @@ export function Kabinet({
     <section className="kabinet-section" id="kabinet-panel-portrait" role="tabpanel" aria-labelledby="kabinet-tab-portrait" hidden={activeSidebar !== 'portrait'}>
       <OrderFlow
         key={flowKey}
-        initialDraft={upgradeDraft ?? draft ?? latestDraft}
-        namePlaceholder={latest?.subject?.name || 'Ваше имя'}
+        initialDraft={upgradeDraft ?? draft}
+        namePlaceholder={upgradeDraft?.name || 'Ваше имя'}
         entitlement={user?.entitlement}
         busy={creating}
         error={error}
@@ -328,9 +330,20 @@ export function Kabinet({
                 Открыть полностью <ArrowUpRight size={16} aria-hidden="true" />
               </button>
               {latestId && (
-                <button className="icon-button" type="button" onClick={() => void download({ id: latestId } as PortraitSummary)} aria-label="Скачать PDF">
-                  <Download size={18} aria-hidden="true" />
-                </button>
+                <>
+                  <button className="icon-button" type="button" onClick={() => void download({ id: latestId } as PortraitSummary)} aria-label="Скачать PDF">
+                    <Download size={18} aria-hidden="true" />
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    onClick={() => void remove({ id: latestId } as PortraitSummary)}
+                    disabled={rowBusy === latestId}
+                    aria-label="Удалить портрет"
+                  >
+                    <Trash2 size={18} aria-hidden="true" />
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -338,12 +351,12 @@ export function Kabinet({
         </section>
       )}
 
-      {items.length > 1 && (
+      {items.length > 0 && (
         <section className="kabinet-history" aria-labelledby="history-title">
           <div className="section-head">
             <div>
               <p className="eyebrow">Архив</p>
-              <h2 id="history-title">Другие портреты</h2>
+              <h2 id="history-title">Все портреты</h2>
             </div>
           </div>
           <ul className="portrait-list">
@@ -352,6 +365,9 @@ export function Kabinet({
                 <button className="portrait-open" type="button" onClick={() => void openPortrait(item)} disabled={rowBusy === item.id}>
                   <span className="portrait-date">{formatDate(item.created_at)}</span>
                   <strong>{item.title}</strong>
+                  <small className="portrait-birth">
+                    {item.birth_date ? `Дата рождения: ${formatDate(item.birth_date)}` : 'Дата рождения не указана'}
+                  </small>
                   <small>{item.design_type ?? item.sun_sign ?? 'Портрет'}</small>
                 </button>
                 <div className="portrait-tools">

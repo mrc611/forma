@@ -33,6 +33,7 @@ class PortraitSummary:
     title: str
     level: str
     name: str | None
+    birth_date: str | None
     life_path: int | None
     design_type: str | None
     sun_sign: str | None
@@ -44,6 +45,7 @@ class PortraitSummary:
             "title": self.title,
             "level": self.level,
             "name": self.name,
+            "birth_date": self.birth_date,
             "life_path": self.life_path,
             "design_type": self.design_type,
             "sun_sign": self.sun_sign,
@@ -61,6 +63,7 @@ def _dig(payload: dict[str, Any], *path: str) -> Any:
 
 def _summary_fields(payload: dict[str, Any], created_at: datetime) -> dict[str, Any]:
     name = _dig(payload, "numerology", "primary_writing")
+    birth_date = _dig(payload, "subject", "birth_date")
     level = _dig(payload, "portrait", "level") or "basic"
     life_path = _dig(payload, "numerology", "life_path", "value")
     design_type = _dig(payload, "design", "type")
@@ -77,6 +80,7 @@ def _summary_fields(payload: dict[str, Any], created_at: datetime) -> dict[str, 
         "title": title,
         "level": str(level),
         "name": name if isinstance(name, str) else None,
+        "birth_date": birth_date if isinstance(birth_date, str) else None,
         "life_path": int(life_path) if isinstance(life_path, int) else None,
         "design_type": design_type if isinstance(design_type, str) else None,
         "sun_sign": sun_sign if isinstance(sun_sign, str) else None,

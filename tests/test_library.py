@@ -89,6 +89,17 @@ class PortraitLibraryTests(unittest.TestCase):
         self.assertEqual(restored, PORTRAIT)
         self.assertEqual([item.id for item in self.library.list("user-a")], [summary.id])
 
+    def test_each_summary_keeps_its_own_birth_date(self) -> None:
+        first = self.library.save(
+            "user-a", {**PORTRAIT, "subject": {"birth_date": "2001-02-03"}}
+        )
+        second = self.library.save(
+            "user-a", {**PORTRAIT, "subject": {"birth_date": "1995-11-20"}}
+        )
+        by_id = {item.id: item.birth_date for item in self.library.list("user-a")}
+        self.assertEqual(by_id[first.id], "2001-02-03")
+        self.assertEqual(by_id[second.id], "1995-11-20")
+
     def test_other_accounts_cannot_read_or_delete(self) -> None:
         summary = self.library.save("user-a", PORTRAIT)
         self.assertIsNone(self.library.get("user-b", summary.id))

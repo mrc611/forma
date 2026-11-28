@@ -417,7 +417,7 @@ export function PortraitForm({
     if (!name.trim()) return
     try {
       localStorage.setItem(
-        'forma.request.v1',
+        'forma.request.v2',
         JSON.stringify({
           name,
           nameLatin,
