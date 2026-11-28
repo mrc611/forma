@@ -6187,6 +6187,21 @@ body.picker-open {
   top: 120px;
   max-width: 620px;
   margin-bottom: 0;
+  padding-top: 20px;
+}
+
+.portrait-document.is-embedded .portrait-layout.has-doc-tabs .passport-group + .passport-group {
+  margin-top: 24px;
+}
+
+.portrait-document.is-embedded .portrait-layout.has-doc-tabs .passport-group-title {
+  margin-bottom: 10px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.portrait-document.is-embedded .portrait-layout.has-doc-tabs .passport-row {
+  padding: 8px 0;
 }
 
 .kabinet-history {

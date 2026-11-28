@@ -719,7 +719,7 @@ export function PortraitDocument({
           aria-labelledby={embedded ? `${documentTabsId}-passport-tab` : 'passport-title'}
           hidden={embedded && docTab !== 'passport'}
         >
-          <ChapterTag id="passport-title">Паспорт</ChapterTag>
+          {!embedded && <ChapterTag id="passport-title">Паспорт</ChapterTag>}
           <div className="passport-rows">
             {passportGroups.map((group) => (
               <section className="passport-group" key={group.system}>
