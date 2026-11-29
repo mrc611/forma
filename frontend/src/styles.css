@@ -3700,6 +3700,41 @@ body.picker-open {
   color: var(--pine);
 }
 
+.footer-title-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 0.2em;
+}
+
+.footer-title-word {
+  position: relative;
+  display: inline-grid;
+  clip-path: inset(-8% -4% -14% -4%);
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+
+.footer-title-word > span {
+  grid-area: 1 / 1;
+  display: block;
+  white-space: nowrap;
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.footer-title-en {
+  opacity: 1;
+  transform: none;
+}
+
+.footer-title-ru {
+  opacity: 0;
+  transform: none;
+}
+
 .footer-actions {
   display: flex;
   flex-wrap: wrap;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, UserRound } from 'lucide-react'
 import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation } from './api'
 import { AuthSheet } from './auth'
+import { FooterTitle } from './footer-title'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
 import { Payment } from './payment'
@@ -847,7 +848,7 @@ export default function App() {
               <p className="footer-eyebrow">
                 Пространство для понимания себя и осознанного развития.
               </p>
-              <h2 className="footer-title">Understand. Explore. Evolve.</h2>
+              <FooterTitle />
               <div className="footer-actions">
                 <button className="btn btn-primary" type="button" onClick={startNew}>
                   Собрать портрет
