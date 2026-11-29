@@ -4317,7 +4317,7 @@ body.picker-open {
 
 .kabinet-layout {
   position: relative;
-  max-width: var(--page);
+  max-width: 1180px;
   margin: 0 auto;
   padding: 0 var(--gutter);
 }
