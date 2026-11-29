@@ -19,24 +19,24 @@ gsap.registerPlugin(useGSAP)
 const SYSTEMS = [
   {
     id: 'numerology',
-    title: 'Нумерология',
+    title: 'Числовой профиль',
     kicker: 'Числа',
-    copy: 'Число жизненного пути, день рождения и личный год — из даты и написания имени.',
-    note: 'Показывает ритм, с которым вам естественно двигаться: что даётся легко и где вы себя перегружаете.',
+    copy: 'Числовые последовательности, дата рождения и персональные модели. Символические интерпретации — как повод для наблюдения.',
+    note: 'Посмотрите, какие темы повторяются и где числовая модель откликается вашему опыту.',
   },
   {
     id: 'astro',
-    title: 'Натальная карта',
-    kicker: 'Небо',
-    copy: 'Планеты, асцендент и дома на момент рождения — по актуальным астрономическим данным.',
-    note: 'Показывает декорации: в какой роли вы входите в комнату и какими темами жизнь возвращается к вам.',
+    title: 'Карта рождения',
+    kicker: 'Координаты',
+    copy: 'Положение небесных тел в момент рождения как отдельная система символических координат.',
+    note: 'Карта предлагает дополнительные темы для размышления о себе и о том, в каких ролях вам легко быть.',
   },
   {
     id: 'design',
-    title: 'Human Design',
-    kicker: 'Тело',
-    copy: 'Тип, авторитет, профиль и центры — по положению планет на момент рождения.',
-    note: 'Показывает механику решений: как вы устроены в действии и откуда берёте уверенность.',
+    title: 'Индивидуальная механика',
+    kicker: 'Структура',
+    copy: 'Упорядоченная система характеристик: принятие решений, взаимодействие и распределение личного ресурса.',
+    note: 'Заметьте, как вы включаетесь в дело, где берёте уверенность и когда вовремя сделать паузу.',
   },
 ] as const
 
@@ -139,7 +139,7 @@ const PLATE_DATA: { subtitle: string; metrics: PlateMetric[] }[] = [
     ],
   },
   {
-    subtitle: 'Небо на момент рождения',
+    subtitle: 'Символические координаты рождения',
     metrics: [
       { label: 'Солнце', value: 'Телец' },
       { label: 'Луна', value: 'Лев' },
@@ -147,7 +147,7 @@ const PLATE_DATA: { subtitle: string; metrics: PlateMetric[] }[] = [
     ],
   },
   {
-    subtitle: 'Механика принятия решений',
+    subtitle: 'Решения и личный ресурс',
     metrics: [
       { label: 'Тип', value: 'Проектор' },
       { label: 'Авторитет', value: 'Эмоц.' },
@@ -217,7 +217,7 @@ function HeroInstrument({ active }: { active: number }) {
     <div className="instrument" aria-hidden="true">
       <div className="plate">
         <div className="plate-head">
-          <span>Forma / Reading plate</span>
+          <span>Forma / Instrument</span>
           <span>{index} — 03</span>
         </div>
         <div className="plate-stage">
@@ -249,44 +249,44 @@ const QUOTES = [
   {
     id: 'projector',
     rank: 1,
-    system: 'Human Design',
-    section: 'Сильные стороны',
-    text: 'Ваша сила — видеть, где у людей и процессов слабое место. Без приглашения это знание остаётся невостребованным.',
+    system: 'Индивидуальная механика',
+    section: 'Точка зрения',
+    text: 'Попробуйте заметить, где вам проще увидеть систему целиком. Что меняется, когда вы делитесь этим наблюдением?',
   },
   {
     id: 'num-two',
     rank: 2,
-    system: 'Нумерология',
-    section: 'Сильные стороны',
-    text: 'Вам проще договариваться, чем спорить: вы слышите то, что другие пропускают, и умеете это назвать.',
+    system: 'Числовой профиль',
+    section: 'Наблюдение',
+    text: 'Возможно, вам ближе договариваться, чем спорить. Проверьте это в обычной ситуации: что вы слышите первым?',
   },
   {
     id: 'moon-capricorn',
     rank: 3,
-    system: 'Натальная карта',
-    section: 'Суть',
-    text: 'Вашим чувствам нужен порядок. Когда есть понятные дела и ответственность, эмоции укладываются сами.',
+    system: 'Карта рождения',
+    section: 'Тема для размышления',
+    text: 'Понятные дела и ответственность могут помогать эмоциям укладываться. Бывало ли у вас иначе?',
   },
   {
     id: 'gate-44',
     rank: 4,
-    system: 'Human Design',
-    section: 'Ворота 44',
-    text: 'Вы быстро чувствуете, что в ситуации повторяется. Интуиция точнее, когда вы не спешите объяснять её словами.',
+    system: 'Индивидуальная механика',
+    section: 'Повторяющееся',
+    text: 'Обратите внимание на ситуации, которые кажутся уже знакомыми. Что в них повторяется и что вы делаете первым?',
   },
   {
     id: 'channel-3-60',
     rank: 5,
-    system: 'Human Design',
-    section: 'Канал 3–60',
-    text: 'Перемены приходят к вам не по прямой: сначала ограничение, потом форма. Спешка здесь только удлиняет путь.',
+    system: 'Индивидуальная механика',
+    section: 'Изменения',
+    text: 'Перемены не всегда идут по прямой: сначала ограничение, потом новая форма. Где вы замечали такой ритм?',
   },
   {
     id: 'num-five',
     rank: 6,
-    system: 'Нумерология',
+    system: 'Числовой профиль',
     section: 'Эксперимент',
-    text: 'Свобода нужна вам не от обязательств, а внутри них: одно сдержанное обещание даёт больше, чем десять новых идей.',
+    text: 'Свобода может быть нужна не от обязательств, а внутри них. Попробуйте одно сдержанное обещание вместо десяти новых идей.',
   },
 ]
 
@@ -644,15 +644,16 @@ export function Landing({
 
         <aside className="hero-start" id="create" aria-labelledby="start-title">
           <div className="hero-start-intro">
-            <p className="eyebrow">Шаг 1 · Аккаунт</p>
-            <h2 id="start-title">Сначала аккаунт. Потом — портрет.</h2>
+            <p className="eyebrow">Шаг 1 · Личное пространство</p>
+            <h2 id="start-title">Создайте своё пространство.</h2>
             <p className="hero-start-lead">
-              Выберите формат и создайте аккаунт. Данные рождения и готовый разбор
-              останутся в кабинете и будут доступны с любого устройства.
+              Зарегистрируйтесь, чтобы собрать профиль и открыть доступ к доске
+              планирования. Тезисы, задачи и эксперименты сохраняются в облаке и
+              доступны с любого устройства.
             </p>
             <p className="hero-start-note">
               <ShieldCheck size={14} aria-hidden="true" />
-              Бесплатный расчёт тоже доступен только после регистрации.
+              Базовый разбор и стартовая доска бесплатны сразу после регистрации.
             </p>
           </div>
           <StartForm user={user} onStarted={onStarted} onLogin={onLogin} />
@@ -661,10 +662,13 @@ export function Landing({
 
       <section className="section section-inside" id="inside" aria-labelledby="inside-title">
         <div className="section-head" data-reveal>
-          <h2 id="inside-title">Три языка об одном человеке</h2>
+          <p className="eyebrow">Три языка об одном человеке</p>
+          <h2 id="inside-title">Познакомься с собой с новой стороны</h2>
           <p>
-            Мы не выбираем «главную» систему. Портрет складывается там, где все три говорят
-            похоже, — а расхождения объясняем честно.
+            У каждого человека есть собственный способ воспринимать мир, принимать решения,
+            взаимодействовать с окружающими и двигаться вперёд. Forma объединяет разные подходы
+            к исследованию личности, чтобы привычные вещи стало видно под новым углом. Здесь можно
+            сопоставлять наблюдения и постепенно формировать собственную систему ориентиров.
           </p>
         </div>
         <ol className="system-list" data-reveal>
@@ -678,8 +682,8 @@ export function Landing({
         <div className="section-head" data-reveal>
           <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
           <p>
-            Шесть фрагментов из разных разделов портрета — от чисел до ворот. Каждый говорит о
-            конкретной ситуации и узнаваемом опыте.
+            Шесть фрагментов из разных подходов — от чисел до ворот. Каждый не объясняет вас, а
+            предлагает повод сопоставить интерпретацию со своим опытом.
           </p>
         </div>
         <div className="sample-stage" data-reveal>
@@ -687,12 +691,187 @@ export function Landing({
         </div>
       </section>
 
+      <section className="section section-approaches" id="approaches" aria-labelledby="approaches-title">
+        <div className="section-head" data-reveal>
+          <h2 id="approaches-title">Исследуй разные стороны себя</h2>
+          <p>
+            Несколько способов посмотреть на личность. Каждый открывает свою перспективу, а вместе
+            они формируют более объёмную картину.
+          </p>
+        </div>
+        <div className="feature-grid" data-reveal>
+          <article className="feature-card">
+            <span className="method-index">01</span>
+            <h3>Личный профиль</h3>
+            <p>
+              Индивидуальный портрет, который помогает исследовать особенности характера,
+              привычные модели поведения, способы принятия решений и взаимодействия с миром.
+            </p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">02</span>
+            <h3>Числовой профиль</h3>
+            <p>
+              Числовые последовательности, дата рождения и персональные числовые модели.
+              Возможность взглянуть на привычные характеристики через символические интерпретации.
+            </p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">03</span>
+            <h3>Карта рождения</h3>
+            <p>
+              Исследование положения небесных тел в момент рождения как отдельной системы
+              символических координат. Дополнительные темы для размышления о себе.
+            </p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">04</span>
+            <h3>Индивидуальная механика</h3>
+            <p>
+              Исследование восприятия, принятия решений, взаимодействия и распределения личного
+              ресурса через структурированную систему характеристик.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section className="section section-practice" id="practice" aria-labelledby="practice-title">
+        <div className="section-head" data-reveal>
+          <h2 id="practice-title">Понимание становится ценнее, когда его можно применить</h2>
+          <p>
+            Одного знакомства с собой недостаточно. Важно замечать, как наблюдения проявляются в
+            обычной жизни, и связывать их с реальными задачами, планами и небольшими изменениями.
+          </p>
+        </div>
+        <div className="feature-grid feature-grid--four" data-reveal>
+          <article className="feature-card">
+            <span className="method-index">01</span>
+            <h3>Наблюдай</h3>
+            <p>Замечайте повторяющиеся ситуации, реакции и привычки.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">02</span>
+            <h3>Осмысляй</h3>
+            <p>Возвращайтесь к наблюдениям, сопоставляйте их и находите собственные выводы.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">03</span>
+            <h3>Планируй</h3>
+            <p>Превращайте идеи в конкретные задачи и небольшие шаги.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">04</span>
+            <h3>Отслеживай</h3>
+            <p>Замечайте изменения и возвращайтесь к тому, что действительно важно.</p>
+          </article>
+        </div>
+      </section>
+
+      <section className="section section-connections" id="connections" aria-labelledby="connections-title">
+        <div className="section-head" data-reveal>
+          <span className="section-tag">Forma Connections · скоро</span>
+          <h2 id="connections-title">Понимать себя — значит лучше понимать других</h2>
+          <p>
+            Каждый человек смотрит на мир по-своему. Forma Connections помогает исследовать эти
+            различия и находить общие точки: сопоставлять профили, замечать возможные источники
+            недопонимания и открывать новые способы общения. Не для того, чтобы определить, кто
+            кому подходит, а чтобы лучше понимать друг друга.
+          </p>
+        </div>
+        <div className="connections-note" data-reveal>
+          <span>Больше понимания. Меньше предположений.</span>
+          <p>
+            Создайте собственный круг, пригласите близких и делитесь только теми открытиями,
+            которыми хочется поделиться. Личный профиль по умолчанию остаётся приватным.
+          </p>
+        </div>
+      </section>
+
+      <section className="section section-board" id="board" aria-labelledby="board-title">
+        <div className="section-head" data-reveal>
+          <h2 id="board-title">Твоё пространство. Твой ритм.</h2>
+          <p>
+            Собирайте наблюдения, сохраняйте важные мысли, создавайте планы и отмечайте
+            достижения. Никакой необходимости становиться кем-то другим — достаточно лучше
+            понимать себя. Forma постепенно становится пространством, в котором отражается ваш
+            путь, интересы и изменения.
+          </p>
+        </div>
+        <div className="feature-grid feature-grid--four" data-reveal>
+          <article className="feature-card">
+            <span className="method-index">01</span>
+            <h3>Исследование</h3>
+            <p>Получите новую точку зрения и проверьте её на собственном опыте.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">02</span>
+            <h3>Наблюдение</h3>
+            <p>Сохраните то, что откликнулось, как карточку на доске.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">03</span>
+            <h3>Осмысление</h3>
+            <p>Вернитесь через неделю и сравните интерпретацию с реальностью.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">04</span>
+            <h3>Действие</h3>
+            <p>Превратите вывод в задачу, привычку или маленький эксперимент.</p>
+          </article>
+        </div>
+      </section>
+
+      <section className="section section-wave" id="wave" aria-labelledby="wave-title">
+        <div className="section-head" data-reveal>
+          <span className="section-tag">Forma Wave · скоро</span>
+          <h2 id="wave-title">Найди собственный ритм</h2>
+          <p>
+            Музыка помогает менять атмосферу, переключать внимание и создавать подходящее
+            настроение. В Forma появятся потоки для разных состояний и занятий: от спокойного
+            Ambient до глубокого Techno. Выбирайте звучание для концентрации, отдыха, работы или
+            свободного времени.
+          </p>
+        </div>
+        <div className="feature-grid feature-grid--three" data-reveal>
+          <article className="feature-card">
+            <span className="method-index">01</span>
+            <h3>Focus</h3>
+            <p>Ambient и минимализм для спокойной концентрации.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">02</span>
+            <h3>Deep Flow</h3>
+            <p>Deep techno и deep house для долгой работы.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">03</span>
+            <h3>Slow Down</h3>
+            <p>Downtempo и chillout, когда нужно замедлиться.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">04</span>
+            <h3>Motion</h3>
+            <p>Melodic techno и electronica для движения.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">05</span>
+            <h3>Night</h3>
+            <p>Hypnotic и dub techno для ночного времени.</p>
+          </article>
+          <article className="feature-card">
+            <span className="method-index">06</span>
+            <h3>Open Space</h3>
+            <p>Атмосферная и экспериментальная музыка для свободного времени.</p>
+          </article>
+        </div>
+      </section>
+
       <section className="section section-plans" id="plans" aria-labelledby="plans-title">
         <div className="section-head" data-reveal>
           <h2 id="plans-title">Бесплатный старт — после регистрации.</h2>
           <p>
-            Аккаунт — первое условие заказа. Дальше в кабинете вы проверите данные и выберете
-            формат: бесплатный, полный или расширенный.
+            Аккаунт — первое условие заказа. Базовый разбор и стартовая доска доступны бесплатно;
+            полный формат и расширенный доступ выбираются в кабинете.
           </p>
         </div>
         <div className="plans-grid" data-reveal>
@@ -727,20 +906,24 @@ export function Landing({
 
       <section className="section section-method" id="method" aria-labelledby="method-title">
         <div className="section-head" data-reveal>
-          <h2 id="method-title">Точный расчёт. Понятный язык.</h2>
+          <h2 id="method-title">Корректный расчёт. Честный язык.</h2>
+          <p>
+            Расчёты делаются по данным рождения, а интерпретации остаются символической точкой
+            зрения.
+          </p>
         </div>
         <div className="method-grid" data-reveal>
           <div className="method-card">
             <span className="method-index">01</span>
-            <h3>Современные данные</h3>
+            <h3>Расчёт по данным</h3>
             <p>
-              Актуальные астрономические данные, проверенные модели домов и полный набор текстов —
-              без устаревших таблиц.
+              Актуальные астрономические данные и проверенные правила расчёта — без устаревших
+              таблиц.
             </p>
           </div>
           <div className="method-card">
             <span className="method-index">02</span>
-            <h3>Точность до долей градуса</h3>
+            <h3>Точность координат</h3>
             <p>
               Планеты, асцендент и дома рассчитываются по времени и месту рождения с точностью до
               0,05°.
@@ -748,17 +931,20 @@ export function Landing({
           </div>
           <div className="method-card">
             <span className="method-index">03</span>
-            <h3>Синтез, а не набор фраз</h3>
+            <h3>Интерпретация как точка зрения</h3>
             <p>
-              Каждый вывод собирается по правилам: повторяющиеся темы, противоречия и один
-              эксперимент на неделю.
+              Символические выводы собраны по правилам: повторяющиеся темы, расхождения и одно
+              наблюдение для проверки на опыте.
             </p>
           </div>
         </div>
       </section>
 
       <section className="cta-band" aria-labelledby="cta-title" data-reveal>
-        <h2 id="cta-title">Начните с одного разбора.</h2>
+        <div>
+          <h2 id="cta-title">Forma — пространство, которое меняется вместе с тобой</h2>
+          <p>Forma futures. A space to explore, understand and evolve.</p>
+        </div>
         <button className="btn btn-primary btn-lg" type="button" onClick={start}>
           {startLabel} <ArrowRight size={18} aria-hidden="true" />
         </button>

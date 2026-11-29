@@ -2588,6 +2588,88 @@ body.picker-open {
   outline-color: var(--paper);
 }
 
+.cta-band p {
+  margin: 12px 0 0;
+  color: var(--paper-72);
+  font-size: 14px;
+  letter-spacing: 0.03em;
+}
+
+.section-tag {
+  display: inline-flex;
+  margin-bottom: 14px;
+  padding: 5px 11px;
+  border: 1px solid var(--pine-18);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--pine-72);
+}
+
+.feature-grid {
+  display: grid;
+  gap: 12px;
+  margin-top: clamp(24px, 4vw, 34px);
+}
+
+.feature-card {
+  padding: 20px;
+  border: var(--border);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+
+.feature-card h3 {
+  margin: 8px 0 6px;
+  font-size: 19px;
+}
+
+.feature-card p {
+  color: var(--pine-72);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.connections-note {
+  margin-top: clamp(24px, 4vw, 34px);
+  padding: clamp(20px, 3vw, 28px);
+  border-left: 2px solid var(--signal-ink);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--paper-raised);
+}
+
+.connections-note > span {
+  display: block;
+  font-family: var(--serif);
+  font-size: clamp(22px, 3.4vw, 30px);
+  line-height: 1.2;
+  color: var(--pine);
+}
+
+.connections-note p {
+  max-width: 62ch;
+  margin: 12px 0 0;
+  color: var(--pine-72);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+@media (min-width: 860px) {
+  .feature-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .feature-grid--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .feature-grid--four {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* ---------- Destiny Matrix: optional, local-only tool ---------- */
 
 .destiny {

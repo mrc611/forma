@@ -877,7 +877,8 @@ export default function App() {
                 </div>
                 <div>
                   <span>Разделы</span>
-                  <button type="button" onClick={() => goSection('inside')}>Три языка</button>
+                  <button type="button" onClick={() => goSection('inside')}>Подходы</button>
+                  <button type="button" onClick={() => goSection('connections')}>Connections</button>
                   <button type="button" onClick={goExplore}>Исследовать себя</button>
                   <button type="button" onClick={() => goSection('plans')}>Форматы</button>
                 </div>
@@ -893,7 +894,7 @@ export default function App() {
 
             <div className="footer-end">
               <span>© 2026 Forma</span>
-              <span>Нумерология · Натальная карта · Human Design</span>
+              <span>Числовой профиль · Карта рождения · Индивидуальная механика</span>
               <button type="button" onClick={scrollToTop}>Наверх</button>
             </div>
           </div>
