@@ -1,10 +1,9 @@
 import { useRef } from 'react'
 import { useGSAP } from '@gsap/react'
 import { gsap } from 'gsap'
-import { Observer } from 'gsap/Observer'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
-gsap.registerPlugin(useGSAP, Observer, ScrollTrigger)
+gsap.registerPlugin(useGSAP, ScrollTrigger)
 
 export function ShutterHero() {
   const shutterRef = useRef<HTMLDivElement>(null)
@@ -14,15 +13,13 @@ export function ShutterHero() {
       const shutter = shutterRef.current
       if (!shutter) return
 
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
       const frontArt = shutter.querySelector<HTMLElement>('[data-shutter-front]')
       const backArt = shutter.querySelector<HTMLElement>('[data-shutter-back]')
-      const underlay = shutter.querySelector<HTMLElement>('[data-shutter-underlay]')
-      if (!frontArt || !underlay) return
+      if (!frontArt) return
 
       const slatCount = 12
-      const maxAngle = 78
-      const spread = 2.15
 
       const resize = () => {
         const height = shutter.getBoundingClientRect().height
@@ -31,17 +28,8 @@ export function ShutterHero() {
       }
       resize()
 
-      if (reduced) return
-
       const slatsRoot = document.createElement('div')
       slatsRoot.className = 'shutter__slats'
-      const slats: Array<{
-        hinge: HTMLElement
-        wave: HTMLElement
-        shadow: HTMLElement
-        specular: HTMLElement
-        index: number
-      }> = []
 
       for (let i = 0; i < slatCount; i += 1) {
         const slat = document.createElement('div')
@@ -50,9 +38,6 @@ export function ShutterHero() {
 
         const hinge = document.createElement('div')
         hinge.className = 'shutter__hinge'
-
-        const wave = document.createElement('div')
-        wave.className = 'shutter__wave'
 
         const frontFace = document.createElement('div')
         frontFace.className = 'shutter__face shutter__face--front'
@@ -68,23 +53,15 @@ export function ShutterHero() {
         backSlice.appendChild((backArt ?? frontArt).cloneNode(true))
         backFace.appendChild(backSlice)
 
-        const specular = document.createElement('div')
-        specular.className = 'shutter__specular'
-        const shadow = document.createElement('div')
-        shadow.className = 'shutter__shadow'
-
-        wave.append(frontFace, backFace, specular, shadow)
-        hinge.appendChild(wave)
+        hinge.append(frontFace, backFace)
         slat.appendChild(hinge)
         slatsRoot.appendChild(slat)
-        slats.push({ hinge, wave, shadow, specular, index: i })
       }
 
       shutter.appendChild(slatsRoot)
-      slatsRoot.style.transformOrigin = '50% 50%'
       shutter.classList.add('is-built')
 
-      const hinges = slats.map((slat) => slat.hinge)
+      const hinges = Array.from(slatsRoot.querySelectorAll<HTMLElement>('.shutter__hinge'))
       const flipTween = gsap.timeline({
         scrollTrigger: {
           trigger: shutter,
@@ -96,146 +73,10 @@ export function ShutterHero() {
       flipTween.to(hinges, { rotateX: -78, duration: 0.35, stagger: 0.012, ease: 'power2.out' }, 0.5)
       flipTween.to(hinges, { rotateX: 180, duration: 0.35, stagger: 0.012, ease: 'power2.inOut' }, 0.72)
 
-      const wave = (normX: number, normY: number) => {
-        const center = normY * (slatCount - 1)
-        slats.forEach(({ wave, shadow, specular }, index) => {
-          const distance = Math.abs(index - center)
-          const influence = Math.exp(-(distance * distance) / (2 * spread * spread))
-          const angle = -maxAngle * influence
-          gsap.to(wave, {
-            rotateX: angle,
-            z: -14 * influence,
-            duration: 0.32,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-          gsap.to(shadow, {
-            opacity: Math.max(0, influence * 0.9),
-            scaleY: 1 + influence * 0.5,
-            duration: 0.32,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-          gsap.to(specular, {
-            opacity: Math.max(0, influence * 0.75),
-            duration: 0.24,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-        })
-        gsap.to(underlay, {
-          x: (normX - 0.5) * 22,
-          y: (normY - 0.5) * 22,
-          duration: 0.45,
-          ease: 'power2.out',
-          overwrite: 'auto',
-        })
-      }
-
-      const reset = () => {
-        slats.forEach(({ wave, shadow, specular }) => {
-          gsap.to(wave, {
-            rotateX: 0,
-            z: 0,
-            duration: 0.62,
-            ease: 'power3.out',
-            overwrite: 'auto',
-          })
-          gsap.to(shadow, {
-            opacity: 0,
-            scaleY: 1,
-            duration: 0.55,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-          gsap.to(specular, {
-            opacity: 0,
-            duration: 0.35,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-        })
-        gsap.to(underlay, {
-          x: 0,
-          y: 0,
-          duration: 0.62,
-          ease: 'power3.out',
-          overwrite: 'auto',
-        })
-      }
-
-      const ripple = (centerIndex: number) => {
-        slats.forEach(({ wave, shadow }, index) => {
-          const distance = Math.abs(index - centerIndex)
-          const delay = distance * 0.035
-          gsap.to(wave, {
-            rotateX: -58,
-            z: -8,
-            duration: 0.26,
-            delay,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-          gsap.to(shadow, {
-            opacity: 0.75,
-            scaleY: 1.2,
-            duration: 0.26,
-            delay,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-          gsap.to(wave, {
-            rotateX: 0,
-            z: 0,
-            duration: 0.68,
-            delay: delay + 0.28,
-            ease: 'power3.out',
-            overwrite: 'auto',
-          })
-          gsap.to(shadow, {
-            opacity: 0,
-            scaleY: 1,
-            duration: 0.62,
-            delay: delay + 0.28,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-        })
-      }
-
-      const onMove = (event: PointerEvent) => {
-        const rect = shutter.getBoundingClientRect()
-        const x = (event.clientX - rect.left) / rect.width
-        const y = (event.clientY - rect.top) / rect.height
-        if (x < 0 || x > 1 || y < 0 || y > 1) {
-          reset()
-          return
-        }
-        wave(x, y)
-      }
-
-      const onLeave = () => reset()
-      const onClick = (event: MouseEvent) => {
-        const rect = shutter.getBoundingClientRect()
-        const y = (event.clientY - rect.top) / rect.height
-        const centerIndex = Math.min(
-          slatCount - 1,
-          Math.max(0, Math.floor(y * slatCount)),
-        )
-        ripple(centerIndex)
-      }
-
-      const onResize = () => resize()
-      shutter.addEventListener('pointermove', onMove)
-      shutter.addEventListener('pointerleave', onLeave)
-      shutter.addEventListener('click', onClick)
-      window.addEventListener('resize', onResize)
+      window.addEventListener('resize', resize)
 
       return () => {
-        shutter.removeEventListener('pointermove', onMove)
-        shutter.removeEventListener('pointerleave', onLeave)
-        shutter.removeEventListener('click', onClick)
-        window.removeEventListener('resize', onResize)
+        window.removeEventListener('resize', resize)
         flipTween.kill()
         slatsRoot.remove()
         shutter.classList.remove('is-built')
@@ -246,14 +87,7 @@ export function ShutterHero() {
 
   return (
     <section className="shutter-hero" aria-label="Forma hero">
-      <div
-        className="shutter"
-        ref={shutterRef}
-        data-shutter
-        data-shutter-slats="12"
-        tabIndex={0}
-        aria-label="Forma hero printed across kinetic louvre blinds"
-      >
+      <div className="shutter" ref={shutterRef} data-shutter data-shutter-slats="12">
         <div className="shutter__underlay" data-shutter-underlay>
           <span className="underlay-glow" aria-hidden="true" />
           <p className="underlay-eyebrow">FORMA</p>
