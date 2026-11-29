@@ -9185,14 +9185,14 @@ body.picker-open {
 .shutter__underlay {
   position: absolute;
   inset: -18px;
-  background: var(--pine);
+  background: var(--signal);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: clamp(2rem, 5vw, 3.4rem);
   pointer-events: none;
   z-index: 1;
-  color: var(--paper);
+  color: var(--pine);
 }
 
 .underlay-glow {
@@ -9211,7 +9211,7 @@ body.picker-open {
   position: relative;
   font-size: clamp(0.72rem, 1.15vw, 0.85rem);
   font-weight: 600;
-  color: rgba(243, 235, 221, 0.78);
+  color: rgba(1, 50, 48, 0.78);
 }
 
 .underlay-foot {
@@ -9226,7 +9226,7 @@ body.picker-open {
   font-size: clamp(2.2rem, 9vw, 6.5rem);
   line-height: 0.88;
   letter-spacing: -0.045em;
-  color: var(--paper);
+  color: var(--pine);
 }
 
 .shutter__art {
