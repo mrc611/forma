@@ -16,7 +16,6 @@ import {
   ChevronRight,
   CornerDownRight,
   FlaskConical,
-  GripVertical,
   Lightbulb,
   List,
   ListTodo,
@@ -246,8 +245,6 @@ function BoardCard({
     onPatch(item.id, { status: next })
   }
 
-  const KindIcon = KINDS.find((kind) => kind.id === item.kind)?.icon ?? Lightbulb
-
   return (
     <article
       className={`board-card ${dragging ? 'is-dragging' : ''} ${editing ? 'is-editing' : ''}`}
@@ -265,10 +262,9 @@ function BoardCard({
       role="group"
       aria-label={`${KIND_LABELS[item.kind]}: ${item.title}${childCount ? `, вложено ${childCount}` : ''}`}
     >
-      <div className="board-card-top">
-        <GripVertical size={13} aria-hidden="true" className="board-grip" />
-        <KindIcon size={13} aria-hidden="true" />
+      <div className="board-card-line">
         <span className="board-kind">{KIND_LABELS[item.kind]}</span>
+        <h4 className="board-card-title">{item.title}</h4>
         {childCount > 0 && (
           <button
             type="button"
@@ -312,10 +308,7 @@ function BoardCard({
           onPointerDown={(event) => event.stopPropagation()}
         />
       ) : (
-        <>
-          <h4 className="board-card-title">{item.title}</h4>
-          {item.note && <p className="board-card-note">{item.note}</p>}
-        </>
+        item.note && <p className="board-card-note">{item.note}</p>
       )}
 
       {item.quote && !editing && (

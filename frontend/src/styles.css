@@ -8513,26 +8513,14 @@ body.picker-open {
   position: absolute;
   z-index: 2;
   width: 250px;
-  min-height: 120px;
-  padding: 12px 13px 10px 16px;
-  border: var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--paper-raised);
-  box-shadow: 0 12px 28px -20px rgba(1, 50, 48, 0.5);
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   touch-action: pan-y;
   user-select: none;
   cursor: grab;
-}
-
-.board-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 3px;
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-  background: var(--kind-color);
 }
 
 .board-card[data-kind='thought'] {
@@ -8563,30 +8551,52 @@ body.picker-open {
   z-index: 25;
   touch-action: none;
   cursor: grabbing;
-  box-shadow: var(--shadow-soft);
 }
 
 .board-card.is-editing {
   cursor: default;
 }
 
-.board-card-top {
+.board-card-line {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-  color: var(--kind-color);
-}
-
-.board-grip {
-  color: var(--pine-34);
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
 }
 
 .board-kind {
+  flex: 0 0 auto;
+  color: var(--kind-color);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.board-kind::after {
+  content: '·';
+  margin-left: 5px;
+  color: var(--pine-34);
+}
+
+.board-child-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 20px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--pine-56);
+  font: 600 11px var(--sans);
+  cursor: pointer;
+}
+
+.board-child-count:hover,
+.board-child-count:focus-visible {
+  background: var(--pine-06);
+  color: var(--pine);
 }
 
 .board-status {
@@ -8608,15 +8618,22 @@ body.picker-open {
 .board-card-title {
   margin: 0;
   font-family: var(--serif);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.4;
   color: var(--pine);
+  cursor: pointer;
+}
+
+.board-card-title:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--pine-18);
+  text-underline-offset: 3px;
 }
 
 .board-card-note {
-  margin: 6px 0 0;
-  font-size: 12.5px;
+  margin: 5px 0 0;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--pine-72);
   white-space: pre-wrap;
@@ -8655,6 +8672,7 @@ body.picker-open {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: 8px;
 }
 
 .board-edit label {
@@ -8687,8 +8705,8 @@ body.picker-open {
 .board-card-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 10px;
+  gap: 2px;
+  margin-top: 6px;
 }
 
 .board-action {
@@ -8696,23 +8714,22 @@ body.picker-open {
   align-items: center;
   gap: 5px;
   min-height: 28px;
-  padding: 4px 8px;
+  padding: 3px 6px;
   border: 0;
-  border-radius: 8px;
-  background: var(--pine-06);
-  color: var(--pine-72);
-  font: 500 11.5px var(--sans);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pine-56);
+  font: 500 11px var(--sans);
   cursor: pointer;
 }
 
 .board-action:hover,
 .board-action:focus-visible {
-  background: var(--pine-12);
+  background: var(--pine-06);
   color: var(--pine);
 }
 
 .board-action.is-primary {
-  background: var(--signal-soft);
   color: var(--signal-ink);
 }
 
@@ -8726,6 +8743,18 @@ body.picker-open {
 .board-action.is-danger:focus-visible {
   background: var(--error-soft);
   color: var(--error-ink);
+}
+
+@media (hover: hover) {
+  .board-card-actions {
+    opacity: 0;
+  }
+
+  .board-card:hover .board-card-actions,
+  .board-card:focus-within .board-card-actions,
+  .board-card.is-editing .board-card-actions {
+    opacity: 1;
+  }
 }
 
 .selection-menu {
