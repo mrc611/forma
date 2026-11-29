@@ -25,8 +25,8 @@
   --error-wash: rgba(161, 43, 37, 0.09);
   --paper-72: rgba(243, 235, 221, 0.72);
 
-  --serif: 'Lora', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-  --sans: 'Raleway', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  --sans: 'Inter Tight', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto,
+    sans-serif;
 
   --radius-lg: 26px;
   --radius: 18px;
@@ -111,7 +111,7 @@ h1,
 h2,
 h3,
 h4 {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-weight: 500;
   letter-spacing: -0.01em;
   line-height: 1.12;
@@ -373,7 +373,7 @@ input {
 }
 
 .brand-name {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 21px;
   letter-spacing: 0.01em;
 }
@@ -792,7 +792,7 @@ input {
 
 .hero-mantra {
   margin: 14px 0 0;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 14.5px;
   font-style: italic;
   letter-spacing: 0.06em;
@@ -962,7 +962,7 @@ input {
 }
 
 .plate-index {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(80px, 13vw, 128px);
   font-weight: 500;
   line-height: 0.8;
@@ -983,7 +983,7 @@ input {
 
 .plate-name {
   margin-top: 20px;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 20px;
   line-height: 1.2;
   color: var(--pine);
@@ -1041,7 +1041,7 @@ input {
 }
 
 .plate-num {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 22px;
   fill: var(--pine);
   text-anchor: middle;
@@ -1116,7 +1116,7 @@ input {
   display: block;
   margin-top: 4px;
   overflow: hidden;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 15px;
   font-weight: 500;
   text-overflow: ellipsis;
@@ -2294,7 +2294,7 @@ body.picker-open {
 }
 
 .system-index {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 15px;
   font-style: italic;
   color: var(--signal-ink);
@@ -2343,7 +2343,7 @@ body.picker-open {
   grid-area: 1 / 1;
   margin: 0;
   max-width: 32ch;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(21px, 3.2vw, 32px);
   line-height: 1.35;
 }
@@ -2488,7 +2488,7 @@ body.picker-open {
 
 .plan-price {
   margin-top: 16px;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(34px, 6vw, 44px);
   line-height: 1;
   color: var(--pine);
@@ -2546,7 +2546,7 @@ body.picker-open {
 }
 
 .method-index {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-style: italic;
   font-size: 13px;
   color: var(--signal-ink);
@@ -2646,7 +2646,7 @@ body.picker-open {
 
 .connections-note > span {
   display: block;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(22px, 3.4vw, 30px);
   line-height: 1.2;
   color: var(--pine);
@@ -2775,7 +2775,7 @@ body.picker-open {
 
 .destiny-all-num {
   color: var(--signal-ink);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 17px;
   font-style: italic;
 }
@@ -2852,7 +2852,7 @@ body.picker-open {
 .destiny-number {
   flex: none;
   color: var(--signal-ink);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 44px;
   font-style: italic;
   line-height: 1;
@@ -3335,7 +3335,7 @@ body.picker-open {
 }
 
 .tarot-card-caption strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 13.5px;
   line-height: 1.25;
 }
@@ -3799,7 +3799,7 @@ body.picker-open {
   width: min(720px, 100%);
   margin: 0 auto;
   padding: clamp(56px, 11vw, 110px) 0 var(--footer-margin);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(52px, 14vw, 140px);
   font-weight: 500;
   line-height: 0.85;
@@ -3877,7 +3877,7 @@ body.picker-open {
 
 .footer-brand strong {
   display: block;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 30px;
   font-weight: 500;
   line-height: 1.02;
@@ -4272,7 +4272,7 @@ body.picker-open {
 }
 
 .reading-chapter h3 {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 20px;
   font-weight: 500;
   margin-bottom: 6px;
@@ -4292,7 +4292,7 @@ body.picker-open {
 
 .reading-entry h3,
 .reading-entry h4 {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 17px;
   font-weight: 500;
   line-height: 1.35;
@@ -4361,7 +4361,7 @@ body.picker-open {
 }
 
 .number-card strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(30px, 8vw, 42px);
   line-height: 1;
   font-weight: 500;
@@ -4403,7 +4403,7 @@ body.picker-open {
 
 .number-rows dd {
   margin: 0;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 17px;
   text-align: right;
 }
@@ -4423,7 +4423,7 @@ body.picker-open {
 }
 
 .planet-list li strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-weight: 500;
   font-size: 15px;
   text-align: right;
@@ -4559,7 +4559,7 @@ body.picker-open {
 }
 
 .kabinet-stats strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 19px;
   font-weight: 500;
 }
@@ -4645,7 +4645,7 @@ body.picker-open {
 }
 
 .portrait-open strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 19px;
   font-weight: 500;
   white-space: nowrap;
@@ -4918,7 +4918,7 @@ body.picker-open {
   border-radius: 12px;
   background: var(--paper-raised);
   color: var(--pine);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 24px;
   font-weight: 600;
   text-align: center;
@@ -5880,7 +5880,7 @@ body.picker-open {
 }
 
 .activation-row dt {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 13px;
   line-height: 1.35;
   color: var(--pine);
@@ -5965,7 +5965,7 @@ body.picker-open {
 
 .hero-plan-field legend {
   padding: 0 0 10px;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 21px;
   color: var(--pine);
 }
@@ -6117,7 +6117,7 @@ body.picker-open {
 
 .has-large-name .name-field input {
   min-height: 68px;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(28px, 6vw, 42px);
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -6157,7 +6157,7 @@ body.picker-open {
   align-items: baseline;
   column-gap: 0.36em;
   row-gap: 0.3em;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(17px, 2.1vw, 22px);
   line-height: 1.4;
   color: var(--pine);
@@ -6183,7 +6183,7 @@ body.picker-open {
   background: transparent;
   color: var(--signal);
   caret-color: var(--signal);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(30px, 5.2vw, 46px);
   font-weight: 500;
   letter-spacing: -0.025em;
@@ -6334,7 +6334,7 @@ body.picker-open {
   background: transparent;
   box-shadow: none;
   color: var(--signal);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: inherit;
   line-height: inherit;
   text-align: left;
@@ -6430,7 +6430,7 @@ body.picker-open {
   background: transparent;
   color: var(--signal);
   caret-color: var(--signal);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: inherit;
   line-height: inherit;
   outline: none;
@@ -6822,7 +6822,7 @@ body.picker-open {
 
 .plan-field legend {
   padding: 0;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 21px;
 }
 
@@ -6866,7 +6866,7 @@ body.picker-open {
 }
 
 .plan-option-top strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 18px;
   font-weight: 500;
 }
@@ -7013,7 +7013,7 @@ body.picker-open {
 
 .passport-compact dd {
   margin: 0;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-weight: 500;
   text-align: right;
   overflow-wrap: anywhere;
@@ -7181,7 +7181,7 @@ body.picker-open {
 .portrait-intro {
   max-width: 66ch;
   margin-top: 12px;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(17px, 3.4vw, 20px);
   line-height: 1.55;
   color: var(--pine);
@@ -7380,7 +7380,7 @@ body.picker-open {
 .ai-lead {
   max-width: 62ch;
   margin: 10px 0 0;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(17px, 3.2vw, 21px);
   line-height: 1.5;
   color: var(--pine);
@@ -7569,7 +7569,7 @@ body.picker-open {
 }
 
 .fold-title strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(20px, 4vw, 26px);
   font-weight: 500;
   line-height: 1.2;
@@ -7648,7 +7648,7 @@ body.picker-open {
 }
 
 .name-variants li > span {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 16px;
 }
 
@@ -7789,7 +7789,7 @@ body.picker-open {
 }
 
 .design-facts strong {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 17px;
   font-weight: 500;
   line-height: 1.25;
@@ -7820,7 +7820,7 @@ body.picker-open {
 
 .reading-entry h5 {
   margin: 0 0 5px;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 16.5px;
   font-weight: 500;
   line-height: 1.35;
@@ -7899,7 +7899,7 @@ body.picker-open {
   min-height: 56px;
   cursor: pointer;
   list-style: none;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(18px, 3vw, 21px);
   font-weight: 500;
   color: var(--pine);
@@ -8186,7 +8186,7 @@ body.picker-open {
 
 .payment-next-list span {
   flex: none;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-style: italic;
   font-size: 13px;
   color: var(--signal-ink);
@@ -8231,7 +8231,7 @@ body.picker-open {
 }
 
 .payment-price {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: clamp(36px, 8vw, 48px);
   line-height: 1;
   color: var(--signal);
@@ -8676,7 +8676,7 @@ body.picker-open {
 
 .board-empty p {
   margin: 0 0 6px;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 20px;
   color: var(--pine);
 }
@@ -8832,7 +8832,7 @@ body.picker-open {
 }
 
 .board-counter-value {
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 22px;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -8896,7 +8896,7 @@ body.picker-open {
 
 .board-card-title {
   margin: 0;
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: 15px;
   font-weight: 600;
   line-height: 1.4;

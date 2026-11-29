@@ -13,6 +13,7 @@ import { QuoteRotator } from './quote-rotator'
 import { PLANS } from './plans'
 import type { PortraitPlan, SessionUser } from './types'
 import { isValidEmail, normalizeEmail } from './validation'
+import { useTextReveal } from './text-reveal'
 
 gsap.registerPlugin(useGSAP)
 
@@ -547,6 +548,7 @@ export function Landing({
   const indicatorRef = useRef<HTMLDivElement>(null)
 
   useReveal(landingRef)
+  useTextReveal(landingRef)
 
   const system = SYSTEMS[active]
 
