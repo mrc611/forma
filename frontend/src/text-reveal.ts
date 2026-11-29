@@ -2,15 +2,14 @@ import { useGSAP } from '@gsap/react'
 import { gsap } from 'gsap'
 import { CustomEase } from 'gsap/CustomEase'
 import { SplitText } from 'gsap/SplitText'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
-gsap.registerPlugin(useGSAP, CustomEase, SplitText)
+gsap.registerPlugin(useGSAP, CustomEase, SplitText, ScrollTrigger)
 CustomEase.create('formaTextOut', '0.25,1,0.5,1')
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const BLUR_START = 50
 const GOO_MATRIX = '1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8'
-const DURATION = 1.2
-const STAGGER = 0.1
 
 const TEXT_REVEAL_SELECTOR = [
   '.hero-eyebrow',
@@ -36,9 +35,9 @@ const TEXT_REVEAL_SELECTOR = [
  */
 export function useTextReveal(rootRef: { current: HTMLElement | null }) {
   useGSAP(
-    (_context, contextSafe) => {
+    (_context) => {
       const root = rootRef.current
-      if (!root || !contextSafe || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         return
       }
       if (!('IntersectionObserver' in window)) return
@@ -58,7 +57,7 @@ export function useTextReveal(rootRef: { current: HTMLElement | null }) {
 
       const splits: SplitText[] = []
       const filters: SVGFilterElement[] = []
-      const reveals: Array<() => void> = []
+      const triggers: ScrollTrigger[] = []
 
       targets.forEach((target, targetIndex) => {
         const split = new SplitText(target, {
@@ -105,40 +104,24 @@ export function useTextReveal(rootRef: { current: HTMLElement | null }) {
           line.style.filter = `url(#${filterId})`
         })
 
-        const reveal = contextSafe(() => {
-          const timeline = gsap.timeline({
-            defaults: { duration: DURATION, ease: 'formaTextOut' },
-            onComplete: () => {
-              lines.forEach((line) => {
-                line.style.filter = ''
-              })
-              lineFilters.forEach((filter) => filter.remove())
-            },
-          })
-          blurNodes.forEach((blur, lineIndex) => {
-            timeline.to(blur, { attr: { stdDeviation: 0 } }, lineIndex * STAGGER)
-          })
+        const scrollTrigger = ScrollTrigger.create({
+          trigger: target,
+          start: 'top 92%',
+          end: 'top 22%',
+          scrub: 2.2,
+          onUpdate: (self) => {
+            const blurValue = (1 - self.progress) * BLUR_START
+            blurNodes.forEach((blur, lineIndex) => {
+              blur.setAttribute('stdDeviation', String(blurValue + lineIndex * 0))
+            })
+          },
         })
 
-        reveals.push(reveal)
+        triggers.push(scrollTrigger)
       })
 
-      const observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue
-            const index = targets.indexOf(entry.target as HTMLElement)
-            reveals[index]?.()
-            observer.unobserve(entry.target)
-          }
-        },
-        { rootMargin: '0px 0px -4% 0px', threshold: 0.05 },
-      )
-
-      targets.forEach((target) => observer.observe(target))
-
       return () => {
-        observer.disconnect()
+        triggers.forEach((trigger) => trigger.kill())
         splits.forEach((split) => split.revert())
         filters.forEach((filter) => filter.remove())
         svg.remove()
