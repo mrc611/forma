@@ -4,8 +4,6 @@ import {
   useState,
   type FormEvent,
 } from 'react'
-import { useGSAP } from '@gsap/react'
-import { gsap } from 'gsap'
 import { ArrowRight, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { ApiError, register } from './api'
 import { QuoteRotator } from './quote-rotator'
@@ -14,8 +12,7 @@ import type { PortraitPlan, SessionUser } from './types'
 import { isValidEmail, normalizeEmail } from './validation'
 import { useTextReveal } from './text-reveal'
 import { ShutterHero } from './shutter-hero'
-
-gsap.registerPlugin(useGSAP)
+import { TextRollSection, type TextRollLine } from './text-roll'
 
 const SYSTEMS = [
   {
@@ -41,92 +38,90 @@ const SYSTEMS = [
   },
 ] as const
 
-const SCRAMBLE_CHARS: Record<(typeof SYSTEMS)[number]['id'], string> = {
-  numerology: '0123456789',
-  astro: '♈♉♊♋♌♍♎♏♐♑♒♓',
-  design: '△▽◇□○',
-}
+const APPROACHES = [
+  {
+    id: 'profile',
+    title: 'Личный профиль',
+    copy: 'Индивидуальный портрет, который помогает исследовать особенности характера, привычные модели поведения, способы принятия решений и взаимодействия с миром.',
+  },
+  {
+    id: 'numerology',
+    title: 'Числовой профиль',
+    copy: 'Числовые последовательности, дата рождения и персональные числовые модели. Возможность взглянуть на привычные характеристики через символические интерпретации.',
+  },
+  {
+    id: 'astro',
+    title: 'Карта рождения',
+    copy: 'Исследование положения небесных тел в момент рождения как отдельной системы символических координат. Дополнительные темы для размышления о себе.',
+  },
+  {
+    id: 'design',
+    title: 'Индивидуальная механика',
+    copy: 'Исследование восприятия, принятия решений, взаимодействия и распределения личного ресурса через структурированную систему характеристик.',
+  },
+] as const
 
-function SystemRow({ item, index }: { item: (typeof SYSTEMS)[number]; index: number }) {
-  const rowRef = useRef<HTMLLIElement>(null)
-  const titleRef = useRef<HTMLSpanElement>(null)
-  const tweenRef = useRef<gsap.core.Tween | null>(null)
-
-  useGSAP(
-    (_context, contextSafe) => {
-      const row = rowRef.current
-      const title = titleRef.current
-      if (!row || !title || !contextSafe) return
-      const original = item.title
-      const chars = SCRAMBLE_CHARS[item.id]
-      const restore = () => {
-        title.textContent = original
-      }
-      const play = contextSafe(() => {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-        tweenRef.current?.kill()
-        const state = { value: 0 }
-        let seed = Math.floor(Math.random() * original.length)
-        const paint = () => {
-          const resolved = Math.floor(state.value * original.length)
-          title.textContent = original
-            .split('')
-            .map((char, position) => {
-              if (char === ' ' || position < resolved) return char
-              const noise = (position + seed) % chars.length
-              return chars[(noise + Math.floor(Math.random() * 3)) % chars.length] ?? char
-            })
-            .join('')
-        }
-        tweenRef.current = gsap.to(state, {
-          value: 1,
-          duration: 0.38,
-          ease: 'power2.out',
-          repeat: -1,
-          repeatDelay: 0.22,
-          onRepeat: () => {
-            seed = Math.floor(Math.random() * original.length)
-          },
-          onUpdate: paint,
-        })
-      })
-      const stop = contextSafe(() => {
-        tweenRef.current?.kill()
-        tweenRef.current = null
-        restore()
-      })
-
-      row.addEventListener('mouseenter', play)
-      row.addEventListener('mouseleave', stop)
-      row.addEventListener('focusin', play)
-      row.addEventListener('focusout', stop)
-      return () => {
-        row.removeEventListener('mouseenter', play)
-        row.removeEventListener('mouseleave', stop)
-        row.removeEventListener('focusin', play)
-        row.removeEventListener('focusout', stop)
-        tweenRef.current?.kill()
-        restore()
-      }
-    },
-    { scope: rowRef, dependencies: [item.id, item.title] },
-  )
-
-  return (
-    <li ref={rowRef} className="system-item" tabIndex={0}>
-      <span className="system-index">0{index + 1}</span>
-      <div>
-        <h3 aria-label={item.title}>
-          <span ref={titleRef} aria-hidden="true">
-            {item.title}
-          </span>
-        </h3>
+const INSIDE_LINES: TextRollLine[] = [
+  {
+    id: 'intro',
+    label: 'Познакомься с собой с новой стороны',
+    content: (
+      <>
+        <p className="eyebrow">Три языка об одном человеке</p>
+        <h2 id="inside-title">
+          Познакомься с собой
+          <br />
+          с новой стороны
+        </h2>
+        <p className="text-roll__lead">
+          У каждого человека есть собственный способ воспринимать мир, принимать решения,
+          взаимодействовать с окружающими и двигаться вперёд. Forma объединяет разные подходы
+          к исследованию личности, чтобы привычные вещи стало видно под новым углом. Здесь можно
+          сопоставлять наблюдения и постепенно формировать собственную систему ориентиров.
+        </p>
+      </>
+    ),
+  },
+  ...SYSTEMS.map((item, index) => ({
+    id: item.id,
+    label: `${item.title}. ${item.kicker}`,
+    content: (
+      <>
+        <span className="text-roll__index">0{index + 1}</span>
+        <h3>{item.title}</h3>
         <p>{item.copy}</p>
-      </div>
-      <span className="system-kicker">{item.kicker}</span>
-    </li>
-  )
-}
+        <span className="text-roll__kicker">{item.kicker}</span>
+      </>
+    ),
+  })),
+]
+
+const APPROACHES_LINES: TextRollLine[] = [
+  {
+    id: 'intro',
+    label: 'Исследуй разные стороны себя',
+    content: (
+      <>
+        <h2 id="approaches-title">Исследуй разные стороны себя</h2>
+        <p className="text-roll__lead">
+          Несколько способов посмотреть на личность. Каждый открывает свою перспективу, а вместе
+          они формируют более объёмную картину.
+        </p>
+      </>
+    ),
+  },
+  ...APPROACHES.map((item, index) => ({
+    id: item.id,
+    label: item.title,
+    content: (
+      <>
+        <span className="text-roll__index">0{index + 1}</span>
+        <h3>{item.title}</h3>
+        <p>{item.copy}</p>
+      </>
+    ),
+  })),
+]
 
 const QUOTES = [
   {
@@ -436,6 +431,19 @@ export function Landing({
     <main className="landing" ref={landingRef}>
       <ShutterHero />
 
+      <TextRollSection
+        id="inside"
+        label="Познакомься с собой с новой стороны"
+        className="text-roll--inside"
+        lines={INSIDE_LINES}
+      />
+      <TextRollSection
+        id="approaches"
+        label="Исследуй разные стороны себя"
+        className="text-roll--approaches"
+        lines={APPROACHES_LINES}
+      />
+
       <aside className="hero-start" id="create" aria-labelledby="start-title">
         <div className="hero-start-intro">
           <p className="eyebrow">Шаг 1 · Личное пространство</p>
@@ -453,24 +461,6 @@ export function Landing({
         <StartForm user={user} onStarted={onStarted} onLogin={onLogin} />
       </aside>
 
-      <section className="section section-inside" id="inside" aria-labelledby="inside-title">
-        <div className="section-head" data-reveal>
-          <p className="eyebrow">Три языка об одном человеке</p>
-          <h2 id="inside-title">Познакомься с собой с новой стороны</h2>
-          <p>
-            У каждого человека есть собственный способ воспринимать мир, принимать решения,
-            взаимодействовать с окружающими и двигаться вперёд. Forma объединяет разные подходы
-            к исследованию личности, чтобы привычные вещи стало видно под новым углом. Здесь можно
-            сопоставлять наблюдения и постепенно формировать собственную систему ориентиров.
-          </p>
-        </div>
-        <ol className="system-list" data-reveal>
-          {SYSTEMS.map((item, index) => (
-            <SystemRow key={item.id} item={item} index={index} />
-          ))}
-        </ol>
-      </section>
-
       <section className="section section-sample" aria-labelledby="sample-title">
         <div className="section-head" data-reveal>
           <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
@@ -481,50 +471,6 @@ export function Landing({
         </div>
         <div className="sample-stage" data-reveal>
           <QuoteRotator quotes={QUOTES} />
-        </div>
-      </section>
-
-      <section className="section section-approaches" id="approaches" aria-labelledby="approaches-title">
-        <div className="section-head" data-reveal>
-          <h2 id="approaches-title">Исследуй разные стороны себя</h2>
-          <p>
-            Несколько способов посмотреть на личность. Каждый открывает свою перспективу, а вместе
-            они формируют более объёмную картину.
-          </p>
-        </div>
-        <div className="feature-grid" data-reveal>
-          <article className="feature-card">
-            <span className="method-index">01</span>
-            <h3>Личный профиль</h3>
-            <p>
-              Индивидуальный портрет, который помогает исследовать особенности характера,
-              привычные модели поведения, способы принятия решений и взаимодействия с миром.
-            </p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">02</span>
-            <h3>Числовой профиль</h3>
-            <p>
-              Числовые последовательности, дата рождения и персональные числовые модели.
-              Возможность взглянуть на привычные характеристики через символические интерпретации.
-            </p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">03</span>
-            <h3>Карта рождения</h3>
-            <p>
-              Исследование положения небесных тел в момент рождения как отдельной системы
-              символических координат. Дополнительные темы для размышления о себе.
-            </p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">04</span>
-            <h3>Индивидуальная механика</h3>
-            <p>
-              Исследование восприятия, принятия решений, взаимодействия и распределения личного
-              ресурса через структурированную систему характеристик.
-            </p>
-          </article>
         </div>
       </section>
 

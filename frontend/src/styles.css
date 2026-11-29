@@ -2326,6 +2326,187 @@ body.picker-open {
   line-height: 1.65;
 }
 
+/* Scroll-driven text drum (after the hero). Static stack is the no-JS and
+   reduced-motion state; `.is-roll-ready` is added only by GSAP. */
+.text-roll {
+  width: 100%;
+  padding: clamp(56px, 10vw, 108px) var(--gutter);
+  color: var(--pine);
+}
+
+.text-roll__pin,
+.text-roll__cylinder,
+.text-roll__face {
+  width: 100%;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.text-roll__slot + .text-roll__slot {
+  margin-top: clamp(30px, 5vw, 56px);
+  padding-top: clamp(30px, 5vw, 56px);
+  border-top: 1px solid var(--pine-18);
+}
+
+.text-roll__face h2 {
+  font-size: clamp(28px, 5.4vw, 46px);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.text-roll__face h3 {
+  margin-top: 8px;
+  font-size: clamp(21px, 4vw, 28px);
+  line-height: 1.16;
+}
+
+.text-roll__lead,
+.text-roll__face p:not(.text-roll__lead) {
+  margin-top: 12px;
+  max-width: 62ch;
+  color: var(--pine-72);
+  font-size: 15.5px;
+  line-height: 1.62;
+}
+
+.text-roll__lead {
+  font-size: 16px;
+}
+
+.text-roll__index {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--signal-ink);
+  font-size: 15px;
+  font-style: italic;
+  font-variant-numeric: tabular-nums;
+}
+
+.text-roll__kicker {
+  display: inline-block;
+  margin-top: 14px;
+  color: var(--pine-56);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.text-roll.is-roll-ready {
+  padding: 0;
+  overflow: clip;
+}
+
+.text-roll.is-roll-ready .text-roll__pin {
+  display: grid;
+  place-items: center;
+  height: calc(100svh - var(--header-h) - env(safe-area-inset-top));
+  min-height: 520px;
+  overflow: hidden;
+  perspective: 1600px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 22%,
+    #000 76%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, transparent 0, #000 22%, #000 76%, transparent 100%);
+}
+
+.text-roll.is-roll-ready .text-roll__cylinder {
+  position: relative;
+  width: min(calc(100% - 2 * var(--gutter)), 620px);
+  height: min(62vh, 520px);
+  max-width: none;
+  transform-style: preserve-3d;
+}
+
+.text-roll.is-roll-ready .text-roll__slot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.text-roll.is-roll-ready .text-roll__face {
+  padding: clamp(18px, 3.4vw, 32px);
+  background: var(--paper-raised);
+  border: 1px solid var(--pine-18);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  transform: translateZ(var(--roll-radius, 300px));
+  backface-visibility: hidden;
+}
+
+@media (max-width: 640px) {
+  .text-roll.is-roll-ready .text-roll__pin {
+    min-height: 460px;
+    perspective: 1400px;
+  }
+
+  .text-roll.is-roll-ready .text-roll__cylinder {
+    width: calc(100% - 2 * var(--gutter));
+    height: min(58vh, 460px);
+  }
+
+  .text-roll.is-roll-ready .text-roll__face {
+    padding: 18px;
+    border-radius: var(--radius);
+  }
+
+  .text-roll__face h2 {
+    font-size: clamp(24px, 7vw, 34px);
+  }
+
+  .text-roll__lead {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-roll.is-roll-ready {
+    padding: clamp(56px, 10vw, 108px) var(--gutter);
+    overflow: visible;
+  }
+
+  .text-roll.is-roll-ready .text-roll__pin {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    perspective: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .text-roll.is-roll-ready .text-roll__cylinder {
+    position: static;
+    height: auto;
+    transform: none !important;
+    transform-style: flat;
+  }
+
+  .text-roll.is-roll-ready .text-roll__slot {
+    position: static;
+    inset: auto;
+    display: block;
+    margin-top: clamp(30px, 5vw, 56px);
+    padding-top: clamp(30px, 5vw, 56px);
+    border-top: 1px solid var(--pine-18);
+    transform: none !important;
+  }
+
+  .text-roll.is-roll-ready .text-roll__face {
+    transform: none !important;
+  }
+}
+
 .system-list {
   margin-top: clamp(26px, 4vw, 38px);
   border-top: 1px solid var(--pine-18);
