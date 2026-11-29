@@ -943,7 +943,7 @@ export default function App() {
         </footer>
       ) : null}
 
-      {!focused ? (
+      {!focused && viewRoute !== 'home' ? (
         <nav className="tabbar" aria-label="Разделы">
           <button
             type="button"

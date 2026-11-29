@@ -9184,7 +9184,7 @@ body.picker-open {
 
 .shutter__underlay {
   position: absolute;
-  inset: -72px;
+  inset: -72px 0;
   background: var(--signal);
   display: flex;
   flex-direction: column;
