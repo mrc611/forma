@@ -126,7 +126,15 @@ function deckCard(index: number) {
  * The card rail and the spread use the same GSAP cylindrical travel as the
  * reference effect: the centred card stays straight, its neighbours warp.
  */
-export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () => void }) {
+export function TarotTool({
+  user,
+  onClose,
+  onUpgrade,
+}: {
+  user: SessionUser
+  onClose: () => void
+  onUpgrade?: () => void
+}) {
   const [topic, setTopic] = useState<TarotTopicId>('self')
   const [question, setQuestion] = useState('')
   const [spreadId, setSpreadId] = useState<TarotSpreadId>('three')
@@ -180,6 +188,8 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
   const complete = drawn.length === spread.positions.length && drawn.every(Boolean)
   const allRevealed = complete && revealed.slice(0, spread.positions.length).every(Boolean)
   const busy = dealing || returning
+  // The server enforces this too; the flag only decides what to render.
+  const canUseAi = user.entitlement === 'extended'
   const localReading = useMemo(
     () =>
       complete
@@ -596,7 +606,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
   }
 
   const requestAi = async () => {
-    if (!allRevealed || busy || aiBusy || !localReading) return
+    if (!canUseAi || !allRevealed || busy || aiBusy || !localReading) return
     setAiBusy(true)
     setAiError('')
     setAiReading(null)
@@ -768,75 +778,75 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                 </button>
               )}
             </div>
+
             {allRevealed && localReading && !busy && (
-              <section
-                className="tarot-summary"
-                aria-label="Обобщение расклада"
-                data-board-source="tarot"
-                data-board-section="Обобщение"
-              >
-                <p className="eyebrow">Обобщение</p>
-                <h2>Что показал расклад</h2>
-                <p className="tarot-result-lead">{localReading.lead}</p>
-                <div className="tarot-reading-notes">
-                  <p><strong>Связи.</strong> {localReading.connections}</p>
-                  <p><strong>Напряжение.</strong> {localReading.tension}</p>
-                  <div>
+              <details className="tarot-console-more" id="tarot-more">
+                <summary>Дополнительный взгляд и дневник</summary>
+                <div>
+                  <div data-board-section="Вопросы к себе">
                     <strong>Вопросы к себе</strong>
                     <ul>
                       {localReading.questions.map((item) => <li key={item}>{item}</li>)}
                     </ul>
                   </div>
-                  <p className="tarot-practice">{localReading.practice}</p>
-                </div>
-
-                <details className="tarot-summary-details">
-                  <summary>Дополнительный взгляд и дневник</summary>
-                  <div className="tarot-ai">
-                    <label className="tarot-toggle" htmlFor={shareId}>
-                      <input
-                        id={shareId}
-                        type="checkbox"
-                        checked={shareQuestion}
-                        onChange={(event) => setShareQuestion(event.target.checked)}
-                      />
-                      <span>Передать формулировку вопроса модели (по умолчанию выключено)</span>
-                    </label>
-                    <button className="btn btn-quiet" type="button" onClick={() => void requestAi()} disabled={aiBusy}>
-                      <Sparkles size={16} aria-hidden="true" />
-                      {aiBusy ? 'Собираем взгляд…' : aiReading ? 'Обновить взгляд' : 'Дополнительный взгляд'}
-                    </button>
-                    <p className="tarot-privacy">
-                      Модель получает только тему, выпавшие карты и — если вы включили переключатель —
-                      вопрос без email, телефона и ссылок. Один запрос, без имени и данных аккаунта.
-                    </p>
-                    {aiError && <p className="field-error" role="alert">{aiError}</p>}
-                    {aiReading && (
-                      <div className="tarot-ai-reading" key={aiReading.lead} data-board-section="Дополнительный взгляд">
-                        <p className="tarot-result-lead">{aiReading.lead}</p>
-                        <div className="tarot-reading-grid">
-                          {aiReading.cards.map((card) => (
-                            <article className="tarot-reading-card" key={card.position}>
-                              <span className="tarot-card-index">{card.position}</span>
-                              <p>{card.text}</p>
-                            </article>
-                          ))}
-                        </div>
-                        <div className="tarot-reading-notes">
-                          <p><strong>Связи.</strong> {aiReading.connections}</p>
-                          <p><strong>Напряжение.</strong> {aiReading.tension}</p>
-                          <div>
-                            <strong>Вопросы к себе</strong>
-                            <ul>
-                              {aiReading.questions.map((item) => <li key={item}>{item}</li>)}
-                            </ul>
+                  <p className="tarot-practice" data-board-section="Практика">
+                    {localReading.practice}
+                  </p>
+                  {canUseAi ? (
+                    <div className="tarot-ai">
+                      <label className="tarot-toggle" htmlFor={shareId}>
+                        <input
+                          id={shareId}
+                          type="checkbox"
+                          checked={shareQuestion}
+                          onChange={(event) => setShareQuestion(event.target.checked)}
+                        />
+                        <span>Передать формулировку вопроса модели (по умолчанию выключено)</span>
+                      </label>
+                      <button className="btn btn-quiet" type="button" onClick={() => void requestAi()} disabled={aiBusy}>
+                        <Sparkles size={16} aria-hidden="true" />
+                        {aiBusy ? 'Собираем взгляд…' : aiReading ? 'Обновить взгляд' : 'Дополнительный взгляд'}
+                      </button>
+                      <p className="tarot-privacy">
+                        Модель получает только тему, выпавшие карты и — если вы включили переключатель —
+                        вопрос без email, телефона и ссылок. Один запрос, без имени и данных аккаунта.
+                      </p>
+                      {aiError && <p className="field-error" role="alert">{aiError}</p>}
+                      {aiReading && (
+                        <div className="tarot-ai-reading" key={aiReading.lead} data-board-section="Дополнительный взгляд">
+                          <p className="tarot-result-lead">{aiReading.lead}</p>
+                          <div className="tarot-reading-grid">
+                            {aiReading.cards.map((card) => (
+                              <article className="tarot-reading-card" key={card.position}>
+                                <span className="tarot-card-index">{card.position}</span>
+                                <p>{card.text}</p>
+                              </article>
+                            ))}
                           </div>
-                          <p className="tarot-practice">{aiReading.practice}</p>
+                          <div className="tarot-reading-notes">
+                            <p><strong>Связи.</strong> {aiReading.connections}</p>
+                            <p><strong>Напряжение.</strong> {aiReading.tension}</p>
+                            <div>
+                              <strong>Вопросы к себе</strong>
+                              <ul>
+                                {aiReading.questions.map((item) => <li key={item}>{item}</li>)}
+                              </ul>
+                            </div>
+                            <p className="tarot-practice">{aiReading.practice}</p>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-
+                      )}
+                    </div>
+                  ) : (
+                    <div className="tarot-ai-locked">
+                      <p className="tarot-privacy">
+                        Дополнительный взгляд модели доступен с полным доступом или Free Unlimited.
+                      </p>
+                      <button className="btn btn-quiet" type="button" onClick={onUpgrade}>
+                        Посмотреть варианты доступа
+                      </button>
+                    </div>
+                  )}
                   <div className="tarot-journal-save">
                     <label htmlFor={noteId}>Заметка к раскладу</label>
                     <textarea
@@ -852,7 +862,6 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                       Сохранить в дневник
                     </button>
                   </div>
-
                   {journal.length > 0 && (
                     <details className="tarot-journal">
                       <summary>Дневник раскладов · {journal.length}</summary>
@@ -882,8 +891,8 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                       </ol>
                     </details>
                   )}
-                </details>
-              </section>
+                </div>
+              </details>
             )}
           </div>
         </aside>
@@ -893,6 +902,28 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
             <span>{phase === 'deck' ? 'Колода · 22 аркана' : spread.label}</span>
             <span>{phase === 'deck' ? 'Колода из 22 старших арканов' : 'Все карты в одном ряду — откройте нужную'}</span>
           </div>
+
+          {allRevealed && localReading && !busy && (
+            <section
+              className="tarot-reading"
+              aria-label="Разбор расклада"
+              data-board-source="tarot"
+              data-board-section="Разбор"
+            >
+              <div className="tarot-reading-head">
+                <p className="eyebrow">Разбор</p>
+                <p className="tarot-reading-lead">{localReading.lead}</p>
+              </div>
+              <div className="tarot-reading-facts">
+                <p data-board-section="Связи">
+                  <strong>Связи.</strong> {localReading.connections}
+                </p>
+                <p data-board-section="Напряжение">
+                  <strong>Напряжение.</strong> {localReading.tension}
+                </p>
+              </div>
+            </section>
+          )}
 
           <div className="tarot-rail" ref={railRef} aria-hidden="true">
             {TAROT_DECK.map((card, index) => (

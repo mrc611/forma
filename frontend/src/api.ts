@@ -328,6 +328,7 @@ export async function fetchAiSummary(portraitId: string): Promise<AiSummary> {
 export async function fetchTarotReading(context: TarotContext): Promise<TarotReading> {
   const response = await fetch('/api/tarot/reading', {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ context }),
   })

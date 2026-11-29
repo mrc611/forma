@@ -642,6 +642,13 @@ export default function App() {
     navigate('kabinet')
   }, [])
 
+  const openPlans = useCallback(() => {
+    navigate('')
+    window.setTimeout(() => {
+      document.getElementById('plans')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+    }, 140)
+  }, [navigate])
+
   let page
   if (viewRoute === 'portraits' && result) {
     page = (
@@ -653,12 +660,7 @@ export default function App() {
         onBack={() => navigate(user ? 'kabinet' : '')}
         onCabinet={goCabinet}
         onNeedLogin={openLogin}
-        onUpgrade={() => {
-          navigate('')
-          window.setTimeout(() => {
-            document.getElementById('plans')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
-          }, 140)
-        }}
+        onUpgrade={openPlans}
         onExplore={goExplore}
       />
     )
@@ -673,7 +675,7 @@ export default function App() {
     )
   } else if (viewRoute === 'tarot') {
     page = user ? (
-      <TarotTool user={user} onClose={closeTarot} />
+      <TarotTool user={user} onClose={closeTarot} onUpgrade={openPlans} />
     ) : (
       <main className="tarot-gate">
         <p className="eyebrow">Таро</p>

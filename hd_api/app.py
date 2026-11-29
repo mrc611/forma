@@ -1125,8 +1125,12 @@ def create_app() -> FastAPI:
 
     @app.post("/tarot/reading")
     def tarot_reading(body: TarotReadingRequest, request: Request) -> dict[str, object]:
-        """One symbolic AI reading for a tarot spread inside the free explore tab."""
+        """One symbolic AI reading, only for paid or Free Unlimited accounts."""
         _current_user(request)
+        if _effective_plan(request) == "free":
+            raise HTTPException(
+                status_code=403, detail="Дополнительный взгляд доступен с полным доступом."
+            )
         try:
             from .ai import TAROT_SPREAD_COUNTS, fetch_tarot_reading, sanitize_tarot_context
 

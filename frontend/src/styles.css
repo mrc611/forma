@@ -3435,14 +3435,14 @@ body.picker-open {
   line-height: 1.55;
 }
 
-.tarot-journal {
-  margin-top: 22px;
-  padding-top: 14px;
+.tarot-console-more {
+  margin-top: 4px;
+  padding-top: 12px;
   border-top: 1px solid var(--pine-12);
 }
 
-.tarot-journal summary,
-.tarot-summary-details summary {
+.tarot-console-more summary,
+.tarot-journal summary {
   display: flex;
   align-items: center;
   min-height: var(--tap);
@@ -3450,6 +3450,18 @@ body.picker-open {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.tarot-console-more > div {
+  padding-top: 8px;
+}
+
+.tarot-ai-locked {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-top: 10px;
+  border-top: 1px solid var(--pine-12);
 }
 
 .tarot-journal ol {
@@ -3565,7 +3577,8 @@ body.picker-open {
   outline-color: var(--paper);
 }
 
-.tarot-summary :focus-visible {
+.tarot-console :focus-visible,
+.tarot-reading :focus-visible {
   outline-color: var(--pine);
 }
 
@@ -3598,7 +3611,6 @@ body.picker-open {
 }
 
 .tarot-header .btn-outline,
-.tarot-console .btn-outline,
 .tarot-stage .btn-outline,
 .tarot-gate .btn-outline {
   border-color: var(--on-dark-line);
@@ -3606,13 +3618,11 @@ body.picker-open {
   color: var(--paper);
 }
 
-.tarot-console .btn-quiet,
 .tarot-stage .btn-quiet {
   color: var(--paper-72);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .tarot-console .btn-quiet:hover,
   .tarot-stage .btn-quiet:hover {
     color: var(--paper);
     background-color: var(--on-dark-soft);
@@ -3629,8 +3639,9 @@ body.picker-open {
 .tarot-console {
   min-height: 0;
   overflow-y: auto;
-  border-right: 1px solid var(--on-dark-line);
-  background: color-mix(in srgb, var(--paper) 6%, var(--pine));
+  border-right: 1px solid var(--pine-18);
+  background: var(--paper);
+  color: var(--pine);
 }
 
 .tarot-console-inner {
@@ -3643,21 +3654,22 @@ body.picker-open {
 .tarot-console label,
 .tarot-console legend,
 .tarot-console .tarot-label {
-  color: var(--paper-72);
+  color: var(--pine-72);
 }
 
 .tarot-console .tarot-chip {
   min-height: var(--tap);
-  border-color: var(--on-dark-line);
-  background: transparent;
-  color: var(--paper);
+  border-color: var(--line-strong);
+  background: var(--paper);
+  color: var(--pine);
   font-size: 13px;
 }
 
 .tarot-console .tarot-chip[aria-pressed='true'] {
-  border-color: var(--signal);
-  background: var(--signal);
+  border-color: var(--signal-ink);
+  background: var(--signal-wash);
   color: var(--pine);
+  font-weight: 600;
 }
 
 .tarot-console .tarot-chip:disabled,
@@ -3668,28 +3680,28 @@ body.picker-open {
 
 .tarot-console .tarot-question {
   min-height: 76px;
-  border-color: var(--on-dark-line);
-  background: var(--on-dark-soft);
-  color: var(--paper);
+  border-color: var(--line-strong);
+  background: var(--paper-raised);
+  color: var(--pine);
 }
 
 .tarot-console .tarot-question::placeholder {
-  color: var(--paper-72);
+  color: var(--pine-56);
 }
 
 .tarot-console .tarot-counter,
 .tarot-console .tarot-spread-hint {
-  color: var(--paper-72);
+  color: var(--pine-56);
 }
 
 .tarot-console .tarot-toggle {
-  color: var(--paper);
+  color: var(--pine);
 }
 
 .tarot-console .tarot-toggle input {
   width: 20px;
   height: 20px;
-  accent-color: var(--signal);
+  accent-color: var(--signal-ink);
 }
 
 .tarot-stage {
@@ -3947,78 +3959,68 @@ body.picker-open {
   transform: translate3d(0, 0, 60px);
 }
 
-.tarot-summary {
-  padding: 16px;
+.tarot-reading {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  z-index: 50;
+  width: min(760px, calc(100% - 48px));
+  max-height: calc(100% - 160px);
+  overflow: hidden;
+  padding: 13px 16px;
+  border: 1px solid var(--pine-12);
   border-radius: var(--radius);
   background: var(--paper);
+  box-shadow: var(--shadow-soft);
   color: var(--pine);
-  animation: tarot-summary-in 260ms var(--ease-out) both;
+  transform: translateX(-50%);
+  animation: tarot-reading-in 260ms var(--ease-out) both;
 }
 
-.tarot-summary h2 {
-  margin: 4px 0 10px;
-  color: var(--pine);
-  font-size: 20px;
-  line-height: 1.2;
+.tarot-reading-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
 }
 
-.tarot-summary .tarot-reading-notes {
-  margin-top: 12px;
-  padding: 12px;
-  background: var(--paper-raised);
+.tarot-reading-head .eyebrow {
+  margin: 0;
 }
 
-.tarot-summary .tarot-reading-grid {
-  grid-template-columns: 1fr;
-}
-
-.tarot-summary .tarot-reading-card {
-  background: var(--paper-raised);
-}
-
-.tarot-summary .tarot-question {
-  max-width: none;
-  background: var(--paper-raised);
+.tarot-reading-lead {
+  max-width: 70ch;
+  margin: 0;
   font-size: 13px;
+  line-height: 1.45;
 }
 
-.tarot-summary .tarot-toggle input {
-  accent-color: var(--signal-ink);
+.tarot-reading-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
 }
 
-.tarot-summary .btn-quiet {
-  background: var(--paper-raised);
+.tarot-reading-facts p {
+  margin: 0;
   color: var(--pine-72);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .tarot-console .tarot-summary .btn-quiet:hover {
-    background-color: var(--paper-raised);
-    color: var(--pine);
-  }
+.tarot-reading-facts strong {
+  color: var(--pine);
 }
 
-.tarot-summary-details {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--pine-12);
-}
-
-.tarot-summary-details > .tarot-ai,
-.tarot-summary-details > .tarot-journal-save,
-.tarot-summary-details > .tarot-journal {
-  margin-top: 4px;
-  padding-top: 10px;
-}
-
-@keyframes tarot-summary-in {
+@keyframes tarot-reading-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translate(-50%, 8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate(-50%, 0);
   }
 }
 
@@ -4155,7 +4157,7 @@ body.picker-open {
 
   .tarot-console {
     border-right: 0;
-    border-bottom: 1px solid var(--on-dark-line);
+    border-bottom: 1px solid var(--pine-18);
   }
 
   .tarot-console-inner {
@@ -4177,6 +4179,18 @@ body.picker-open {
     top: 10px;
     left: 14px;
     right: 14px;
+  }
+
+  .tarot-reading {
+    top: 36px;
+    width: calc(100% - 24px);
+    max-height: calc(100% - 120px);
+    padding: 10px 12px;
+  }
+
+  .tarot-reading-facts {
+    grid-template-columns: 1fr;
+    gap: 4px;
   }
 
   .tarot-meaning {

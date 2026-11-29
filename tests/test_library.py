@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet
 
 from hd_api import ai as ai_module
 from hd_api.app import create_app
-from hd_api.auth import AuthStore, reset_auth_store_for_tests
+from hd_api.auth import AuthStore, ROLE_FREE_UNLIMITED, reset_auth_store_for_tests
 from hd_api.library import LibraryUnavailable, PortraitLibrary, PortraitLimitError
 from hd_api.pdf import build_portrait_pdf
 
@@ -191,6 +191,46 @@ class AccountLibraryApiTests(unittest.TestCase):
             async with self.client() as client:
                 self.assertEqual((await client.get("/me")).status_code, 401)
                 self.assertEqual((await client.get("/me/portraits")).status_code, 401)
+
+        asyncio.run(flow())
+
+    def test_tarot_ai_requires_extended_plan(self) -> None:
+        context = {
+            "topic": "Свой вопрос",
+            "question": "",
+            "spread": "day",
+            "cards": [
+                {
+                    "position": "Ситуация",
+                    "name": "Маг",
+                    "orientation": "upright",
+                    "meaning": "инициатива",
+                }
+            ],
+        }
+        reading = {
+            "lead": "Карта задаёт точку входа.",
+            "cards": [{"position": "Ситуация", "text": "Наблюдение."}],
+            "connections": "Связей нет.",
+            "tension": "Напряжение не обозначено.",
+            "questions": ["Что откликается?"],
+            "practice": "Заметить один шаг.",
+        }
+
+        async def flow() -> None:
+            with mock.patch("hd_api.ai.fetch_tarot_reading", return_value=reading) as provider:
+                async with self.client(self.alice_session) as client:
+                    response = await client.post("/tarot/reading", json={"context": context})
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(provider.call_count, 0)
+
+            self.auth.set_role(self.bob.id, ROLE_FREE_UNLIMITED)
+            with mock.patch("hd_api.ai.fetch_tarot_reading", return_value=reading) as provider:
+                async with self.client(self.bob_session) as client:
+                    response = await client.post("/tarot/reading", json={"context": context})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"reading": reading})
+                self.assertEqual(provider.call_count, 1)
 
         asyncio.run(flow())
 
