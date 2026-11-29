@@ -17,6 +17,8 @@ export function ShutterHero() {
 
       const frontArt = shutter.querySelector<HTMLElement>('[data-shutter-front]')
       const backArt = shutter.querySelector<HTMLElement>('[data-shutter-back]')
+      const underlay = shutter.querySelector<HTMLElement>('[data-shutter-underlay]')
+      const underlayTitle = underlay?.querySelector<HTMLElement>('.underlay-title') ?? null
       if (!frontArt) return
 
       const slatCount = 12
@@ -81,6 +83,29 @@ export function ShutterHero() {
       flipTween.to(hinges, { rotateX: 78, duration: 0.42, stagger: 0.01, ease: 'none' }, 0)
       flipTween.to(hinges, { rotateX: 180, duration: 0.42, stagger: 0.01, ease: 'none' }, 0.6)
 
+      if (underlay) {
+        flipTween.fromTo(
+          underlay,
+          { yPercent: 0 },
+          { yPercent: -5, duration: 1.13, ease: 'none' },
+          0,
+        )
+      }
+
+      if (underlayTitle) {
+        flipTween.fromTo(
+          underlayTitle,
+          { yPercent: 0, textShadow: '0px 4px 12px rgba(1, 50, 48, 0.14)' },
+          {
+            yPercent: -11,
+            textShadow: '0px 18px 34px rgba(1, 50, 48, 0.28)',
+            duration: 1.13,
+            ease: 'none',
+          },
+          0,
+        )
+      }
+
       let disposed = false
       void document.fonts.ready.then(() => {
         if (!disposed) ScrollTrigger.refresh()
@@ -104,7 +129,6 @@ export function ShutterHero() {
     <section className="shutter-hero" aria-label="Forma hero">
       <div className="shutter" ref={shutterRef} data-shutter data-shutter-slats="12">
         <div className="shutter__underlay" data-shutter-underlay>
-          <span className="underlay-glow" aria-hidden="true" />
           <p className="underlay-eyebrow">FORMA</p>
           <p className="underlay-title">
             ПРОСТРАНСТВО ДЛЯ
