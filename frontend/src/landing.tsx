@@ -577,17 +577,20 @@ export function Landing({
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-grid">
           <div className="hero-copy">
+            <p className="hero-eyebrow">FORMA</p>
             <h1 id="hero-title" className="hero-title">
-              <span>Три системы.</span>
+              <span>Пространство для</span>
               <span>
-                <em>Один портрет</em>
+                <em>понимания себя</em>
               </span>
-              <span>о вас.</span>
+              <span>и осознанного</span>
+              <span>развития.</span>
             </h1>
             <p className="hero-lead">
-              Числа, небо и тело складываются в один разбор: ваш ритм, способ принимать решения
-              и сильные стороны — без общих фраз и чужих сценариев.
+              Исследуй свои особенности, замечай закономерности, формулируй мысли и превращай
+              понимание в действия.
             </p>
+            <p className="hero-mantra">Understand. Explore. Evolve.</p>
             <div className="hero-tabs" role="tablist" aria-label="Системы портрета">
               <div className="hero-tabs-track" ref={(el) => { tabRefs.current = []; if (el) Array.from(el.children).forEach((child, i) => { tabRefs.current[i] = child as HTMLButtonElement; }); }}>
                 {SYSTEMS.map((item, index) => (
