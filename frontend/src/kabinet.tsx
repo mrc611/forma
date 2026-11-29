@@ -23,7 +23,6 @@ import { BoardScreen, type BoardScreenHandle } from './board-screen'
 import { PortraitDocument } from './portrait-screen'
 import { SelectionMenu } from './selection-menu'
 import { DestinyMatrixTool } from './destiny-matrix-tool'
-import { TarotTool } from './tarot-tool'
 import { OrderFlow } from './order-flow'
 import { toBirthInput } from './portrait-form'
 import { storePendingOrder } from './order-storage'
@@ -69,6 +68,7 @@ export function Kabinet({
   onCheckout,
   onDeleted,
   onUserChange,
+  onOpenTarot,
 }: {
   refreshKey: number
   user: SessionUser | null
@@ -80,6 +80,7 @@ export function Kabinet({
   onCheckout: () => void
   onDeleted: () => void
   onUserChange?: (user: SessionUser) => void
+  onOpenTarot: () => void
 }) {
   const [items, setItems] = useState<PortraitSummary[]>([])
   const [latest, setLatest] = useState<PortraitResult | null>(null)
@@ -619,7 +620,16 @@ export function Kabinet({
         aria-labelledby="kabinet-explore-tab-tarot"
         hidden={exploreTool !== 'tarot'}
       >
-        {user ? <TarotTool user={user} /> : null}
+        <div className="tarot-launch">
+          <h3>Таро в полном экране</h3>
+          <p>
+            Колода из 22 старших арканов, перемешивание и расклад теперь живут на отдельном
+            экране: карты движутся по дуге, а центр остаётся прямо перед вами.
+          </p>
+          <button className="btn btn-primary" type="button" onClick={onOpenTarot}>
+            Открыть Таро <ArrowUpRight size={16} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </section>
   )

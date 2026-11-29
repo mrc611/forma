@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, UserRound } from 'lucide-react'
+import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, Sparkles, UserRound } from 'lucide-react'
 import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation, verifyEmailLogin } from './api'
 import { AuthSheet } from './auth'
 import { FooterTitle } from './footer-title'
@@ -10,6 +10,7 @@ import { useSmoothScroll } from './smooth-scroll'
 import { Payment } from './payment'
 import { PortraitView } from './portrait-screen'
 import { Staff } from './staff'
+import { TarotTool } from './tarot-tool'
 import {
   clearPendingOrder,
   clearSelectedPlan,
@@ -27,7 +28,7 @@ const SAVED_KEY = 'forma.portrait.saved.v2'
 const DRAFT_KEY = 'forma.request.v2'
 const LEGACY_DRAFT_KEY = 'forma.request.v1'
 
-type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'payment' | 'staff'
+type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'tarot' | 'payment' | 'staff'
 type AuthIntent = 'login' | 'register'
 
 type OAuthCallback =
@@ -625,6 +626,22 @@ export default function App() {
     navigate('kabinet')
   }, [openLogin, user])
 
+  const goTarot = useCallback(() => {
+    setAccountOpen(false)
+    setCabinetSection('explore')
+    baseRoute.current = 'tarot'
+    if (!user) {
+      openLogin()
+      return
+    }
+    navigate('tarot')
+  }, [openLogin, user])
+
+  const closeTarot = useCallback(() => {
+    setCabinetSection('explore')
+    navigate('kabinet')
+  }, [])
+
   let page
   if (viewRoute === 'portraits' && result) {
     page = (
@@ -654,6 +671,30 @@ export default function App() {
         onBack={goCabinet}
       />
     )
+  } else if (viewRoute === 'tarot') {
+    page = user ? (
+      <TarotTool user={user} onClose={closeTarot} />
+    ) : (
+      <main className="tarot-gate">
+        <p className="eyebrow">Таро</p>
+        <h1>Отдельный инструмент для вопроса и карт</h1>
+        <p>
+          {sessionChecked
+            ? 'Войдите, чтобы перемешать колоду, собрать расклад и сохранить разбор в дневник этого браузера.'
+            : 'Проверяем сессию…'}
+        </p>
+        {sessionChecked && (
+          <div className="tarot-gate__actions">
+            <button className="btn btn-primary" type="button" onClick={() => openLogin()}>
+              Войти
+            </button>
+            <button className="btn btn-outline" type="button" onClick={() => navigate('')}>
+              На главную
+            </button>
+          </div>
+        )}
+      </main>
+    )
   } else if (viewRoute === 'kabinet') {
     page = user ? (
       <Kabinet
@@ -666,6 +707,7 @@ export default function App() {
         onOpen={openSaved}
         onCheckout={handleCheckout}
         onUserChange={setUser}
+        onOpenTarot={goTarot}
         onDeleted={() => {
           setUser(null)
           setPendingOrder(null)
@@ -727,7 +769,8 @@ export default function App() {
     )
   }
 
-  const focused = viewRoute === 'portraits' || viewRoute === 'payment'
+  const immersive = viewRoute === 'tarot'
+  const focused = immersive || viewRoute === 'portraits' || viewRoute === 'payment'
   const navActive = viewRoute === 'home' ? activeSection : cabinetSection
   const accountName = user ? (result?.subject?.name || user.email.split('@')[0]) : ''
 
@@ -781,6 +824,10 @@ export default function App() {
             <Compass size={16} aria-hidden="true" />
             Исследовать
           </button>
+          <button className="account-menu-item" role="menuitem" type="button" onClick={goTarot}>
+            <Sparkles size={16} aria-hidden="true" />
+            Таро
+          </button>
           <div className="account-menu-divider" role="separator" />
           <button
             className="account-menu-item is-danger"
@@ -802,58 +849,60 @@ export default function App() {
   )
 
   return (
-    <div className="app-shell">
+    <div className={'app-shell' + (immersive ? ' is-immersive' : '')}>
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
-      <header className={'topbar' + (focused ? ' is-compact' : '')}>
-        <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
-          <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
-          <span className="brand-name">Forma</span>
-        </button>
-        {!focused && (
-          <nav className="topnav" aria-label="Основная навигация">
-            <button
-              type="button"
-              className={navActive === 'inside' ? 'is-active' : ''}
-              aria-current={navActive === 'inside' ? 'location' : undefined}
-              onClick={() => goSection('inside')}
-            >
-              Что внутри
-            </button>
-            <button
-              type="button"
-              className={navActive === 'plans' ? 'is-active' : ''}
-              aria-current={navActive === 'plans' ? 'location' : undefined}
-              onClick={() => goSection('plans')}
-            >
-              Форматы
-            </button>
-            <button
-              type="button"
-              className={navActive === 'method' ? 'is-active' : ''}
-              aria-current={navActive === 'method' ? 'location' : undefined}
-              onClick={() => goSection('method')}
-            >
-              Метод
-            </button>
-            <button
-              type="button"
-              className={navActive === 'explore' ? 'is-active' : ''}
-              aria-current={navActive === 'explore' ? 'location' : undefined}
-              onClick={goExplore}
-            >
-              Исследовать
-            </button>
-          </nav>
-        )}
-        <div className="topbar-actions">
-          {accountControl}
+      {!immersive && (
+        <header className={'topbar' + (focused ? ' is-compact' : '')}>
+          <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
+            <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
+            <span className="brand-name">Forma</span>
+          </button>
           {!focused && (
-            <button className="topbar-cta" type="button" onClick={startNew}>
-              Собрать портрет <ArrowRight size={15} aria-hidden="true" />
-            </button>
+            <nav className="topnav" aria-label="Основная навигация">
+              <button
+                type="button"
+                className={navActive === 'inside' ? 'is-active' : ''}
+                aria-current={navActive === 'inside' ? 'location' : undefined}
+                onClick={() => goSection('inside')}
+              >
+                Что внутри
+              </button>
+              <button
+                type="button"
+                className={navActive === 'plans' ? 'is-active' : ''}
+                aria-current={navActive === 'plans' ? 'location' : undefined}
+                onClick={() => goSection('plans')}
+              >
+                Форматы
+              </button>
+              <button
+                type="button"
+                className={navActive === 'method' ? 'is-active' : ''}
+                aria-current={navActive === 'method' ? 'location' : undefined}
+                onClick={() => goSection('method')}
+              >
+                Метод
+              </button>
+              <button
+                type="button"
+                className={navActive === 'explore' ? 'is-active' : ''}
+                aria-current={navActive === 'explore' ? 'location' : undefined}
+                onClick={goExplore}
+              >
+                Исследовать
+              </button>
+            </nav>
           )}
-        </div>
-      </header>
+          <div className="topbar-actions">
+            {accountControl}
+            {!focused && (
+              <button className="topbar-cta" type="button" onClick={startNew}>
+                Собрать портрет <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </header>
+      )}
 
       {!focused && activationNotice && (
         <p

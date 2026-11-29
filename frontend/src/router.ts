@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export type RouteName = 'home' | 'portraits' | 'kabinet' | 'vhod' | 'payment' | 'staff'
+export type RouteName = 'home' | 'portraits' | 'kabinet' | 'tarot' | 'vhod' | 'payment' | 'staff'
 
 export type Route = {
   name: RouteName
@@ -13,6 +13,7 @@ const ROUTES: Record<string, RouteName> = {
   portraits: 'portraits',
   result: 'portraits',
   kabinet: 'kabinet',
+  tarot: 'tarot',
   vhod: 'vhod',
   payment: 'payment',
   staff: 'staff',
