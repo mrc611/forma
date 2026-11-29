@@ -9203,8 +9203,8 @@ body.picker-open {
 }
 
 .shutter__art--front {
-  background: linear-gradient(170deg, #232323 0, var(--pine) 58%, #121212 100%);
-  color: var(--paper);
+  background: linear-gradient(170deg, #fbf6ec 0, var(--paper) 58%, #f3ebdd 100%);
+  color: var(--pine);
 }
 
 .shutter__art--back {
@@ -9222,8 +9222,8 @@ body.picker-open {
     to bottom,
     transparent 0,
     transparent calc(100% / 12 - 1px),
-    rgba(243, 235, 221, 0.16) calc(100% / 12 - 1px),
-    rgba(243, 235, 221, 0.16) calc(100% / 12)
+    rgba(1, 50, 48, 0.12) calc(100% / 12 - 1px),
+    rgba(1, 50, 48, 0.12) calc(100% / 12)
   );
 }
 
@@ -9257,7 +9257,12 @@ body.picker-open {
 
 .shutter__art--front .art-eyebrow,
 .shutter__art--front .art-foot {
-  color: rgba(243, 235, 221, 0.72);
+  color: rgba(1, 50, 48, 0.72);
+}
+
+.shutter__face--front {
+  background: var(--paper);
+  box-shadow: inset 0 1px 0 rgba(1, 50, 48, 0.18), inset 0 -1px 0 rgba(1, 50, 48, 0.12);
 }
 
 .shutter__art--back .art-eyebrow,

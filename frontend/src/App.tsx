@@ -6,6 +6,7 @@ import { FooterTitle } from './footer-title'
 import { FooterSpider } from './footer-spider'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
+import { useSmoothScroll } from './smooth-scroll'
 import { Payment } from './payment'
 import { PortraitView } from './portrait-screen'
 import { Staff } from './staff'
@@ -150,6 +151,7 @@ function clearDraftStorage() {
 }
 
 export default function App() {
+  useSmoothScroll()
   const route = useRoute()
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionChecked, setSessionChecked] = useState(false)

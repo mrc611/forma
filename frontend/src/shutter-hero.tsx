@@ -2,8 +2,9 @@ import { useRef } from 'react'
 import { useGSAP } from '@gsap/react'
 import { gsap } from 'gsap'
 import { Observer } from 'gsap/Observer'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 
-gsap.registerPlugin(useGSAP, Observer)
+gsap.registerPlugin(useGSAP, Observer, ScrollTrigger)
 
 export function ShutterHero() {
   const shutterRef = useRef<HTMLDivElement>(null)
@@ -75,7 +76,19 @@ export function ShutterHero() {
       }
 
       shutter.appendChild(slatsRoot)
+      slatsRoot.style.transformOrigin = '50% 50%'
       shutter.classList.add('is-built')
+
+      const flipTween = gsap.to(slatsRoot, {
+        rotateX: 180,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: shutter,
+          start: 'top top',
+          end: 'bottom top',
+          scrub: 1,
+        },
+      })
 
       const wave = (normX: number, normY: number) => {
         const center = normY * (slatCount - 1)
@@ -217,6 +230,7 @@ export function ShutterHero() {
         shutter.removeEventListener('pointerleave', onLeave)
         shutter.removeEventListener('click', onClick)
         window.removeEventListener('resize', onResize)
+        flipTween.kill()
         slatsRoot.remove()
         shutter.classList.remove('is-built')
       }
