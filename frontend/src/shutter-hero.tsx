@@ -50,7 +50,9 @@ export function ShutterHero() {
         backFace.className = 'shutter__face shutter__face--back'
         const backSlice = document.createElement('div')
         backSlice.className = 'shutter__slice'
-        backSlice.appendChild((backArt ?? frontArt).cloneNode(true))
+        const backClone = (backArt ?? frontArt).cloneNode(true) as HTMLElement
+        backClone.removeAttribute('hidden')
+        backSlice.appendChild(backClone)
         backFace.appendChild(backSlice)
 
         hinge.append(frontFace, backFace)
@@ -66,17 +68,18 @@ export function ShutterHero() {
       const flipTween = gsap.timeline({
         scrollTrigger: {
           trigger: heroSection,
-          start: 'top top',
+          start: () =>
+            `top ${document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0}px`,
           end: '+=150%',
-          scrub: 1.2,
+          scrub: true,
           pin: heroSection,
           pinSpacing: true,
           anticipatePin: 1,
           invalidateOnRefresh: true,
         },
       })
-      flipTween.to(hinges, { rotateX: -78, duration: 0.42, stagger: 0.012, ease: 'power2.inOut' }, 0)
-      flipTween.to(hinges, { rotateX: 180, duration: 0.34, stagger: 0.012, ease: 'power2.inOut' }, 0.68)
+      flipTween.to(hinges, { rotateX: 78, duration: 0.42, stagger: 0.01, ease: 'none' }, 0)
+      flipTween.to(hinges, { rotateX: 180, duration: 0.42, stagger: 0.01, ease: 'none' }, 0.6)
 
       let disposed = false
       void document.fonts.ready.then(() => {

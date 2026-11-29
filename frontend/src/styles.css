@@ -9162,14 +9162,14 @@ body.picker-open {
 /* ---------- Kinetic shutter blinds hero ---------- */
 .shutter-hero {
   width: 100%;
-  height: 100svh;
+  height: calc(100svh - var(--header-h) - env(safe-area-inset-top));
   margin: 0 auto;
 }
 
 .shutter {
   position: relative;
   width: 100%;
-  height: 100svh;
+  height: 100%;
   border-radius: 0;
   overflow: hidden;
   background: var(--pine);
@@ -9185,14 +9185,14 @@ body.picker-open {
 .shutter__underlay {
   position: absolute;
   inset: -18px;
-  background: var(--signal);
+  background: var(--pine);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   padding: clamp(2rem, 5vw, 3.4rem);
   pointer-events: none;
   z-index: 1;
-  color: var(--pine);
+  color: var(--paper);
 }
 
 .underlay-glow {
@@ -9211,7 +9211,7 @@ body.picker-open {
   position: relative;
   font-size: clamp(0.72rem, 1.15vw, 0.85rem);
   font-weight: 600;
-  color: rgba(1, 50, 48, 0.78);
+  color: rgba(243, 235, 221, 0.78);
 }
 
 .underlay-foot {
@@ -9226,7 +9226,7 @@ body.picker-open {
   font-size: clamp(2.2rem, 9vw, 6.5rem);
   line-height: 0.88;
   letter-spacing: -0.045em;
-  color: var(--pine);
+  color: var(--paper);
 }
 
 .shutter__art {
@@ -9249,8 +9249,8 @@ body.picker-open {
 }
 
 .shutter__art--back {
-  background: var(--paper);
-  color: var(--pine);
+  background: rgb(1, 50, 48);
+  color: var(--paper);
 }
 
 .shutter__art--front::after,
@@ -9273,8 +9273,8 @@ body.picker-open {
     to bottom,
     transparent 0,
     transparent calc(100% / 12 - 1px),
-    rgba(1, 50, 48, 0.16) calc(100% / 12 - 1px),
-    rgba(1, 50, 48, 0.16) calc(100% / 12)
+    rgba(243, 235, 221, 0.16) calc(100% / 12 - 1px),
+    rgba(243, 235, 221, 0.16) calc(100% / 12)
   );
 }
 
@@ -9308,7 +9308,7 @@ body.picker-open {
 
 .shutter__art--back .art-eyebrow,
 .shutter__art--back .art-foot {
-  color: rgba(1, 50, 48, 0.6);
+  color: rgba(243, 235, 221, 0.72);
 }
 
 .art-title {
@@ -9358,9 +9358,9 @@ body.picker-open {
 }
 
 .shutter__face--back {
-  background: var(--paper);
+  background: rgb(1, 50, 48);
   transform: rotateX(180deg);
-  box-shadow: inset 0 1px 0 rgba(1, 50, 48, 0.1), inset 0 -1px 0 rgba(1, 50, 48, 0.3);
+  box-shadow: inset 0 1px 0 rgba(243, 235, 221, 0.18), inset 0 -1px 0 rgba(243, 235, 221, 0.12);
 }
 
 .shutter__slice {
@@ -9382,13 +9382,13 @@ body.picker-open {
 
 @media (max-width: 900px) {
   .shutter {
-    height: 100svh;
+    height: 100%;
   }
 }
 
 @media (max-width: 640px) {
   .shutter {
-    height: 100svh;
+    height: 100%;
     border-radius: 0;
   }
   .art-title {
