@@ -666,25 +666,25 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
 
   return (
     <section className="tarot-studio" aria-labelledby="tarot-title">
-      <header className="tarot-studio__header">
-        <div className="tarot-studio__identity">
+      <header className="tarot-header">
+        <div className="tarot-identity">
           <p className="eyebrow">Отдельный инструмент · бесплатно</p>
           <h1 id="tarot-title">Таро</h1>
         </div>
-        <p className="tarot-studio__lead">
+        <p className="tarot-lead">
           22 старших аркана. Вопрос, одно перемешивание и карты как повод посмотреть на ситуацию
           со стороны — без прогнозов и гарантий.
         </p>
-        <button className="tarot-studio__back" type="button" onClick={onClose}>
+        <button className="btn btn-outline" type="button" onClick={onClose}>
           <X size={18} aria-hidden="true" /> В кабинет
         </button>
       </header>
 
-      <div className="tarot-studio__body">
+      <div className="tarot-body">
         <aside className="tarot-console" aria-label="Настройки расклада">
-          <div className="tarot-console__inner">
+          <div className="tarot-console-inner">
             <div className="tarot-field">
-              <span className="tarot-console__label">Тема</span>
+              <span className="tarot-label">Тема</span>
               <div className="tarot-chips">
                 {TAROT_TOPICS.map((item) => (
                   <button
@@ -790,7 +790,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                   <p className="tarot-practice">{localReading.practice}</p>
                 </div>
 
-                <details className="tarot-summary__details">
+                <details className="tarot-summary-details">
                   <summary>Дополнительный взгляд и дневник</summary>
                   <div className="tarot-ai">
                     <label className="tarot-toggle" htmlFor={shareId}>
@@ -889,7 +889,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
         </aside>
 
         <div className="tarot-stage" ref={stageRef}>
-          <div className="tarot-stage__meta">
+          <div className="tarot-stage-meta">
             <span>{phase === 'deck' ? 'Колода · 22 аркана' : spread.label}</span>
             <span>{phase === 'deck' ? 'Колода из 22 старших арканов' : 'Все карты в одном ряду — откройте нужную'}</span>
           </div>
@@ -897,7 +897,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
           <div className="tarot-rail" ref={railRef} aria-hidden="true">
             {TAROT_DECK.map((card, index) => (
               <span className="tarot-rail-card" key={card.id} ref={(node) => { railCardRefs.current[index] = node }}>
-                <span className="tarot-rail-card__face" ref={(node) => { railFaceRefs.current[index] = node }}>
+                <span className="tarot-rail-face" ref={(node) => { railFaceRefs.current[index] = node }}>
                   <img src={TAROT_CARD_BACK_IMAGE} alt="" draggable={false} decoding="async" />
                 </span>
               </span>
@@ -964,11 +964,11 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                     )}
                   </span>
                   {item && revealed[index] && activeCard === index && (
-                    <span className="tarot-card-meaning" role="note">
-                      <span className="tarot-card-meaning__label">
+                    <span className="tarot-meaning" role="note">
+                      <span className="tarot-meaning-label">
                         {item.card.name} · {orientation}
                       </span>
-                      <span className="tarot-card-meaning__copy">
+                      <span className="tarot-meaning-copy">
                         {localReading?.cards[index]?.text ?? `${cardMeaning(item.card, item.orientation)} ${item.card.question}`}
                       </span>
                     </span>
@@ -978,10 +978,10 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
             })}
           </div>
 
-          <div className="tarot-stage__controls">
+          <div className="tarot-stage-controls">
             <button
               type="button"
-              className="btn btn-quiet tarot-stage__reveal-all"
+              className="btn btn-quiet"
               onClick={revealAll}
               disabled={phase !== 'spread' || busy || !drawn.some(Boolean) || allRevealed}
             >

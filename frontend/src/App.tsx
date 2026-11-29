@@ -684,7 +684,7 @@ export default function App() {
             : 'Проверяем сессию…'}
         </p>
         {sessionChecked && (
-          <div className="tarot-gate__actions">
+          <div className="tarot-gate-actions">
             <button className="btn btn-primary" type="button" onClick={() => openLogin()}>
               Войти
             </button>
