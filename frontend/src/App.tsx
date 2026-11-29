@@ -154,7 +154,7 @@ export default function App() {
   const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(() => readPendingOrder())
   const [refreshKey, setRefreshKey] = useState(0)
   const [authIntent, setAuthIntent] = useState<AuthIntent>('login')
-  const [cabinetSection, setCabinetSection] = useState<'portrait' | 'explore'>('portrait')
+  const [cabinetSection, setCabinetSection] = useState<'board' | 'portrait' | 'explore'>('board')
   const [accountOpen, setAccountOpen] = useState(false)
   const [activeSection, setActiveSection] = useState('')
   const accountWrapRef = useRef<HTMLDivElement>(null)
@@ -568,7 +568,7 @@ export default function App() {
 
   const goCabinet = useCallback(() => {
     setAccountOpen(false)
-    setCabinetSection('portrait')
+    setCabinetSection('board')
     navigate('kabinet')
   }, [])
 
@@ -842,32 +842,59 @@ export default function App() {
 
       {!focused ? (
         <footer className="footer">
-          <div className="footer-top">
-            <div className="footer-brand">
-              <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
-              <p>Портрет, в котором три системы говорят об одном человеке.</p>
-            </div>
-            <nav className="footer-nav" aria-label="Ссылки в подвале">
-              <div>
-                <span>Продукт</span>
-                <button type="button" onClick={startNew}>Собрать портрет</button>
-                <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
-                <button type="button" onClick={() => goSection('plans')}>Форматы</button>
-                <button type="button" onClick={() => goSection('method')}>Метод</button>
-                <button type="button" onClick={goExplore}>Исследовать себя</button>
-              </div>
-              <div>
-                <span>Аккаунт</span>
-                <button type="button" onClick={() => (user ? navigate('kabinet') : openLogin())}>
-                  {user ? 'Кабинет' : 'Войти'}
+          <div className="footer-inner">
+            <div className="footer-top">
+              <p className="footer-eyebrow">
+                Пространство для понимания себя и осознанного развития.
+              </p>
+              <h2 className="footer-title">Understand. Explore. Evolve.</h2>
+              <div className="footer-actions">
+                <button className="btn btn-primary" type="button" onClick={startNew}>
+                  Собрать портрет
                 </button>
-                <button type="button" onClick={scrollToTop}>Наверх</button>
+                <button className="btn btn-outline" type="button" onClick={goExplore}>
+                  Исследовать себя
+                </button>
               </div>
-            </nav>
-          </div>
-          <div className="footer-bottom">
-            <span>© 2026 Forma</span>
-            <span>Нумерология · Натальная карта · Human Design</span>
+            </div>
+
+            <div className="footer-bottom">
+              <div className="footer-brand">
+                <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
+                <div>
+                  <strong>Forma</strong>
+                  <p>Портрет, в котором три системы говорят об одном человеке.</p>
+                </div>
+              </div>
+              <nav className="footer-nav" aria-label="Ссылки в подвале">
+                <div>
+                  <span>Продукт</span>
+                  <button type="button" onClick={startNew}>Собрать портрет</button>
+                  <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
+                  <button type="button" onClick={() => goSection('plans')}>Форматы</button>
+                  <button type="button" onClick={() => goSection('method')}>Метод</button>
+                </div>
+                <div>
+                  <span>Разделы</span>
+                  <button type="button" onClick={() => goSection('inside')}>Три языка</button>
+                  <button type="button" onClick={goExplore}>Исследовать себя</button>
+                  <button type="button" onClick={() => goSection('plans')}>Форматы</button>
+                </div>
+                <div>
+                  <span>Аккаунт</span>
+                  <button type="button" onClick={() => (user ? navigate('kabinet') : openLogin())}>
+                    {user ? 'Кабинет' : 'Войти'}
+                  </button>
+                  <button type="button" onClick={scrollToTop}>Наверх</button>
+                </div>
+              </nav>
+            </div>
+
+            <div className="footer-end">
+              <span>© 2026 Forma</span>
+              <span>Нумерология · Натальная карта · Human Design</span>
+              <button type="button" onClick={scrollToTop}>Наверх</button>
+            </div>
           </div>
         </footer>
       ) : null}

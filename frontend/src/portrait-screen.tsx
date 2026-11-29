@@ -869,7 +869,10 @@ export function PortraitDocument({
   }
 
   return (
-    <article className={'portrait-document' + (embedded ? ' is-embedded' : '')}>
+    <article
+      className={'portrait-document' + (embedded ? ' is-embedded' : '')}
+      data-board-source="portrait"
+    >
       <header className="portrait-identity">
         <p className="eyebrow">
           {PLAN_LABELS[plan] ?? plan} · {portrait.content_version ?? 'v1'}
@@ -977,7 +980,13 @@ export function PortraitDocument({
           </section>
 
           {!isFree && (
-            <section className="portrait-ai" id="portrait-ai" aria-labelledby="ai-title">
+            <section
+              className="portrait-ai"
+              id="portrait-ai"
+              aria-labelledby="ai-title"
+              data-board-source="ai"
+              data-board-section="Общий вывод"
+            >
               <ChapterTag id="ai-title">Общий вывод</ChapterTag>
               {aiSummary ? (
                 <>

@@ -131,6 +131,41 @@ class SavePortraitRequest(BaseModel):
     replace_id: str | None = Field(default=None, max_length=128)
 
 
+class BoardPosition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    x: float = Field(ge=0, le=10000)
+    y: float = Field(ge=0, le=10000)
+
+
+class BoardItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["thought", "task", "plan", "experiment", "list", "result"]
+    title: str = Field(min_length=1, max_length=160)
+    note: str = Field(default="", max_length=2000)
+    status: Literal["new", "in_progress", "done"] = "new"
+    source: Literal["portrait", "ai", "tarot", "manual"] = "manual"
+    source_section: str = Field(default="", max_length=120)
+    quote: str = Field(default="", max_length=2000)
+    position: BoardPosition
+    parent_id: str | None = Field(default=None, max_length=128)
+
+
+class BoardItemPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["thought", "task", "plan", "experiment", "list", "result"] | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    note: str | None = Field(default=None, max_length=2000)
+    status: Literal["new", "in_progress", "done"] | None = None
+    source: Literal["portrait", "ai", "tarot", "manual"] | None = None
+    source_section: str | None = Field(default=None, max_length=120)
+    quote: str | None = Field(default=None, max_length=2000)
+    position: BoardPosition | None = None
+    parent_id: str | None = Field(default=None, max_length=128)
+
+
 class StaffActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -830,6 +865,14 @@ def create_app() -> FastAPI:
         except LibraryUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    def _board():
+        from .board import BoardUnavailable, get_board_store
+
+        try:
+            return get_board_store()
+        except BoardUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     def _require_staff(request: Request):
         from .auth import AuthUnavailable, is_staff
 
@@ -1304,6 +1347,47 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="Портрет не найден.")
         return Response(status_code=204)
 
+    @app.get("/me/board")
+    def list_board(request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        return {"items": [item.as_dict() for item in _board().list(user.id)]}
+
+    @app.post("/me/board", status_code=201)
+    def create_board_item(body: BoardItemRequest, request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        board = _board()
+        try:
+            item = board.create(user.id, body.model_dump())
+        except ValueError as exc:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
+        return {"item": item.as_dict()}
+
+    @app.patch("/me/board/{item_id}")
+    def update_board_item(
+        item_id: str, body: BoardItemPatch, request: Request
+    ) -> dict[str, object]:
+        user = _current_user(request)
+        patch = body.model_dump(exclude_unset=True)
+        if not patch:
+            raise HTTPException(status_code=400, detail="Нет изменений для сохранения.")
+        if patch.get("parent_id") == item_id:
+            raise HTTPException(status_code=400, detail="Карточка не может быть вложена в себя.")
+        parent_id = patch.get("parent_id")
+        board = _board()
+        if parent_id and board.get(user.id, parent_id) is None:
+            raise HTTPException(status_code=404, detail="Родительская карточка не найдена.")
+        item = board.update(user.id, item_id, patch)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Карточка не найдена.")
+        return {"item": item.as_dict()}
+
+    @app.delete("/me/board/{item_id}", status_code=204)
+    def delete_board_item(item_id: str, request: Request) -> Response:
+        user = _current_user(request)
+        if not _board().delete(user.id, item_id):
+            raise HTTPException(status_code=404, detail="Карточка не найдена.")
+        return Response(status_code=204)
+
     @app.get("/me/export")
     def export_account(request: Request) -> JSONResponse:
         """Выгрузить все данные пользователя одним JSON."""
@@ -1316,8 +1400,9 @@ def create_app() -> FastAPI:
             if portrait is not None:
                 portrait = _with_plan(portrait, plan)
             items.append({"meta": summary.as_dict(), "portrait": portrait})
+        board = [item.as_dict() for item in _board().list(user.id)]
         return JSONResponse(
-            {"user": user.as_dict(), "portraits": items},
+            {"user": user.as_dict(), "portraits": items, "board": board},
             headers={
                 "Content-Disposition": 'attachment; filename="forma-data.json"',
                 "Cache-Control": "no-store",
@@ -1333,6 +1418,12 @@ def create_app() -> FastAPI:
         try:
             get_library().delete_all(user.id)
         except LibraryUnavailable:
+            pass
+        from .board import BoardUnavailable, get_board_store
+
+        try:
+            get_board_store().delete_all(user.id)
+        except BoardUnavailable:
             pass
         _store().delete_user(user.id)
         response = Response(status_code=204)

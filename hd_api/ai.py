@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 
 PROMPT_VERSION = "ai-summary-v1"
-TAROT_PROMPT_VERSION = "tarot-reading-v1"
+TAROT_PROMPT_VERSION = "tarot-reading-v2"
 MISTRAL_ENDPOINT = "https://api.mistral.ai/v1/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MISTRAL_MODEL = "mistral-small-latest"
@@ -117,12 +117,12 @@ TAROT_SYSTEM_PROMPT = """Вы — редактор символического 
 
 Верните ровно один JSON-объект без обёрток и комментариев:
 {
-  "lead": "1–2 предложения о раскладе в целом",
-  "cards": [{"position": "позиция", "text": "1–2 предложения по карте"}],
-  "connections": "1–2 предложения о связях между картами",
-  "tension": "1–2 предложения о напряжении или повторяющейся теме",
-  "questions": ["вопрос для саморефлексии", "вопрос для саморефлексии"],
-  "practice": "одно маленькое наблюдение или шаг без советов в медицине, деньгах и праве"
+  "lead": "одно короткое предложение о раскладе в целом",
+  "cards": [{"position": "позиция", "text": "одно короткое предложение по карте"}],
+  "connections": "одно короткое предложение о связях между картами",
+  "tension": "одно короткое предложение о напряжении или повторяющейся теме",
+  "questions": ["короткий вопрос для саморефлексии", "короткий вопрос для саморефлексии"],
+  "practice": "одно маленькое наблюдение или шаг"
 }"""
 
 TAROT_USER_TEMPLATE = """Тема: {topic}
@@ -467,7 +467,7 @@ def _normalize_tarot(payload: Any, context: dict[str, Any]) -> dict[str, Any] | 
     for index, item in enumerate(payload["cards"][: len(context["cards"])]):
         if not isinstance(item, dict):
             continue
-        text = str(item.get("text") or "").strip()[:500]
+        text = str(item.get("text") or "").strip()[:240]
         if not text:
             continue
         source = context["cards"][index]
@@ -475,19 +475,19 @@ def _normalize_tarot(payload: Any, context: dict[str, Any]) -> dict[str, Any] | 
     if not cards:
         return None
     questions = [
-        item.strip()[:240]
+        item.strip()[:140]
         for item in payload["questions"][:3]
         if isinstance(item, str) and item.strip()
     ]
     if not questions:
         return None
     return {
-        "lead": payload["lead"].strip()[:700],
+        "lead": payload["lead"].strip()[:280],
         "cards": cards,
-        "connections": payload["connections"].strip()[:700],
-        "tension": payload["tension"].strip()[:500],
+        "connections": payload["connections"].strip()[:280],
+        "tension": payload["tension"].strip()[:240],
         "questions": questions,
-        "practice": payload["practice"].strip()[:400],
+        "practice": payload["practice"].strip()[:240],
         "prompt_version": TAROT_PROMPT_VERSION,
     }
 

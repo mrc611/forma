@@ -65,33 +65,45 @@ function SystemRow({ item, index }: { item: (typeof SYSTEMS)[number]; index: num
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
         tweenRef.current?.kill()
         const state = { value: 0 }
+        let seed = Math.floor(Math.random() * original.length)
+        const paint = () => {
+          const resolved = Math.floor(state.value * original.length)
+          title.textContent = original
+            .split('')
+            .map((char, position) => {
+              if (char === ' ' || position < resolved) return char
+              const noise = (position + seed) % chars.length
+              return chars[(noise + Math.floor(Math.random() * 3)) % chars.length] ?? char
+            })
+            .join('')
+        }
         tweenRef.current = gsap.to(state, {
           value: 1,
           duration: 0.38,
           ease: 'power2.out',
-          onUpdate: () => {
-            const resolved = Math.floor(state.value * original.length)
-            title.textContent = original
-              .split('')
-              .map((char, position) => {
-                if (char === ' ' || position < resolved) return char
-                return chars[Math.floor(Math.random() * chars.length)] ?? char
-              })
-              .join('')
+          repeat: -1,
+          repeatDelay: 0.22,
+          onRepeat: () => {
+            seed = Math.floor(Math.random() * original.length)
           },
-          onComplete: restore,
+          onUpdate: paint,
         })
       })
       const stop = contextSafe(() => {
         tweenRef.current?.kill()
+        tweenRef.current = null
         restore()
       })
 
       row.addEventListener('mouseenter', play)
       row.addEventListener('mouseleave', stop)
+      row.addEventListener('focusin', play)
+      row.addEventListener('focusout', stop)
       return () => {
         row.removeEventListener('mouseenter', play)
         row.removeEventListener('mouseleave', stop)
+        row.removeEventListener('focusin', play)
+        row.removeEventListener('focusout', stop)
         tweenRef.current?.kill()
         restore()
       }
@@ -100,7 +112,7 @@ function SystemRow({ item, index }: { item: (typeof SYSTEMS)[number]; index: num
   )
 
   return (
-    <li ref={rowRef} className="system-item">
+    <li ref={rowRef} className="system-item" tabIndex={0}>
       <span className="system-index">0{index + 1}</span>
       <div>
         <h3 aria-label={item.title}>

@@ -397,3 +397,37 @@ export type BirthInput = {
   house_system?: 'whole_sign' | 'placidus'
   consent: true
 }
+
+export type BoardKind = 'thought' | 'task' | 'plan' | 'experiment' | 'list' | 'result'
+export type BoardStatus = 'new' | 'in_progress' | 'done'
+export type BoardSource = 'portrait' | 'ai' | 'tarot' | 'manual'
+
+export type BoardPosition = {
+  x: number
+  y: number
+}
+
+export type BoardItemInput = {
+  kind: BoardKind
+  title: string
+  note: string
+  status: BoardStatus
+  source: BoardSource
+  source_section: string
+  quote: string
+  position: BoardPosition
+  parent_id?: string | null
+}
+
+export type BoardItemPatch = Partial<BoardItemInput>
+
+export type BoardItem = BoardItemInput & {
+  id: string
+  created_at: string
+  updated_at: string
+}
+
+export type BoardSelectionMeta = {
+  source: BoardSource
+  source_section: string
+}

@@ -1,0 +1,219 @@
+from __future__ import annotations
+
+import asyncio
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import httpx
+from cryptography.fernet import Fernet
+
+from hd_api.app import create_app
+from hd_api.auth import AuthStore, reset_auth_store_for_tests
+from hd_api.board import BoardStore, BoardUnavailable
+
+ITEM = {
+    "kind": "thought",
+    "title": "Заметил закономерность",
+    "note": "Проверить в обычном дне.",
+    "status": "new",
+    "source": "portrait",
+    "source_section": "Сильные стороны",
+    "quote": "Гибкость и быстрая обучаемость.",
+    "position": {"x": 120, "y": 80},
+    "parent_id": None,
+}
+
+
+def _key() -> str:
+    return Fernet.generate_key().decode("ascii")
+
+
+class BoardStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.path = Path(self.tempdir.name) / "library.sqlite3"
+        self.store = BoardStore(self.path, _key())
+
+    def tearDown(self) -> None:
+        self.tempdir.cleanup()
+
+    def test_payload_is_encrypted_at_rest(self) -> None:
+        item = self.store.create("user-a", ITEM)
+        raw = self.path.read_bytes()
+        self.assertNotIn("Заметил закономерность".encode(), raw)
+        self.assertNotIn("Гибкость и быстрая обучаемость".encode(), raw)
+        restored = self.store.get("user-a", item.id)
+        self.assertIsNotNone(restored)
+        assert restored is not None
+        self.assertEqual(restored.as_dict()["title"], ITEM["title"])
+        self.assertEqual(restored.payload["position"], ITEM["position"])
+
+    def test_update_keeps_created_at_and_merges_payload(self) -> None:
+        item = self.store.create("user-a", ITEM)
+        updated = self.store.update(
+            "user-a", item.id, {"status": "done", "position": {"x": 400, "y": 220}}
+        )
+        self.assertIsNotNone(updated)
+        assert updated is not None
+        self.assertEqual(updated.created_at, item.created_at)
+        self.assertEqual(updated.payload["title"], ITEM["title"])
+        self.assertEqual(updated.payload["status"], "done")
+        self.assertEqual(updated.payload["position"], {"x": 400, "y": 220})
+
+    def test_other_accounts_cannot_read_update_or_delete(self) -> None:
+        item = self.store.create("user-a", ITEM)
+        self.assertIsNone(self.store.get("user-b", item.id))
+        self.assertIsNone(self.store.update("user-b", item.id, {"status": "done"}))
+        self.assertFalse(self.store.delete("user-b", item.id))
+        self.assertEqual(self.store.list("user-b"), [])
+        self.assertTrue(self.store.delete("user-a", item.id))
+        self.assertEqual(self.store.list("user-a"), [])
+
+    def test_deleting_parent_returns_children_to_the_surface(self) -> None:
+        parent = self.store.create("user-a", ITEM)
+        child = self.store.create(
+            "user-a", {**ITEM, "title": "Шаг", "parent_id": parent.id}
+        )
+        self.assertEqual(child.payload["parent_id"], parent.id)
+
+        self.assertTrue(self.store.delete("user-a", parent.id))
+        restored = self.store.get("user-a", child.id)
+        assert restored is not None
+        self.assertIsNone(restored.payload["parent_id"])
+
+    def test_invalid_key_is_reported(self) -> None:
+        with self.assertRaises(BoardUnavailable):
+            BoardStore(Path(self.tempdir.name) / "other.sqlite3", "not-a-fernet-key")
+
+
+class BoardApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(
+            os.environ,
+            {
+                "HD_AUTH_DB_PATH": str(Path(self.tempdir.name) / "auth.sqlite3"),
+                "HD_DATABASE_PATH": str(Path(self.tempdir.name) / "library.sqlite3"),
+                "HD_DATA_ENCRYPTION_KEY": _key(),
+                "HD_ENV": "development",
+                "HD_PUBLIC_ORIGIN": "",
+                "HD_YANDEX_CLIENT_ID": "",
+                "HD_YANDEX_CLIENT_SECRET": "",
+                "HD_TELEGRAM_BOT_TOKEN": "",
+                "HD_TELEGRAM_BOT_USERNAME": "",
+            },
+        )
+        self.env.start()
+        reset_auth_store_for_tests()
+        self.app = create_app()
+        self.auth = AuthStore(Path(self.tempdir.name) / "auth.sqlite3")
+        alice = self.auth.ensure_user("alice@example.com", "Tpmndf123")
+        bob = self.auth.ensure_user("bob@example.com", "Tpmndf123")
+        self.alice = self.auth.create_session(alice.id)
+        self.bob = self.auth.create_session(bob.id)
+
+    def tearDown(self) -> None:
+        reset_auth_store_for_tests()
+        self.env.stop()
+        self.tempdir.cleanup()
+
+    def client(self, session: str | None = None) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=self.app),
+            base_url="http://test",
+            cookies={"forma_session": session} if session else {},
+        )
+
+    def test_board_requires_login(self) -> None:
+        async def flow() -> None:
+            async with self.client() as client:
+                self.assertEqual((await client.get("/me/board")).status_code, 401)
+
+        asyncio.run(flow())
+
+    def test_create_update_list_export_and_delete_are_owner_scoped(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice) as client:
+                created = await client.post("/me/board", json=ITEM)
+                self.assertEqual(created.status_code, 201, created.text)
+                item_id = created.json()["item"]["id"]
+                self.assertEqual(created.json()["item"]["source"], "portrait")
+                self.assertIsNone(created.json()["item"]["parent_id"])
+
+                nested = await client.post(
+                    "/me/board", json={**ITEM, "title": "Шаг", "parent_id": item_id}
+                )
+                self.assertEqual(nested.status_code, 201, nested.text)
+                self.assertEqual(nested.json()["item"]["parent_id"], item_id)
+                self_loop = await client.patch(
+                    f"/me/board/{item_id}", json={"parent_id": item_id}
+                )
+                self.assertEqual(self_loop.status_code, 400)
+                await client.delete(f"/me/board/{nested.json()['item']['id']}")
+
+                listed = await client.get("/me/board")
+                self.assertEqual(len(listed.json()["items"]), 1)
+
+                patched = await client.patch(
+                    f"/me/board/{item_id}", json={"status": "done", "title": "Проверил"}
+                )
+                self.assertEqual(patched.status_code, 200, patched.text)
+                self.assertEqual(patched.json()["item"]["status"], "done")
+                self.assertEqual(patched.json()["item"]["quote"], ITEM["quote"])
+
+                empty = await client.patch(f"/me/board/{item_id}", json={})
+                self.assertEqual(empty.status_code, 400)
+
+                export = await client.get("/me/export")
+                self.assertEqual(export.status_code, 200)
+                self.assertEqual(export.json()["board"][0]["id"], item_id)
+
+            async with self.client(self.bob) as other:
+                self.assertEqual((await other.get("/me/board")).json()["items"], [])
+                denied = await other.patch(f"/me/board/{item_id}", json={"status": "done"})
+                self.assertEqual(denied.status_code, 404)
+                self.assertEqual((await other.delete(f"/me/board/{item_id}")).status_code, 404)
+
+            async with self.client(self.alice) as client:
+                deleted = await client.delete(f"/me/board/{item_id}")
+                self.assertEqual(deleted.status_code, 204)
+                self.assertEqual((await client.get("/me/board")).json()["items"], [])
+
+        asyncio.run(flow())
+
+    def test_invalid_payload_is_rejected(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice) as client:
+                too_long = await client.post(
+                    "/me/board", json={**ITEM, "title": "x" * 200}
+                )
+                self.assertEqual(too_long.status_code, 422)
+                unknown_user = await client.post(
+                    "/me/board", json={**ITEM, "user_id": "someone-else"}
+                )
+                self.assertEqual(unknown_user.status_code, 422)
+
+        asyncio.run(flow())
+
+    def test_account_deletion_removes_board(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice) as client:
+                await client.post("/me/board", json=ITEM)
+                me = await client.get("/me")
+                user_id = me.json()["user"]["id"]
+                deleted = await client.delete("/me")
+                self.assertEqual(deleted.status_code, 204)
+
+            async with self.client(self.alice) as client:
+                self.assertEqual((await client.get("/me/board")).status_code, 401)
+
+            store = BoardStore(
+                Path(self.tempdir.name) / "library.sqlite3",
+                os.environ["HD_DATA_ENCRYPTION_KEY"],
+            )
+            self.assertEqual(store.list(user_id), [])
+
+        asyncio.run(flow())

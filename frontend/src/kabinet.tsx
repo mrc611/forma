@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, ArrowUpRight, Check, Compass, Download, KeyRound, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { ArrowRight, ArrowUpRight, Check, Compass, Download, KeyRound, LayoutGrid, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -13,7 +13,9 @@ import {
   updateEmail,
   updatePhone,
 } from './api'
+import { BoardScreen, type BoardScreenHandle } from './board-screen'
 import { PortraitDocument } from './portrait-screen'
+import { SelectionMenu } from './selection-menu'
 import { DestinyMatrixTool } from './destiny-matrix-tool'
 import { TarotTool } from './tarot-tool'
 import { OrderFlow } from './order-flow'
@@ -41,6 +43,7 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 const SIDEBAR_ITEMS = [
+  { id: 'board', label: 'Доска', title: 'Моя доска', lede: 'Заметки из разбора, дела, планы и эксперименты — в одном месте.', icon: LayoutGrid },
   { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
   { id: 'explore', label: 'Исследовать', title: 'Исследовать себя', lede: 'Дополнительный язык самоисследования — бесплатно, без оплаты и регистрации портрета.', icon: Compass },
   { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
@@ -51,7 +54,7 @@ const SIDEBAR_ITEMS = [
 export function Kabinet({
   refreshKey,
   user,
-  initialSection = 'portrait',
+  initialSection = 'board',
   draft,
   onDraftClear,
   onCreated,
@@ -62,7 +65,7 @@ export function Kabinet({
 }: {
   refreshKey: number
   user: SessionUser | null
-  initialSection?: 'portrait' | 'explore'
+  initialSection?: 'board' | 'portrait' | 'explore'
   draft: PortraitDraft | null
   onDraftClear: () => void
   onCreated: (result: PortraitResult, id?: string) => void
@@ -78,11 +81,13 @@ export function Kabinet({
   const [rowBusy, setRowBusy] = useState<string | null>(null)
   const [actionBusy, setActionBusy] = useState<'export' | 'delete' | null>(null)
   const [message, setMessage] = useState('')
+  const [boardNotice, setBoardNotice] = useState('')
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
   const [primaryBusy, setPrimaryBusy] = useState(false)
   const [flowKey, setFlowKey] = useState(0)
   const [upgradeDraft, setUpgradeDraft] = useState<PortraitDraft | null>(null)
+  const boardRef = useRef<BoardScreenHandle>(null)
 
   // Only the explicit "upgrade" action reuses saved subject data. A new portrait
   // always starts from an empty form, so nothing leaks from an earlier reading.
@@ -119,7 +124,7 @@ export function Kabinet({
         : null,
     [latest],
   )
-  const [activeSidebar, setActiveSidebar] = useState<'portrait' | 'explore' | 'profile' | 'security' | 'settings'>('portrait')
+  const [activeSidebar, setActiveSidebar] = useState<'board' | 'portrait' | 'explore' | 'profile' | 'security' | 'settings'>('board')
   const [exploreTool, setExploreTool] = useState<'matrix' | 'tarot'>('matrix')
   useEffect(() => {
     setActiveSidebar(initialSection)
@@ -348,6 +353,18 @@ export function Kabinet({
       setActionBusy(null)
     }
   }
+
+  const renderBoardSection = () => (
+    <BoardScreen
+      ref={boardRef}
+      active={activeSidebar === 'board'}
+      notice={boardNotice}
+      onSaved={() => {
+        setBoardNotice('Мысль сохранена на доску.')
+        setActiveSidebar('board')
+      }}
+    />
+  )
 
   const renderPortraitSection = () => {
     const unlimitedAccount = user?.entitlement === 'extended'
@@ -796,11 +813,17 @@ export function Kabinet({
             </header>
           )}
 
+          {renderBoardSection()}
           {renderPortraitSection()}
           {renderExploreSection()}
           {renderProfileSection()}
           {renderSecuritySection()}
           {renderSettingsSection()}
+          <SelectionMenu
+            onSave={async (text, meta) => {
+              await boardRef.current?.saveFromSelection(text, meta)
+            }}
+          />
         </div>
       </div>
     </main>

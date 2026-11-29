@@ -698,7 +698,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
                     <span className="tarot-card-orientation">{orientation}</span>
                   </>
                 ) : item ? (
-                  <span className="tarot-card-hint">Нажмите, чтобы открыть</span>
+                  <span className="tarot-card-hint">Открыть</span>
                 ) : (
                   <span className="tarot-card-hint">{position.hint}</span>
                 )}
@@ -709,7 +709,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
       </div>
 
       {allRevealed && !busy && localReading && (
-        <div className="tarot-result" aria-live="polite">
+        <div className="tarot-result" aria-live="polite" data-board-source="tarot" data-board-section="Расклад">
           <p className="tarot-result-lead">{localReading.lead}</p>
           <div className="tarot-reading-grid">
             {localReading.cards.map((card) => (
@@ -753,7 +753,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
             </p>
             {aiError && <p className="field-error" role="alert">{aiError}</p>}
             {aiReading && (
-              <div className="tarot-ai-reading" key={aiReading.lead}>
+              <div className="tarot-ai-reading" key={aiReading.lead} data-board-source="tarot" data-board-section="Дополнительный взгляд">
                 <p className="tarot-result-lead">{aiReading.lead}</p>
                 <div className="tarot-reading-grid">
                   {aiReading.cards.map((card) => (

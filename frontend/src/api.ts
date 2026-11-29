@@ -2,6 +2,9 @@ import type { TarotContext, TarotReading } from './tarot'
 import type {
   AiSummary,
   BirthInput,
+  BoardItem,
+  BoardItemInput,
+  BoardItemPatch,
   Chart,
   ChartResult,
   Place,
@@ -264,6 +267,52 @@ export async function listPortraits(): Promise<PortraitSummary[]> {
   if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as { items: PortraitSummary[] }
   return payload.items
+}
+
+export async function listBoardItems(): Promise<BoardItem[]> {
+  const response = await fetch('/api/me/board', {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { items: BoardItem[] }
+  return payload.items
+}
+
+export async function createBoardItem(item: BoardItemInput): Promise<BoardItem> {
+  const response = await fetch('/api/me/board', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(item),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { item: BoardItem }
+  return payload.item
+}
+
+export async function updateBoardItem(
+  id: string,
+  patch: BoardItemPatch,
+): Promise<BoardItem> {
+  const response = await fetch(`/api/me/board/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { item: BoardItem }
+  return payload.item
+}
+
+export async function deleteBoardItem(id: string): Promise<void> {
+  const response = await fetch(`/api/me/board/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
 }
 
 export async function savePortrait(
