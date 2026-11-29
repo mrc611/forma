@@ -70,8 +70,8 @@ export function ShutterHero() {
           scrub: 1.2,
         },
       })
-      flipTween.to(hinges, { rotateX: -78, duration: 0.35, stagger: 0.012, ease: 'power2.out' }, 0.5)
-      flipTween.to(hinges, { rotateX: 180, duration: 0.35, stagger: 0.012, ease: 'power2.inOut' }, 0.72)
+      flipTween.to(hinges, { rotateX: -78, duration: 0.42, stagger: 0.012, ease: 'power2.inOut' }, 0)
+      flipTween.to(hinges, { rotateX: 180, duration: 0.34, stagger: 0.012, ease: 'power2.inOut' }, 0.68)
 
       window.addEventListener('resize', resize)
 
