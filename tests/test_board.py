@@ -195,6 +195,43 @@ class BoardApiTests(unittest.TestCase):
                     "/me/board", json={**ITEM, "user_id": "someone-else"}
                 )
                 self.assertEqual(unknown_user.status_code, 422)
+                bad_counter = await client.post(
+                    "/me/board",
+                    json={**ITEM, "kind": "counter", "counter_started_at": "not-a-date"},
+                )
+                self.assertEqual(bad_counter.status_code, 422)
+
+        asyncio.run(flow())
+
+    def test_counter_card_keeps_start_time(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice) as client:
+                created = await client.post(
+                    "/me/board",
+                    json={
+                        **ITEM,
+                        "kind": "counter",
+                        "title": "Не курю",
+                        "note": "",
+                        "quote": "",
+                        "counter_started_at": "2026-11-29T10:00:00+03:00",
+                    },
+                )
+                self.assertEqual(created.status_code, 201, created.text)
+                item = created.json()["item"]
+                self.assertEqual(item["kind"], "counter")
+                self.assertEqual(item["counter_started_at"], "2026-11-29T07:00:00Z")
+
+                restarted = await client.patch(
+                    f"/me/board/{item['id']}",
+                    json={"counter_started_at": "2026-11-30T09:30:00Z"},
+                )
+                self.assertEqual(restarted.status_code, 200, restarted.text)
+                self.assertEqual(
+                    restarted.json()["item"]["counter_started_at"],
+                    "2026-11-30T09:30:00Z",
+                )
+                self.assertEqual(restarted.json()["item"]["title"], "Не курю")
 
         asyncio.run(flow())
 

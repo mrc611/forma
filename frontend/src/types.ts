@@ -405,7 +405,14 @@ export type BirthInput = {
   consent: true
 }
 
-export type BoardKind = 'thought' | 'task' | 'plan' | 'experiment' | 'list' | 'result'
+export type BoardKind =
+  | 'thought'
+  | 'task'
+  | 'plan'
+  | 'experiment'
+  | 'list'
+  | 'result'
+  | 'counter'
 export type BoardStatus = 'new' | 'in_progress' | 'done'
 export type BoardSource = 'portrait' | 'ai' | 'tarot' | 'manual'
 
@@ -424,6 +431,7 @@ export type BoardItemInput = {
   quote: string
   position: BoardPosition
   parent_id?: string | null
+  counter_started_at?: string | null
 }
 
 export type BoardItemPatch = Partial<BoardItemInput>

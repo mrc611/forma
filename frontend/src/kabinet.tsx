@@ -131,9 +131,18 @@ export function Kabinet({
         : null,
     [latest],
   )
-  const [activeSidebar, setActiveSidebar] = useState<'board' | 'portrait' | 'explore' | 'profile' | 'security' | 'settings'>('board')
+  const [activeSidebar, setActiveSidebar] = useState<'board' | 'portrait' | 'explore' | 'profile' | 'security' | 'settings'>(
+    initialSection === 'board' ? 'portrait' : initialSection,
+  )
+  const revealBoardAfterLoad = useRef(initialSection === 'board')
+  const syncedInitialSection = useRef(false)
   const [exploreTool, setExploreTool] = useState<'matrix' | 'tarot'>('matrix')
   useEffect(() => {
+    if (!syncedInitialSection.current) {
+      syncedInitialSection.current = true
+      return
+    }
+    revealBoardAfterLoad.current = initialSection === 'board'
     setActiveSidebar(initialSection)
   }, [initialSection])
   useEffect(() => {
@@ -181,6 +190,10 @@ export function Kabinet({
           const result = await fetchPortrait(portraits[0].id)
           setLatest(result)
           setLatestId(portraits[0].id)
+          if (revealBoardAfterLoad.current) {
+            setActiveSidebar('board')
+            revealBoardAfterLoad.current = false
+          }
         } catch {
           setLatest(null)
           setLatestId(null)
@@ -188,6 +201,9 @@ export function Kabinet({
       } else {
         setLatest(null)
         setLatestId(null)
+        // The board is revealed only after the first portrait exists.
+        revealBoardAfterLoad.current = false
+        setActiveSidebar((current) => (current === 'board' ? 'portrait' : current))
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось открыть кабинет.')
@@ -235,6 +251,9 @@ export function Kabinet({
         targetId
           ? 'Портрет пересчитан и сохранён в кабинете.'
           : 'Портрет готов и сохранён в кабинете.',
+      )
+      setBoardNotice(
+        'Доска доступна: сохраняйте на ней наблюдения из портрета и то, что хотите проверить.',
       )
       try {
         setItems(await listPortraits())
@@ -340,6 +359,8 @@ export function Kabinet({
       if (latestId === summary.id) {
         setLatest(null)
         setLatestId(null)
+        setBoardNotice('')
+        setActiveSidebar('portrait')
       }
       setMessage('Портрет удалён.')
     } catch (cause) {
@@ -386,8 +407,12 @@ export function Kabinet({
   const renderBoardSection = () => (
     <BoardScreen
       ref={boardRef}
-      active={activeSidebar === 'board'}
+      active={activeSidebar === 'board' && Boolean(latestId)}
       notice={boardNotice}
+      portraitLabel={
+        latest?.subject?.name || latest?.numerology?.primary_writing || 'Личный профиль'
+      }
+      onOpenPortrait={() => setActiveSidebar('portrait')}
       onSaved={() => {
         setBoardNotice('Мысль сохранена на доску.')
         setActiveSidebar('board')
@@ -448,6 +473,20 @@ export function Kabinet({
               <h2 id="saved-portrait-title">{latest.subject?.name || latest.numerology.primary_writing}</h2>
             </div>
             <div className="kabinet-portrait-actions">
+              {latestId && (
+                <button
+                  className="btn btn-quiet"
+                  type="button"
+                  onClick={() => {
+                    setBoardNotice(
+                      'Доска связана с портретом: сохраняйте наблюдения и проверяйте их в действиях.',
+                    )
+                    setActiveSidebar('board')
+                  }}
+                >
+                  На доску <LayoutGrid size={16} aria-hidden="true" />
+                </button>
+              )}
               <button className="btn btn-quiet" type="button" onClick={() => onOpen(latest, latestId ?? undefined)}>
                 Открыть полностью <ArrowUpRight size={16} aria-hidden="true" />
               </button>
@@ -484,6 +523,26 @@ export function Kabinet({
             onUpgrade={startUpgrade}
             onChangePrimary={(primary) => void changePrimary(latest, primary)}
           />
+          {latestId && (
+            <div className="portrait-next-step">
+              <p>
+                Портрет готов — следующий шаг на доске. Выделите фрагмент разбора, чтобы сохранить
+                его наблюдением, или добавьте свой отсчёт времени.
+              </p>
+              <button
+                className="btn btn-outline"
+                type="button"
+                onClick={() => {
+                  setBoardNotice(
+                    'Доска открылась. Начните с наблюдения, дела или отсчёта времени.',
+                  )
+                  setActiveSidebar('board')
+                }}
+              >
+                Открыть доску <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </section>
       )}
 
@@ -1007,7 +1066,7 @@ export function Kabinet({
       <div className="kabinet-layout">
         <aside className="kabinet-sidebar" aria-label="Навигация кабинета">
           <div className="kabinet-sidebar-list" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">
-            {SIDEBAR_ITEMS.map((item) => {
+            {SIDEBAR_ITEMS.filter((item) => item.id !== 'board' || Boolean(latestId)).map((item) => {
               const Icon = item.icon
               const isActive = activeSidebar === item.id
               return (

@@ -149,6 +149,28 @@ class SavePortraitRequest(BaseModel):
     replace_id: str | None = Field(default=None, max_length=128)
 
 
+BoardKind = Literal[
+    "thought", "task", "plan", "experiment", "list", "result", "counter"
+]
+
+
+def _normalize_counter_start(value: object) -> object:
+    """Keep counter start times as canonical UTC ISO strings in the payload."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("counter_started_at must be an ISO 8601 timestamp")
+    if not value:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("counter_started_at must be an ISO 8601 timestamp") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
 class BoardPosition(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -159,7 +181,7 @@ class BoardPosition(BaseModel):
 class BoardItemRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["thought", "task", "plan", "experiment", "list", "result"]
+    kind: BoardKind
     title: str = Field(min_length=1, max_length=160)
     note: str = Field(default="", max_length=2000)
     status: Literal["new", "in_progress", "done"] = "new"
@@ -168,12 +190,18 @@ class BoardItemRequest(BaseModel):
     quote: str = Field(default="", max_length=2000)
     position: BoardPosition
     parent_id: str | None = Field(default=None, max_length=128)
+    counter_started_at: str = Field(default="", max_length=64)
+
+    @field_validator("counter_started_at", mode="before")
+    @classmethod
+    def parse_counter_start(cls, value: object) -> object:
+        return _normalize_counter_start(value)
 
 
 class BoardItemPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["thought", "task", "plan", "experiment", "list", "result"] | None = None
+    kind: BoardKind | None = None
     title: str | None = Field(default=None, min_length=1, max_length=160)
     note: str | None = Field(default=None, max_length=2000)
     status: Literal["new", "in_progress", "done"] | None = None
@@ -182,6 +210,12 @@ class BoardItemPatch(BaseModel):
     quote: str | None = Field(default=None, max_length=2000)
     position: BoardPosition | None = None
     parent_id: str | None = Field(default=None, max_length=128)
+    counter_started_at: str | None = Field(default=None, max_length=64)
+
+    @field_validator("counter_started_at", mode="before")
+    @classmethod
+    def parse_counter_start(cls, value: object) -> object:
+        return _normalize_counter_start(value)
 
 
 class StaffActionRequest(BaseModel):

@@ -30,6 +30,7 @@ EDITABLE_FIELDS = frozenset(
         "quote",
         "position",
         "parent_id",
+        "counter_started_at",
     }
 )
 

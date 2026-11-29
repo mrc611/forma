@@ -11,6 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
+  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -20,6 +21,8 @@ import {
   List,
   ListTodo,
   Map as MapIcon,
+  ScrollText,
+  Timer,
   Trash2,
 } from 'lucide-react'
 import { createBoardItem, deleteBoardItem, listBoardItems, updateBoardItem } from './api'
@@ -40,6 +43,7 @@ const KINDS: Array<{ id: BoardKind; label: string; hint: string; icon: typeof Li
   { id: 'experiment', label: 'Эксперимент', hint: 'Проверить в реальности', icon: FlaskConical },
   { id: 'list', label: 'Список', hint: 'Собрать отдельные пункты', icon: List },
   { id: 'result', label: 'Итог', hint: 'Записать, что получилось', icon: CheckCircle2 },
+  { id: 'counter', label: 'Счётчик', hint: 'Отсчитать время без цели и давления', icon: Timer },
 ]
 
 const KIND_LABELS: Record<BoardKind, string> = {
@@ -49,6 +53,7 @@ const KIND_LABELS: Record<BoardKind, string> = {
   experiment: 'Эксперимент',
   list: 'Список',
   result: 'Итог',
+  counter: 'Счётчик',
 }
 
 const DEFAULT_TITLES: Record<BoardKind, string> = {
@@ -58,6 +63,7 @@ const DEFAULT_TITLES: Record<BoardKind, string> = {
   experiment: 'Новый эксперимент',
   list: 'Новый список',
   result: 'Новый итог',
+  counter: 'Новый отсчёт',
 }
 
 const STATUS_LABELS: Record<BoardStatus, string> = {
@@ -67,6 +73,55 @@ const STATUS_LABELS: Record<BoardStatus, string> = {
 }
 
 const STATUS_ORDER: BoardStatus[] = ['new', 'in_progress', 'done']
+
+// A quiet typographic motif: the mark hints at the card's role without adding
+// boxes, bars or coloured surfaces to the text-first board.
+const KIND_GLYPH: Record<BoardKind, string> = {
+  thought: '✳',
+  task: '□',
+  plan: '↗',
+  experiment: '◌',
+  list: '—',
+  result: '✓',
+  counter: '◷',
+}
+
+function pluralRu(count: number, one: string, few: string, many: string): string {
+  const lastTwo = count % 100
+  const last = count % 10
+  if (last === 1 && lastTwo !== 11) return one
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return few
+  return many
+}
+
+function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 16)
+}
+
+function formatElapsed(iso: string | null | undefined, now: number): string {
+  if (!iso) return '—'
+  const started = new Date(iso).getTime()
+  if (Number.isNaN(started)) return '—'
+  const minutes = Math.max(0, Math.floor((now - started) / 60_000))
+  if (minutes < 1) {
+    const seconds = Math.max(0, Math.floor((now - started) / 1000))
+    return `${seconds} ${pluralRu(seconds, 'секунда', 'секунды', 'секунд')}`
+  }
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor((minutes % 1440) / 60)
+  const restMinutes = minutes % 60
+  const parts: string[] = []
+  if (days) parts.push(`${days} ${pluralRu(days, 'день', 'дня', 'дней')}`)
+  if (hours) parts.push(`${hours} ${pluralRu(hours, 'час', 'часа', 'часов')}`)
+  if (restMinutes) {
+    parts.push(`${restMinutes} ${pluralRu(restMinutes, 'минута', 'минуты', 'минут')}`)
+  }
+  return parts.join(' ') || 'меньше минуты'
+}
 
 const SURFACE_HOLD_MS = 400
 const SURFACE_HOLD_TOLERANCE_PX = 10
@@ -83,6 +138,7 @@ type DragSnapshot = {
 
 type BoardCardProps = {
   item: BoardItem
+  renderPosition: BoardPosition
   childCount: number
   depth: number
   collapsed: boolean
@@ -96,10 +152,13 @@ type BoardCardProps = {
   onTransform: (item: BoardItem) => void
   onNest: (item: BoardItem) => void
   onToggleCollapse: (id: string) => void
+  onOpenPortrait?: () => void
+  portraitLabel?: string
 }
 
 function BoardCard({
   item,
+  renderPosition,
   childCount,
   depth,
   collapsed,
@@ -113,10 +172,16 @@ function BoardCard({
   onTransform,
   onNest,
   onToggleCollapse,
+  onOpenPortrait,
+  portraitLabel,
 }: BoardCardProps) {
   const [text, setText] = useState(
     item.note ? `${item.title}\n${item.note}` : item.title,
   )
+  const [counterStart, setCounterStart] = useState(() =>
+    toLocalInput(item.counter_started_at ?? item.created_at),
+  )
+  const [now, setNow] = useState(() => Date.now())
   const [dragging, setDragging] = useState(false)
   const pointerRef = useRef<{
     pointerId: number
@@ -132,8 +197,17 @@ function BoardCard({
   const suppressClickRef = useRef(false)
 
   useEffect(() => {
-    if (!editing) setText(item.note ? `${item.title}\n${item.note}` : item.title)
-  }, [editing, item.title, item.note])
+    if (!editing) {
+      setText(item.note ? `${item.title}\n${item.note}` : item.title)
+      setCounterStart(toLocalInput(item.counter_started_at ?? item.created_at))
+    }
+  }, [editing, item.title, item.note, item.counter_started_at, item.created_at])
+
+  useEffect(() => {
+    if (item.kind !== 'counter') return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [item.kind])
 
   useEffect(() => {
     if (!dragging) return
@@ -149,6 +223,12 @@ function BoardCard({
     const patch: BoardItemPatch = {}
     if (nextTitle !== item.title) patch.title = nextTitle
     if (nextNote !== item.note) patch.note = nextNote
+    if (item.kind === 'counter') {
+      const parsed = counterStart ? new Date(counterStart) : null
+      const nextStart = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : ''
+      const previousStart = item.counter_started_at ?? item.created_at
+      if (nextStart !== previousStart) patch.counter_started_at = nextStart
+    }
     if (Object.keys(patch).length) onPatch(item.id, patch)
   }
 
@@ -164,7 +244,7 @@ function BoardCard({
     if (editing || event.button !== 0) return
     if ((event.target as HTMLElement).closest('button, input, textarea, select, a')) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    const origin = { ...item.position }
+    const origin = { ...renderPosition }
     pointerRef.current = {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
@@ -250,7 +330,8 @@ function BoardCard({
       className={`board-card ${dragging ? 'is-dragging' : ''} ${editing ? 'is-editing' : ''}`}
       data-kind={item.kind}
       data-depth={Math.min(depth, 3)}
-      style={{ left: item.position.x, top: item.position.y }}
+      data-source={item.source === 'manual' ? 'manual' : 'linked'}
+      style={{ left: renderPosition.x, top: renderPosition.y }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finishDrag}
@@ -263,7 +344,10 @@ function BoardCard({
       aria-label={`${KIND_LABELS[item.kind]}: ${item.title}${childCount ? `, вложено ${childCount}` : ''}`}
     >
       <div className="board-card-line">
-        <span className="board-kind">{KIND_LABELS[item.kind]}</span>
+        <span className="board-kind">
+          <span className="board-glyph" aria-hidden="true">{KIND_GLYPH[item.kind]}</span>
+          {KIND_LABELS[item.kind]}
+        </span>
         <h4 className="board-card-title">{item.title}</h4>
         {childCount > 0 && (
           <button
@@ -295,20 +379,54 @@ function BoardCard({
       </div>
 
       {editing ? (
-        <textarea
-          className="board-edit"
-          value={text}
-          autoFocus
-          rows={4}
-          maxLength={2200}
-          aria-label="Название и заметка"
-          placeholder="Название — первой строкой, детали — ниже"
-          onChange={(event) => setText(event.target.value)}
-          onBlur={commitText}
-          onPointerDown={(event) => event.stopPropagation()}
-        />
+        <>
+          <textarea
+            className="board-edit"
+            value={text}
+            autoFocus
+            rows={4}
+            maxLength={2200}
+            aria-label="Название и заметка"
+            placeholder="Название — первой строкой, детали — ниже"
+            onChange={(event) => setText(event.target.value)}
+            onBlur={commitText}
+            onPointerDown={(event) => event.stopPropagation()}
+          />
+          {item.kind === 'counter' && (
+            <div className="board-counter-edit">
+              <label>
+                Начало отсчёта
+                <input
+                  type="datetime-local"
+                  value={counterStart}
+                  onChange={(event) => setCounterStart(event.target.value)}
+                  onPointerDown={(event) => event.stopPropagation()}
+                />
+              </label>
+              <button
+                type="button"
+                className="board-action"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  setCounterStart(toLocalInput(new Date().toISOString()))
+                }}
+              >
+                Начать сейчас
+              </button>
+            </div>
+          )}
+        </>
       ) : (
         item.note && <p className="board-card-note">{item.note}</p>
+      )}
+
+      {item.kind === 'counter' && !editing && (
+        <p className="board-counter">
+          <span className="board-counter-value">
+            {formatElapsed(item.counter_started_at ?? item.created_at, now)}
+          </span>
+          <span className="board-counter-caption">с начала отсчёта</span>
+        </p>
       )}
 
       {item.quote && !editing && (
@@ -350,6 +468,20 @@ function BoardCard({
             >
               <CornerDownRight size={13} aria-hidden="true" /> Вложить
             </button>
+            {(item.source === 'portrait' || item.source === 'ai') && onOpenPortrait && (
+              <button
+                type="button"
+                className="board-action"
+                title={portraitLabel ? `Открыть портрет: ${portraitLabel}` : 'Открыть портрет'}
+                aria-label="Открыть портрет, из которого сохранена карточка"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onOpenPortrait()
+                }}
+              >
+                <ScrollText size={13} aria-hidden="true" /> К портрету
+              </button>
+            )}
             <button
               type="button"
               className="board-action is-icon"
@@ -382,9 +514,18 @@ function BoardCard({
 
 export const BoardScreen = forwardRef<
   BoardScreenHandle,
-  { active: boolean; notice?: string; onSaved?: () => void }
+  {
+    active: boolean
+    notice?: string
+    onSaved?: () => void
+    portraitLabel?: string
+    onOpenPortrait?: () => void
+  }
 >(
-  function BoardScreen({ active, notice = '', onSaved }, ref) {
+  function BoardScreen(
+    { active, notice = '', onSaved, portraitLabel, onOpenPortrait },
+    ref,
+  ) {
     const [items, setItems] = useState<BoardItem[]>([])
     const [loaded, setLoaded] = useState(false)
     const [loading, setLoading] = useState(false)
@@ -401,10 +542,39 @@ export const BoardScreen = forwardRef<
       y: number
       timer: number
     } | null>(null)
+    const [surfaceWidth, setSurfaceWidth] = useState(800)
 
     useEffect(() => {
       itemsRef.current = items
     }, [items])
+
+    useEffect(() => {
+      const element = surfaceRef.current
+      if (!element) return
+      const update = () => setSurfaceWidth(element.clientWidth || 800)
+      update()
+      if (typeof ResizeObserver === 'undefined') {
+        window.addEventListener('resize', update)
+        return () => window.removeEventListener('resize', update)
+      }
+      const observer = new ResizeObserver(update)
+      observer.observe(element)
+      return () => observer.disconnect()
+    }, [])
+
+    const cardWidth = Math.min(250, Math.max(120, surfaceWidth - 24))
+    const clampPosition = useCallback(
+      (position: BoardPosition): BoardPosition => ({
+        x: Math.max(12, Math.min(position.x, Math.max(12, surfaceWidth - cardWidth - 12))),
+        y: Math.max(12, position.y),
+      }),
+      [cardWidth, surfaceWidth],
+    )
+    const surfaceHeight = Math.max(
+      620,
+      ...items.map((item) => item.position.y + 250),
+      ...(createAt ? [createAt.y + 240] : []),
+    )
 
     const cancelSurfaceHold = useCallback(() => {
       const hold = surfaceHoldRef.current
@@ -517,7 +687,6 @@ export const BoardScreen = forwardRef<
         const clean = text.replace(/\s+/g, ' ').trim()
         if (!clean) return
         const index = itemsRef.current.length
-        const width = surfaceRef.current?.clientWidth ?? 800
         const input: BoardItemInput = {
           kind: 'thought',
           title: clean.slice(0, 70),
@@ -527,10 +696,10 @@ export const BoardScreen = forwardRef<
           source_section: meta.source_section.slice(0, 120),
           quote: clean.slice(0, 2000),
           parent_id: null,
-          position: {
-            x: 32 + (index % 2) * Math.min(290, Math.max(24, width / 2)),
+          position: clampPosition({
+            x: 32 + (index % 2) * Math.min(290, Math.max(24, surfaceWidth / 2)),
             y: 32 + Math.floor(index / 2) * 168,
-          },
+          }),
         }
         try {
           const created = await createBoardItem(input)
@@ -545,7 +714,6 @@ export const BoardScreen = forwardRef<
     }))
 
     const addCard = async (kind: BoardKind, position: BoardPosition, parentId: string | null = null) => {
-      const width = surfaceRef.current?.clientWidth ?? 800
       const input: BoardItemInput = {
         kind,
         title: parentId ? 'Новый подпункт' : DEFAULT_TITLES[kind],
@@ -555,9 +723,12 @@ export const BoardScreen = forwardRef<
         source_section: '',
         quote: '',
         parent_id: parentId,
-        position: parentId
-          ? { x: Math.min(position.x + 24, width - 240), y: position.y + 112 }
-          : { x: Math.min(position.x, Math.max(8, width - 258)), y: position.y },
+        counter_started_at: kind === 'counter' ? new Date().toISOString() : '',
+        position: clampPosition(
+          parentId
+            ? { x: position.x + 24, y: position.y + 112 }
+            : position,
+        ),
       }
       try {
         const created = await createBoardItem(input)
@@ -578,7 +749,6 @@ export const BoardScreen = forwardRef<
     }
 
     const transformCard = async (item: BoardItem) => {
-      const width = surfaceRef.current?.clientWidth ?? 800
       const input: BoardItemInput = {
         kind: 'experiment',
         title: `Проверить: ${item.title.slice(0, 42)}`,
@@ -588,10 +758,10 @@ export const BoardScreen = forwardRef<
         source_section: item.source_section,
         quote: item.quote,
         parent_id: item.parent_id ?? null,
-        position: {
-          x: Math.min(item.position.x + 30, Math.max(8, width - 258)),
+        position: clampPosition({
+          x: item.position.x + 30,
           y: item.position.y + 174,
-        },
+        }),
       }
       try {
         const created = await createBoardItem(input)
@@ -705,8 +875,7 @@ export const BoardScreen = forwardRef<
       setCreateAt({ x: 48, y: 48 })
     }
 
-    const menuWidth = surfaceRef.current?.clientWidth ?? 800
-    const menuHeight = surfaceRef.current?.clientHeight ?? 980
+    const menuWidth = surfaceWidth
 
     return (
       <section
@@ -717,9 +886,23 @@ export const BoardScreen = forwardRef<
         hidden={!active}
       >
         <div className="board-toolbar">
-          <p className="board-intro">
-            Заметили закономерность — зафиксируйте. Хотите проверить — превратите в эксперимент.
-          </p>
+          <div className="board-toolbar-copy">
+            <p className="board-intro">
+              Заметили закономерность — зафиксируйте. Хотите проверить — превратите в эксперимент.
+            </p>
+            {portraitLabel && onOpenPortrait && (
+              <button
+                type="button"
+                className="board-portrait-link"
+                onClick={onOpenPortrait}
+                aria-label={`Открыть портрет: ${portraitLabel}`}
+              >
+                <ScrollText size={14} aria-hidden="true" />
+                <span>Связано с портретом: {portraitLabel}</span>
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <button className="btn btn-outline" type="button" onClick={openCreateMenu}>
             Добавить карточку
           </button>
@@ -740,6 +923,7 @@ export const BoardScreen = forwardRef<
           <div
             className="board-surface"
             ref={surfaceRef}
+            style={{ height: surfaceHeight }}
             onPointerDown={onSurfacePointerDown}
             onPointerMove={onSurfacePointerMove}
             onPointerUp={cancelSurfaceHold}
@@ -752,13 +936,17 @@ export const BoardScreen = forwardRef<
             {loaded && items.length === 0 && !createAt && (
               <div className="board-empty">
                 <p>Пустое место — это начало.</p>
-                <small>Удерживайте где угодно, чтобы добавить мысль, дело или эксперимент.</small>
+                <small>
+                  Удерживайте где угодно, чтобы добавить наблюдение, дело, эксперимент или отсчёт
+                  времени. Выделите текст в портрете, чтобы сохранить его здесь.
+                </small>
               </div>
             )}
             {visibleItems.map((item) => (
               <BoardCard
                 key={item.id}
                 item={item}
+                renderPosition={clampPosition(item.position)}
                 childCount={childrenByParent.get(item.id)?.length ?? 0}
                 depth={depthById.get(item.id) ?? 0}
                 collapsed={collapsed.has(item.id)}
@@ -779,6 +967,8 @@ export const BoardScreen = forwardRef<
                     return next
                   })
                 }
+                onOpenPortrait={onOpenPortrait}
+                portraitLabel={portraitLabel}
               />
             ))}
             {createAt && (
@@ -786,7 +976,7 @@ export const BoardScreen = forwardRef<
                 className="board-create-menu"
                 style={{
                   left: Math.min(createAt.x, Math.max(12, menuWidth - 250)),
-                  top: Math.min(createAt.y, Math.max(12, menuHeight - 210)),
+                  top: Math.min(createAt.y, Math.max(12, surfaceHeight - 210)),
                 }}
                 onClick={(event) => event.stopPropagation()}
                 role="menu"
