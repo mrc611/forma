@@ -9115,15 +9115,15 @@ body.picker-open {
 /* ---------- Kinetic shutter blinds hero ---------- */
 .shutter-hero {
   width: 100%;
+  height: 100svh;
   margin: 0 auto;
 }
 
 .shutter {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 580px;
-  border-radius: 10px;
+  height: 100svh;
+  border-radius: 0;
   overflow: hidden;
   background: var(--pine);
   perspective: 1100px;
@@ -9131,7 +9131,6 @@ body.picker-open {
   user-select: none;
   -webkit-user-select: none;
   touch-action: pan-y;
-  box-shadow: 0 0 0 1px var(--pine-18);
   --shutter-unit: 0px;
   --shutter-h: 100%;
 }
@@ -9308,6 +9307,12 @@ body.picker-open {
   will-change: transform;
 }
 
+.shutter__wave {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
 .shutter__face {
   position: absolute;
   inset: 0;
@@ -9370,15 +9375,14 @@ body.picker-open {
 
 @media (max-width: 900px) {
   .shutter {
-    aspect-ratio: auto;
-    height: min(72svh, 560px);
+    height: 100svh;
   }
 }
 
 @media (max-width: 640px) {
   .shutter {
-    height: min(78svh, 520px);
-    border-radius: 8px;
+    height: 100svh;
+    border-radius: 0;
   }
   .art-title {
     font-size: clamp(2.2rem, 15vw, 4.8rem);

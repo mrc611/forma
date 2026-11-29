@@ -37,6 +37,7 @@ export function ShutterHero() {
       slatsRoot.className = 'shutter__slats'
       const slats: Array<{
         hinge: HTMLElement
+        wave: HTMLElement
         shadow: HTMLElement
         specular: HTMLElement
         index: number
@@ -49,6 +50,9 @@ export function ShutterHero() {
 
         const hinge = document.createElement('div')
         hinge.className = 'shutter__hinge'
+
+        const wave = document.createElement('div')
+        wave.className = 'shutter__wave'
 
         const frontFace = document.createElement('div')
         frontFace.className = 'shutter__face shutter__face--front'
@@ -69,34 +73,36 @@ export function ShutterHero() {
         const shadow = document.createElement('div')
         shadow.className = 'shutter__shadow'
 
-        hinge.append(frontFace, backFace, specular, shadow)
+        wave.append(frontFace, backFace, specular, shadow)
+        hinge.appendChild(wave)
         slat.appendChild(hinge)
         slatsRoot.appendChild(slat)
-        slats.push({ hinge, shadow, specular, index: i })
+        slats.push({ hinge, wave, shadow, specular, index: i })
       }
 
       shutter.appendChild(slatsRoot)
       slatsRoot.style.transformOrigin = '50% 50%'
       shutter.classList.add('is-built')
 
-      const flipTween = gsap.to(slatsRoot, {
-        rotateX: 180,
-        ease: 'none',
+      const hinges = slats.map((slat) => slat.hinge)
+      const flipTween = gsap.timeline({
         scrollTrigger: {
           trigger: shutter,
           start: 'top top',
           end: 'bottom top',
-          scrub: 1,
+          scrub: 1.2,
         },
       })
+      flipTween.to(hinges, { rotateX: -78, duration: 0.35, stagger: 0.012, ease: 'power2.out' }, 0.5)
+      flipTween.to(hinges, { rotateX: 180, duration: 0.35, stagger: 0.012, ease: 'power2.inOut' }, 0.72)
 
       const wave = (normX: number, normY: number) => {
         const center = normY * (slatCount - 1)
-        slats.forEach(({ hinge, shadow, specular }, index) => {
+        slats.forEach(({ wave, shadow, specular }, index) => {
           const distance = Math.abs(index - center)
           const influence = Math.exp(-(distance * distance) / (2 * spread * spread))
           const angle = -maxAngle * influence
-          gsap.to(hinge, {
+          gsap.to(wave, {
             rotateX: angle,
             z: -14 * influence,
             duration: 0.32,
@@ -127,8 +133,8 @@ export function ShutterHero() {
       }
 
       const reset = () => {
-        slats.forEach(({ hinge, shadow, specular }) => {
-          gsap.to(hinge, {
+        slats.forEach(({ wave, shadow, specular }) => {
+          gsap.to(wave, {
             rotateX: 0,
             z: 0,
             duration: 0.62,
@@ -159,10 +165,10 @@ export function ShutterHero() {
       }
 
       const ripple = (centerIndex: number) => {
-        slats.forEach(({ hinge, shadow }, index) => {
+        slats.forEach(({ wave, shadow }, index) => {
           const distance = Math.abs(index - centerIndex)
           const delay = distance * 0.035
-          gsap.to(hinge, {
+          gsap.to(wave, {
             rotateX: -58,
             z: -8,
             duration: 0.26,
@@ -178,7 +184,7 @@ export function ShutterHero() {
             ease: 'power2.out',
             overwrite: 'auto',
           })
-          gsap.to(hinge, {
+          gsap.to(wave, {
             rotateX: 0,
             z: 0,
             duration: 0.68,
