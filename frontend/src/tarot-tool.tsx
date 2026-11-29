@@ -8,7 +8,7 @@ import {
   useState,
   type PointerEvent,
 } from 'react'
-import { ChevronLeft, ChevronRight, RotateCcw, Shuffle, Sparkles, Trash2, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Eye, RotateCcw, Shuffle, Sparkles, Trash2, X } from 'lucide-react'
 import { gsap } from 'gsap'
 import { createBoardItem, fetchTarotReading } from './api'
 import { SelectionMenu } from './selection-menu'
@@ -214,21 +214,24 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
   const layoutSpread = useCallback(() => {
     const count = drawnRef.current.length
     if (!count) return
-    const { radius, cardWidth } = metricsRef.current
-    const step = clamp(cardWidth / (radius * 1.25), 0.075, 0.22)
+    const { radius, cardWidth, width } = metricsRef.current
+    const factor = width < 560 ? 1.8 : 1.25
+    const maxStep = width < 560 ? 0.13 : 0.2
+    const step = clamp(cardWidth / (radius * factor), 0.06, maxStep)
     cardRefs.current.slice(0, count).forEach((element, index) => {
       if (!element) return
       const distance = index - focusRef.current.spread
       const angle = distance * step
+      const focused = Math.abs(distance) < 0.5
       gsap.set(element, {
         x: Math.sin(angle) * radius,
         y: Math.abs(distance) * 6,
-        z: (Math.cos(angle) - 1) * radius,
+        z: (Math.cos(angle) - 1) * radius + (focused ? 190 : 0),
         rotationY: (-angle * 180) / Math.PI,
         rotationZ: distance * 0.35,
-        scale: Math.max(0.74, 1 - Math.abs(distance) * 0.045),
+        scale: focused ? 1.12 : Math.max(0.74, 1 - Math.abs(distance) * 0.045),
         opacity: Math.abs(distance) > count / 2 + 1 ? 0 : 1,
-        zIndex: Math.round(200 - Math.abs(distance) * 10),
+        zIndex: Math.round(240 - Math.abs(distance) * 10),
         transformOrigin: '50% 50%',
         force3D: true,
       })
@@ -281,6 +284,27 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
       })
     },
     [layoutRail, layoutSpread],
+  )
+
+  const focusCard = useCallback(
+    (index: number) => {
+      if (phaseRef.current !== 'spread') return
+      const maximum = Math.max(0, drawnRef.current.length - 1)
+      const target = clamp(index, 0, maximum)
+      if (reducedMotion()) {
+        focusRef.current.spread = target
+        layoutSpread()
+        return
+      }
+      gsap.to(focusRef.current, {
+        spread: target,
+        duration: 0.4,
+        ease: 'power3.out',
+        overwrite: 'auto',
+        onUpdate: layoutSpread,
+      })
+    },
+    [layoutSpread],
   )
 
   useEffect(() => {
@@ -548,10 +572,20 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
   const toggleReveal = useCallback(
     (index: number) => {
       if (busyRef.current || !drawn[index]) return
+      setActiveCard(index)
+      focusCard(index)
+      if (revealed[index] && activeCard !== index) return
       setRevealed((current) => current.map((value, position) => (position === index ? !value : value)))
     },
-    [drawn],
+    [activeCard, drawn, focusCard, revealed],
   )
+
+  const revealAll = useCallback(() => {
+    if (busyRef.current || !drawn.some(Boolean)) return
+    setRevealed(drawn.map(Boolean))
+    setActiveCard(-1)
+    setNotice('Все карты открыты. Нажмите на карту, чтобы увидеть значение рядом с ней.')
+  }, [drawn])
 
   const pointerAngle = (index: number, clientX: number, clientY: number) => {
     const rect = cardRefs.current[index]?.getBoundingClientRect()
@@ -806,7 +840,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
         <div className="tarot-stage" ref={stageRef}>
           <div className="tarot-stage__meta">
             <span>{phase === 'deck' ? 'Колода · 22 аркана' : spread.label}</span>
-            <span>{phase === 'deck' ? 'Прокрутите или стрелки — колода едет по дуге' : 'Выберите карту и откройте её'}</span>
+            <span>{phase === 'deck' ? 'Прокрутите или стрелки — колода едет по дуге' : 'Откройте карту — значение появится рядом с ней'}</span>
           </div>
 
           <div className="tarot-rail" ref={railRef} aria-hidden="true">
@@ -842,7 +876,6 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                       suppressClickRef.current = false
                       return
                     }
-                    setActiveCard(index)
                     toggleReveal(index)
                   }}
                   aria-pressed={Boolean(item) && revealed[index]}
@@ -879,12 +912,30 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                       <span className="tarot-card-hint">{position.hint}</span>
                     )}
                   </span>
+                  {item && revealed[index] && activeCard === index && (
+                    <span className="tarot-card-meaning" role="note">
+                      <span className="tarot-card-meaning__label">
+                        {item.card.name} · {orientation}
+                      </span>
+                      <span className="tarot-card-meaning__copy">
+                        {localReading?.cards[index]?.text ?? `${cardMeaning(item.card, item.orientation)} ${item.card.question}`}
+                      </span>
+                    </span>
+                  )}
                 </button>
               )
             })}
           </div>
 
           <div className="tarot-stage__controls">
+            <button
+              type="button"
+              className="btn btn-quiet tarot-stage__reveal-all"
+              onClick={revealAll}
+              disabled={phase !== 'spread' || busy || !drawn.some(Boolean) || allRevealed}
+            >
+              <Eye size={16} aria-hidden="true" /> Открыть все
+            </button>
             <button
               type="button"
               className="tarot-stage__step"
