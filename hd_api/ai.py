@@ -355,6 +355,16 @@ def _call_provider(
         raise RuntimeError("AI response is not JSON") from exc
 
 
+def cached_ai_summary(portrait: dict[str, Any]) -> dict[str, Any] | None:
+    """Return an already generated summary without contacting the provider."""
+    try:
+        context = sanitize_context(portrait)
+        digest = context_hash(context, PROMPT_VERSION)
+    except RuntimeError:
+        return None
+    return _cached(digest)
+
+
 def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
     """Make exactly one LLM call and return a validated, cacheable summary."""
     config = provider_config()

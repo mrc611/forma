@@ -137,6 +137,19 @@ def test_fetch_ai_summary_calls_provider_once(monkeypatch, tmp_path):
     assert len(first["experiments"]) == 3
 
 
+def test_cached_ai_summary_never_calls_provider(monkeypatch, tmp_path):
+    monkeypatch.setenv("MISTRAL_API_KEY", "test-key")
+    monkeypatch.setenv("FORMA_AI_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(ai.httpx, "Client", _FakeClient)
+    _FakeClient.calls = 0
+    portrait = {"level": "extended", "missing": [], "sections": [], "themes": []}
+    summary = ai.fetch_ai_summary(portrait)
+
+    assert ai.cached_ai_summary(portrait) == summary
+    assert ai.cached_ai_summary(portrait) == summary
+    assert _FakeClient.calls == 1
+
+
 def test_cache_key_changes_with_versions(monkeypatch, tmp_path):
     monkeypatch.setenv("MISTRAL_API_KEY", "test-key")
     monkeypatch.setenv("FORMA_AI_CACHE_DIR", str(tmp_path))

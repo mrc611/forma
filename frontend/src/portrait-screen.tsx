@@ -649,6 +649,7 @@ export function PortraitDocument({
   const plan = result.order?.plan ?? 'free'
   const isFree = plan === 'free'
   const accuracy = accuracyOf(result)
+  const approximateHours = subject?.approximate_hours ?? 1
   const city = subject?.place_label
   const preview = portrait.free_preview
   const previewSections = [
@@ -828,7 +829,7 @@ export function PortraitDocument({
         {accuracy === 'approximate' && (
           <p className="portrait-note">
             <Info size={15} aria-hidden="true" /> Время указано приблизительно: показаны элементы,
-            одинаковые для окна ±1 час.
+            одинаковые для окна ±{approximateHours} {approximateHours === 1 ? 'час' : 'ч'}.
           </p>
         )}
       </header>

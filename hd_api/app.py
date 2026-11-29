@@ -1271,8 +1271,21 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="Портрет не найден.")
         from .pdf import build_portrait_pdf
 
+        plan = _effective_plan(request)
+        document_payload = _with_plan(payload, plan)
+        # Общий вывод живёт в кэше AI, а не в сохранённом портрете. Подложим
+        # уже готовый текст из кэша, чтобы PDF совпадал с кабинетом и не делал
+        # новый запрос к модели при скачивании.
+        if plan != "free" and not document_payload.get("ai_summary"):
+            from .ai import cached_ai_summary
+
+            portrait = document_payload.get("portrait")
+            if isinstance(portrait, dict):
+                summary = cached_ai_summary(portrait)
+                if summary is not None:
+                    document_payload["ai_summary"] = summary
         try:
-            document = build_portrait_pdf(_with_plan(payload, _effective_plan(request)))
+            document = build_portrait_pdf(document_payload)
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return Response(

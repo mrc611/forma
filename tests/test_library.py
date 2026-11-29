@@ -298,6 +298,43 @@ class AccountLibraryApiTests(unittest.TestCase):
 
         asyncio.run(flow())
 
+    def test_pdf_uses_cached_ai_summary_without_a_provider_call(self) -> None:
+        privileged = self.auth.ensure_user("markazhusin@gmail.com", "Tpmndf123")
+        session = self.auth.create_session(privileged.id)
+        payload = {
+            **PORTRAIT,
+            "reading": {"sections": [{"id": "type", "title": "Тип"}]},
+        }
+        summary = {
+            "lead": "Вместе",
+            "systems": [],
+            "synthesis": "Связь",
+            "experiments": ["Шаг"],
+        }
+
+        async def flow() -> None:
+            async with self.client(session) as client:
+                saved = await client.post(
+                    "/me/portraits",
+                    json={"portrait": payload, "consent": True, "consent_version": "1"},
+                )
+                self.assertEqual(saved.status_code, 201, saved.text)
+                portrait_id = saved.json()["portrait"]["id"]
+                with mock.patch.object(
+                    ai_module, "cached_ai_summary", return_value=summary
+                ) as cached, mock.patch(
+                    "hd_api.pdf.build_portrait_pdf", return_value=b"%PDF"
+                ) as render:
+                    response = await client.get(f"/me/portraits/{portrait_id}/pdf")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(cached.call_count, 1)
+                self.assertEqual(render.call_count, 1)
+                exported = render.call_args.args[0]
+                self.assertEqual(exported["ai_summary"], summary)
+                self.assertEqual(exported["order"]["plan"], "extended")
+
+        asyncio.run(flow())
+
     def test_save_list_pdf_and_delete_are_scoped_to_the_owner(self) -> None:
         async def flow() -> None:
             async with self.client(self.alice_session) as client:
