@@ -274,7 +274,10 @@ input {
 }
 
 .topnav a,
-.topnav button {
+.topnav button:not(.account-button):not(.topbar-cta) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: inherit;
   transition: color var(--motion) var(--ease);
 }
@@ -3318,6 +3321,9 @@ body.picker-open {
 
 .footer-nav a,
 .footer-nav button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: 14px;
   color: var(--pine-72);
   text-align: left;
