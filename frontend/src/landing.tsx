@@ -5,12 +5,16 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import { useGSAP } from '@gsap/react'
+import { gsap } from 'gsap'
 import { ArrowRight, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { ApiError, register } from './api'
 import { QuoteRotator } from './quote-rotator'
 import { PLANS } from './plans'
 import type { PortraitPlan, SessionUser } from './types'
 import { isValidEmail, normalizeEmail } from './validation'
+
+gsap.registerPlugin(useGSAP)
 
 const SYSTEMS = [
   {
@@ -35,6 +39,81 @@ const SYSTEMS = [
     note: 'Показывает механику решений: как вы устроены в действии и откуда берёте уверенность.',
   },
 ] as const
+
+const SCRAMBLE_CHARS: Record<(typeof SYSTEMS)[number]['id'], string> = {
+  numerology: '0123456789',
+  astro: '♈♉♊♋♌♍♎♏♐♑♒♓',
+  design: '△▽◇□○',
+}
+
+function SystemRow({ item, index }: { item: (typeof SYSTEMS)[number]; index: number }) {
+  const rowRef = useRef<HTMLLIElement>(null)
+  const titleRef = useRef<HTMLSpanElement>(null)
+  const tweenRef = useRef<gsap.core.Tween | null>(null)
+
+  useGSAP(
+    (_context, contextSafe) => {
+      const row = rowRef.current
+      const title = titleRef.current
+      if (!row || !title || !contextSafe) return
+      const original = item.title
+      const chars = SCRAMBLE_CHARS[item.id]
+      const restore = () => {
+        title.textContent = original
+      }
+      const play = contextSafe(() => {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+        tweenRef.current?.kill()
+        const state = { value: 0 }
+        tweenRef.current = gsap.to(state, {
+          value: 1,
+          duration: 0.38,
+          ease: 'power2.out',
+          onUpdate: () => {
+            const resolved = Math.floor(state.value * original.length)
+            title.textContent = original
+              .split('')
+              .map((char, position) => {
+                if (char === ' ' || position < resolved) return char
+                return chars[Math.floor(Math.random() * chars.length)] ?? char
+              })
+              .join('')
+          },
+          onComplete: restore,
+        })
+      })
+      const stop = contextSafe(() => {
+        tweenRef.current?.kill()
+        restore()
+      })
+
+      row.addEventListener('mouseenter', play)
+      row.addEventListener('mouseleave', stop)
+      return () => {
+        row.removeEventListener('mouseenter', play)
+        row.removeEventListener('mouseleave', stop)
+        tweenRef.current?.kill()
+        restore()
+      }
+    },
+    { scope: rowRef, dependencies: [item.id, item.title] },
+  )
+
+  return (
+    <li ref={rowRef} className="system-item">
+      <span className="system-index">0{index + 1}</span>
+      <div>
+        <h3 aria-label={item.title}>
+          <span ref={titleRef} aria-hidden="true">
+            {item.title}
+          </span>
+        </h3>
+        <p>{item.copy}</p>
+      </div>
+      <span className="system-kicker">{item.kicker}</span>
+    </li>
+  )
+}
 
 type PlateMetric = { label: string; value: string }
 
@@ -575,14 +654,7 @@ export function Landing({
         </div>
         <ol className="system-list" data-reveal>
           {SYSTEMS.map((item, index) => (
-            <li key={item.id} className="system-item">
-              <span className="system-index">0{index + 1}</span>
-              <div>
-                <h3>{item.title}</h3>
-                <p>{item.copy}</p>
-              </div>
-              <span className="system-kicker">{item.kicker}</span>
-            </li>
+            <SystemRow key={item.id} item={item} index={index} />
           ))}
         </ol>
       </section>

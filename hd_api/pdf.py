@@ -336,6 +336,8 @@ def _add_claims(story: list[Any], claims: list[Any], styles: dict[str, Paragraph
         if not isinstance(claim, dict) or not claim.get("text"):
             continue
         story.append(Paragraph(f"• {_text(claim['text'])}", styles["bullet"]))
+        if claim.get("explanation"):
+            story.append(Paragraph(_text(claim["explanation"]), styles["small"]))
 
 
 def _add_reading_entry(

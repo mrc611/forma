@@ -11,6 +11,7 @@ import {
   Save,
 } from 'lucide-react'
 import { downloadPortraitPdf, fetchAiSummary, savePortrait } from './api'
+import { TermHint, type TermKey } from './glossary'
 import { Bodygraph, NatalWheel } from './visualizations'
 import type {
   AiSummary,
@@ -79,6 +80,60 @@ const PLAN_LABELS: Record<string, string> = {
   extended: 'Расширенный',
 }
 
+const SOURCE_TERMS: Record<string, TermKey> = {
+  numerology: 'source_numerology',
+  astrology: 'source_astrology',
+  design: 'source_design',
+}
+
+const PASSPORT_TERMS: Record<string, TermKey> = {
+  Путь: 'life_path',
+  День: 'birthday_number',
+  'Личный год': 'personal_year',
+  Выражение: 'expression',
+  'Стремление души': 'soul_urge',
+  Личность: 'personality',
+  Солнце: 'sun',
+  Луна: 'moon',
+  Меркурий: 'mercury',
+  Венера: 'venus',
+  Марс: 'mars',
+  Асцендент: 'ascendant',
+  Тип: 'type',
+  Авторитет: 'authority',
+  Профиль: 'profile',
+  Определённость: 'definition',
+}
+
+const ROLE_TERMS: Record<string, TermKey> = {
+  life_path: 'life_path',
+  birthday_number: 'birthday_number',
+  personal_year: 'personal_year',
+  expression: 'expression',
+  soul_urge: 'soul_urge',
+  personality: 'personality',
+}
+
+function readingTerm(key?: string, role?: string): TermKey | null {
+  if (role && ROLE_TERMS[role]) return ROLE_TERMS[role]
+  if (!key) return null
+  if (key.startsWith('sun.')) return 'sun'
+  if (key.startsWith('moon.')) return 'moon'
+  if (key.startsWith('mercury.')) return 'mercury'
+  if (key.startsWith('venus.')) return 'venus'
+  if (key.startsWith('mars.')) return 'mars'
+  if (key.startsWith('type.')) return 'type'
+  if (key.startsWith('strategy.')) return 'strategy'
+  if (key.startsWith('authority.')) return 'authority'
+  if (key.startsWith('profile.')) return 'profile'
+  if (key.startsWith('definition.')) return 'definition'
+  if (key.startsWith('center.')) return 'centers'
+  if (key.startsWith('channel.')) return 'channels'
+  if (key.startsWith('gate.')) return 'gates'
+  if (key.startsWith('cross.')) return 'cross'
+  return null
+}
+
 function formatBirthDate(value?: string | null) {
   if (!value) return 'Дата не указана'
   const parts = value.split('-').map(Number)
@@ -113,9 +168,11 @@ function sourceLabel(system?: string) {
 }
 
 function SourceTag({ system, label }: { system?: string; label?: string }) {
+  const value = label || sourceLabel(system)
+  const term = system ? SOURCE_TERMS[system] : undefined
   return (
     <span className={'source-tag source-' + (system ?? 'neutral')}>
-      {label || sourceLabel(system)}
+      {term ? <TermHint term={term}>{value}</TermHint> : value}
     </span>
   )
 }
@@ -180,6 +237,7 @@ function ClaimList({ claims }: { claims: PortraitClaim[] }) {
         {claims.map((claim, index) => (
           <li key={(claim.key ?? claim.text.slice(0, 24)) + '-' + index}>
             <p>{claim.text}</p>
+            {claim.explanation && <p className="claim-explanation">{claim.explanation}</p>}
           </li>
         ))}
       </ul>
@@ -298,6 +356,8 @@ function Sphere({
 }
 
 type ReadingItem = {
+  key?: string
+  role?: string
   title: string
   summary: string
   strength: string
@@ -306,9 +366,10 @@ type ReadingItem = {
 }
 
 function ReadingEntry({ item }: { item: ReadingItem }) {
+  const term = readingTerm(item.key, item.role)
   return (
     <article className="reading-entry">
-      <h4>{item.title}</h4>
+      <h4>{term ? <TermHint term={term}>{item.title}</TermHint> : item.title}</h4>
       <p>{item.summary}</p>
       <p><strong>Сильная сторона.</strong> {item.strength}</p>
       <p><strong>Зона роста.</strong> {item.growth}</p>
@@ -510,19 +571,25 @@ function AstrologySystem({
       {angles && (
         <dl className="number-rows">
           {angles.ascendant?.formatted && (
-            <div><dt>Асцендент</dt><dd>{angles.ascendant.formatted}</dd></div>
+            <div>
+              <dt><TermHint term="ascendant">Асцендент</TermHint></dt>
+              <dd>{angles.ascendant.formatted}</dd>
+            </div>
           )}
           {angles.mc?.formatted && (
-            <div><dt>MC</dt><dd>{angles.mc.formatted}</dd></div>
+            <div><dt><TermHint term="mc">MC</TermHint></dt><dd>{angles.mc.formatted}</dd></div>
           )}
           {astrology.houses?.system && (
-            <div><dt>Дома</dt><dd>{astrology.houses.system === 'placidus' ? 'Плацидус' : 'Целые знаки'}</dd></div>
+            <div>
+              <dt><TermHint term="houses">Дома</TermHint></dt>
+              <dd>{astrology.houses.system === 'placidus' ? 'Плацидус' : 'Целые знаки'}</dd>
+            </div>
           )}
         </dl>
       )}
       {astrology.aspects.length > 0 && (
         <p className="fold-note">
-          Аспекты: {astrology.aspects.slice(0, 8).map((aspect) => aspect.aspect_name).join(' · ')}
+          <TermHint term="aspects">Аспекты</TermHint>: {astrology.aspects.slice(0, 8).map((aspect) => aspect.aspect_name).join(' · ')}
         </p>
       )}
       {reading.map((item) => <ReadingEntry item={item} key={item.key + item.body} />)}
@@ -553,10 +620,10 @@ function DesignSystem({
   return (
     <>
       <div className="design-facts">
-        <div><span>Тип</span><strong>{design.type ? (TYPE_LABELS[design.type] ?? design.type) : needsTime(range, 'type') ? 'Нужно время рождения' : '—'}</strong></div>
-        <div><span>Авторитет</span><strong>{design.authority_label_ru ?? (design.authority ? (AUTHORITY_LABELS[design.authority] ?? design.authority) : needsTime(range, 'authority') ? 'Нужно время рождения' : '—')}</strong></div>
-        <div><span>Профиль</span><strong>{design.profile ?? '—'}</strong></div>
-        <div><span>Определённость</span><strong>{design.definition ? (DEFINITION_LABELS[design.definition] ?? design.definition) : '—'}</strong></div>
+        <div><span><TermHint term="type">Тип</TermHint></span><strong>{design.type ? (TYPE_LABELS[design.type] ?? design.type) : needsTime(range, 'type') ? 'Нужно время рождения' : '—'}</strong></div>
+        <div><span><TermHint term="authority">Авторитет</TermHint></span><strong>{design.authority_label_ru ?? (design.authority ? (AUTHORITY_LABELS[design.authority] ?? design.authority) : needsTime(range, 'authority') ? 'Нужно время рождения' : '—')}</strong></div>
+        <div><span><TermHint term="profile">Профиль</TermHint></span><strong>{design.profile ?? '—'}</strong></div>
+        <div><span><TermHint term="definition">Определённость</TermHint></span><strong>{design.definition ? (DEFINITION_LABELS[design.definition] ?? design.definition) : '—'}</strong></div>
       </div>
       {design.partial && (
         <p className="fold-note is-warning">
@@ -574,7 +641,9 @@ function DesignSystem({
         <ul className="center-chips" aria-label="Центры">
           {Object.entries(centers).map(([center, state]) => (
             <li className={state === 'defined' ? 'is-defined' : ''} key={center}>
-              {CENTER_LABELS[center] ?? center}
+              <TermHint term={state === 'defined' ? 'defined_center' : 'open_center'}>
+                {CENTER_LABELS[center] ?? center}
+              </TermHint>
             </li>
           ))}
         </ul>
@@ -583,16 +652,19 @@ function DesignSystem({
         <section className="reading-chapter" key={section.id}>
           <h4>{section.title}</h4>
           <p className="reading-lead">{section.lead}</p>
-          {section.blocks.map((block: ReadingBlock, index: number) => (
-            <article className="reading-entry" key={block.key + '-' + index}>
-              <h5>{block.title}</h5>
-              <p>{block.body}</p>
-              {block.personal && <p className="reading-personal">{block.personal}</p>}
-              {block.practice && (
-                <p className="reading-practice"><strong>Практика.</strong> {block.practice}</p>
-              )}
-            </article>
-          ))}
+          {section.blocks.map((block: ReadingBlock, index: number) => {
+            const term = readingTerm(block.key)
+            return (
+              <article className="reading-entry" key={block.key + '-' + index}>
+                <h5>{term ? <TermHint term={term}>{block.title}</TermHint> : block.title}</h5>
+                <p>{block.body}</p>
+                {block.personal && <p className="reading-personal">{block.personal}</p>}
+                {block.practice && (
+                  <p className="reading-practice"><strong>Практика.</strong> {block.practice}</p>
+                )}
+              </article>
+            )
+          })}
         </section>
       ))}
       {details.length > 0 && (
@@ -600,18 +672,18 @@ function DesignSystem({
           <h4>Ворота и каналы</h4>
           <SourceLine systems={systemsOf(details)} />
           {([
-            ['gate', 'Ворота'],
-            ['channel', 'Каналы'],
-          ] as const).map(([kind, label]) => {
+            ['gate', 'Ворота', 'gates'],
+            ['channel', 'Каналы', 'channels'],
+          ] as const).map(([kind, label, term]) => {
             const items = details.filter((detail) => detail.kind === kind)
             if (!items.length) return null
             return (
               <section className="activation-group" key={kind}>
-                <h5>{label}</h5>
+                <h5><TermHint term={term}>{label}</TermHint></h5>
                 <dl className="activation-grid">
                   {items.map((detail) => (
                     <div className="activation-row" key={detail.key}>
-                      <dt>{detail.title}</dt>
+                      <dt><TermHint term={term}>{detail.title}</TermHint></dt>
                       <dd>
                         {detail.summary}
                         {detail.side_note && <span className="activation-note">{detail.side_note}</span>}
@@ -812,7 +884,11 @@ export function PortraitDocument({
           <dl className="passport-compact" aria-label="Паспорт портрета">
             {passport.map((row) => (
               <div className="passport-compact-row" key={row.label}>
-                <dt>{row.label}</dt>
+                <dt>
+                  {PASSPORT_TERMS[row.label]
+                    ? <TermHint term={PASSPORT_TERMS[row.label]}>{row.label}</TermHint>
+                    : row.label}
+                </dt>
                 <dd>{row.value}</dd>
               </div>
             ))}

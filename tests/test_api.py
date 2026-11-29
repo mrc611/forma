@@ -276,6 +276,9 @@ class ChartApiTests(unittest.TestCase):
             section_ids, ["essence", "strengths", "growth", "week"]
         )
         self.assertTrue(all(claim["system"] for claim in body["portrait"]["sections"][0]["claims"]))
+        self.assertTrue(
+            all(claim["explanation"] for claim in body["portrait"]["sections"][0]["claims"])
+        )
         for key in ("details", "themes", "numerology_reading", "natal_reading", "reading"):
             self.assertNotIn(key, body if key == "reading" else body["portrait"])
         self.assertEqual(body["subject"]["name"], "Иван")

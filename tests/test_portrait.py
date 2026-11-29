@@ -194,6 +194,16 @@ def test_portrait_is_deterministic_and_marks_sources() -> None:
     assert first["method"]["level"] == "extended"
 
 
+def test_claims_carry_ready_explanations() -> None:
+    portrait = build_portrait(numerology=_numerology(), natal=_natal(), chart=_chart())
+    for section_id in ("essence", "strengths", "growth", "week"):
+        section = next(item for item in portrait["sections"] if item["id"] == section_id)
+        assert section["claims"]
+        for claim in section["claims"]:
+            assert claim["explanation"] == CONTENT[claim["key"]].summary
+            assert claim["explanation"] not in ("", claim["text"])
+
+
 def test_portrait_limits_and_no_repeated_blocks_within_a_section() -> None:
     portrait = build_portrait(numerology=_numerology(), natal=_natal(), chart=_chart())
     sections = {section["id"]: section for section in portrait["sections"]}

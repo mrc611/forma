@@ -209,6 +209,7 @@ def _select_themes(
 def _claim(text: str, block: ContentBlock, field_name: str) -> dict[str, Any]:
     return {
         "text": f"{text.rstrip('.')} ({SYSTEM_LABELS_RU[block.system]}).",
+        "explanation": block.summary,
         "system": block.system,
         "system_label": SYSTEM_LABELS_RU[block.system],
         "key": block.key,

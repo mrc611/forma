@@ -166,6 +166,108 @@ input {
   border: 0;
 }
 
+.term-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.term-hint-trigger {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: help;
+}
+
+.term-hint-trigger svg {
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+
+.term-hint-trigger:hover svg,
+.term-hint-trigger:focus-visible svg,
+.term-hint.is-open .term-hint-trigger svg {
+  opacity: 1;
+  color: var(--signal-ink);
+}
+
+.term-hint-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  width: min(260px, 78vw);
+  padding: 10px 12px;
+  border: var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-soft);
+  color: var(--pine);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.55;
+  text-align: left;
+  text-transform: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 4px);
+  transition: opacity var(--motion) var(--ease-out),
+    transform var(--motion) var(--ease-out), visibility var(--motion);
+  pointer-events: none;
+}
+
+.term-hint-popover::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: var(--paper-raised);
+}
+
+.term-hint:hover .term-hint-popover,
+.term-hint:focus-within .term-hint-popover,
+.term-hint.is-open .term-hint-popover {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+@media (max-width: 640px) {
+  .term-hint-popover {
+    left: 0;
+    transform: translate(0, 4px);
+  }
+
+  .term-hint:hover .term-hint-popover,
+  .term-hint:focus-within .term-hint-popover,
+  .term-hint.is-open .term-hint-popover {
+    transform: translate(0, 0);
+  }
+
+  .term-hint-popover::after {
+    left: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .term-hint-popover {
+    transition: none;
+  }
+}
+
 .skip-link {
   position: fixed;
   top: -72px;
@@ -2163,6 +2265,11 @@ body.picker-open {
 .system-item h3 {
   font-size: clamp(20px, 4vw, 26px);
   margin-bottom: 6px;
+}
+
+.system-item h3 span {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
 }
 
 .system-item p {
@@ -6671,6 +6778,13 @@ body.picker-open {
   font-size: 15.5px;
   line-height: 1.72;
   color: var(--pine-72);
+}
+
+.claim-list .claim-explanation {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--pine-56);
 }
 
 .claim-connection {

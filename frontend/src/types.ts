@@ -163,6 +163,7 @@ export type Design = {
 
 export type PortraitClaim = {
   text: string
+  explanation?: string
   system?: string
   system_label?: string
   key?: string
