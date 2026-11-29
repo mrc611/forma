@@ -109,7 +109,7 @@ export function ShutterHero() {
           <p className="underlay-title">
             ПРОСТРАНСТВО ДЛЯ
             <br />
-            ПОНИМАНИЯ СЕБЯ
+            ЗНАКОМСТВА С СОБОЙ
           </p>
           <p className="underlay-foot">
             <span>Understand. Explore. Evolve.</span>
@@ -123,11 +123,11 @@ export function ShutterHero() {
             <span>Портрет · три системы</span>
           </p>
           <h1 className="art-title">FORMA</h1>
+          <p className="art-lead">
+            Исследуй свои особенности, замечай закономерности, формулируй мысли и
+            превращай понимание в действия.
+          </p>
           <p className="art-foot">
-            <span>
-              Исследуй свои особенности, замечай закономерности, формулируй мысли и
-              превращай понимание в действия.
-            </span>
             <span>Understand. Explore. Evolve.</span>
           </p>
         </div>

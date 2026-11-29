@@ -9323,6 +9323,24 @@ body.picker-open {
   font-size: clamp(2.2rem, 9.5vw, 6.5rem);
 }
 
+.art-lead {
+  margin: 0;
+  max-width: 30ch;
+  font-weight: 700;
+  font-size: clamp(1.35rem, 3.6vw, 2.35rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  position: relative;
+}
+
+.shutter__art--front .art-lead {
+  color: var(--pine);
+}
+
+.shutter__art--back .art-lead {
+  color: var(--paper);
+}
+
 .shutter__slats {
   position: absolute;
   inset: 0;
