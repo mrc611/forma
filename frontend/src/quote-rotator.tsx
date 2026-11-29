@@ -17,6 +17,7 @@ export function QuoteRotator({ quotes }: { quotes: Quote[] }) {
   const count = ordered.length
   const [index, setIndex] = useState(0)
   const [interacting, setInteracting] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [reduced, setReduced] = useState(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
@@ -32,13 +33,13 @@ export function QuoteRotator({ quotes }: { quotes: Quote[] }) {
   }, [])
 
   useEffect(() => {
-    if (interacting || reduced || count < 2) return
+    if (paused || interacting || reduced || count < 2) return
     const timer = window.setInterval(() => {
       if (document.hidden || document.body.classList.contains('sheet-open')) return
       setIndex((current) => (current + 1) % count)
     }, ROTATE_MS)
     return () => window.clearInterval(timer)
-  }, [count, index, interacting, reduced])
+  }, [count, index, interacting, paused, reduced])
 
   const quote = ordered[index % count]
   if (!quote) return null
@@ -132,6 +133,16 @@ export function QuoteRotator({ quotes }: { quotes: Quote[] }) {
           >
             <ArrowRight size={17} aria-hidden="true" />
           </button>
+          {!reduced && count > 1 && (
+            <button
+              className="quote-btn quote-toggle"
+              type="button"
+              onClick={() => setPaused((current) => !current)}
+              aria-pressed={paused}
+            >
+              {paused ? 'Продолжить' : 'Пауза'}
+            </button>
+          )}
         </div>
       </figcaption>
     </figure>

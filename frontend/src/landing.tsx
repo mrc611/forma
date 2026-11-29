@@ -472,6 +472,7 @@ export function Landing({
   }
 
   const start = () => onStart()
+  const startLabel = user ? 'Продолжить в кабинете' : 'Создать аккаунт'
 
   const updateIndicator = () => {
     const activeTab = tabRefs.current[active]
@@ -633,7 +634,7 @@ export function Landing({
           onClick={start}
           data-reveal
         >
-          Создать аккаунт и начать <ArrowRight size={18} aria-hidden="true" />
+          {user ? startLabel : 'Создать аккаунт и начать'} <ArrowRight size={18} aria-hidden="true" />
         </button>
       </section>
 
@@ -672,7 +673,7 @@ export function Landing({
       <section className="cta-band" aria-labelledby="cta-title" data-reveal>
         <h2 id="cta-title">Начните с одного разбора.</h2>
         <button className="btn btn-primary btn-lg" type="button" onClick={start}>
-          Создать аккаунт <ArrowRight size={18} aria-hidden="true" />
+          {startLabel} <ArrowRight size={18} aria-hidden="true" />
         </button>
       </section>
     </main>

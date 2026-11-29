@@ -460,6 +460,18 @@ export default function App() {
     if (order) navigate('payment')
   }, [])
 
+  const handlePaymentBack = useCallback(() => {
+    const order = readPendingOrder()
+    if (order?.draft) setDraft(order.draft)
+    if (order) {
+      storeSelectedPlan(order.plan)
+      clearPendingOrder()
+      setPendingOrder(null)
+    }
+    setCabinetSection('portrait')
+    navigate('kabinet')
+  }, [])
+
   const closeLogin = useCallback(
     () => goBack(baseRoute.current === 'home' ? '' : baseRoute.current),
     [],
@@ -580,7 +592,7 @@ export default function App() {
       <Payment
         order={pendingOrder}
         user={user}
-        onBack={goCabinet}
+        onBack={handlePaymentBack}
       />
     ) : (
       <Landing

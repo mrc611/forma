@@ -24,7 +24,10 @@ export function OrderFlow({
 }) {
   const [step, setStep] = useState<'data' | 'review'>('data')
   const [draft, setDraft] = useState<PortraitDraft | null>(initialDraft)
-  const [plan, setPlan] = useState<PortraitPlan>(() => readSelectedPlan() ?? 'free')
+  const privileged = entitlement === 'extended'
+  const [plan, setPlan] = useState<PortraitPlan>(() =>
+    privileged ? 'extended' : readSelectedPlan() ?? 'free',
+  )
   const [localError, setLocalError] = useState('')
 
   useEffect(() => {
@@ -40,9 +43,7 @@ export function OrderFlow({
     }
   }, [draft])
 
-  useEffect(() => {
-    if (entitlement === 'extended') setPlan('extended')
-  }, [entitlement])
+  const effectivePlan: PortraitPlan = privileged ? 'extended' : plan
 
   const review = (next: PortraitDraft) => {
     setDraft(next)
@@ -58,19 +59,19 @@ export function OrderFlow({
     if (!draft || busy) return
     setLocalError('')
     clearSelectedPlan()
-    const privileged = entitlement === 'extended' && plan === 'extended'
-    if (plan !== 'free' && !privileged) {
-      onCheckout(draft, plan)
+    if (effectivePlan !== 'free' && !privileged) {
+      onCheckout(draft, effectivePlan)
       return
     }
     try {
-      await onSubmit(draft, plan)
+      await onSubmit(draft, effectivePlan)
     } catch (cause) {
       setLocalError(cause instanceof Error ? cause.message : 'Не удалось начать расчёт.')
     }
   }
 
-  const selectedPlan = PLANS.find((item) => item.id === plan) ?? PLANS[0]
+  const selectedPlan = PLANS.find((item) => item.id === effectivePlan) ?? PLANS[0]
+  const availablePlans = privileged ? PLANS.filter((item) => item.id === 'extended') : PLANS
 
   return (
     <section className="order-flow">
@@ -173,7 +174,7 @@ export function OrderFlow({
           <fieldset className="plan-field">
             <legend>Выберите формат</legend>
             <div className="plan-choice" role="radiogroup" aria-label="Формат портрета">
-              {PLANS.map((item: Plan) => (
+              {availablePlans.map((item: Plan) => (
                 <label
                   key={item.id}
                   className={'plan-option' + (plan === item.id ? ' is-active' : '') + (item.featured ? ' is-featured' : '')}
@@ -182,7 +183,7 @@ export function OrderFlow({
                     type="radio"
                     name="plan"
                     value={item.id}
-                    checked={plan === item.id}
+                    checked={effectivePlan === item.id}
                     onChange={() => setPlan(item.id)}
                   />
                   <span className="plan-option-top">
@@ -205,13 +206,22 @@ export function OrderFlow({
               {busy ? (
                 <><LoaderCircle className="spin" size={18} aria-hidden="true" /> Считаем портрет…</>
               ) : (
-                <>{selectedPlan.id === 'free' ? 'Начать бесплатный расчёт' : 'Перейти к оплате'} <ArrowRight size={18} aria-hidden="true" /></>
+                <>
+                  {privileged
+                    ? 'Рассчитать портрет'
+                    : selectedPlan.id === 'free'
+                      ? 'Начать бесплатный расчёт'
+                      : 'Перейти к оплате'}{' '}
+                  <ArrowRight size={18} aria-hidden="true" />
+                </>
               )}
             </button>
             <p className="form-foot">
-              {selectedPlan.id === 'free'
-                ? 'Базовый расчёт бесплатный. Регистрация уже пройдена, данные сохранены в кабинете.'
-                : 'Оплата откроется на следующем шаге. До оплаты расчёт не запускается.'}
+              {privileged
+                ? 'Free Unlimited уже подключён: оплата не требуется.'
+                : selectedPlan.id === 'free'
+                  ? 'Базовый расчёт бесплатный. Регистрация уже пройдена, данные сохранены в кабинете.'
+                  : 'Оплата откроется на следующем шаге. До оплаты расчёт не запускается.'}
             </p>
           </div>
 

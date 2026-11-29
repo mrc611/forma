@@ -15,6 +15,42 @@ import type { SessionUser, StaffOverview } from './types'
 
 const STAFF_INVITE_KEY = 'forma.staff.invite'
 
+let fallbackInviteCode = ''
+
+function readInviteCode(): string {
+  const fromUrl = new URLSearchParams(window.location.search).get('invite')
+  if (fromUrl) return fromUrl
+  try {
+    return sessionStorage.getItem(STAFF_INVITE_KEY) ?? fallbackInviteCode
+  } catch {
+    return fallbackInviteCode
+  }
+}
+
+function saveInviteCode(code: string): boolean {
+  fallbackInviteCode = code
+  try {
+    sessionStorage.setItem(STAFF_INVITE_KEY, code)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function clearInviteCode(): void {
+  fallbackInviteCode = ''
+  try {
+    sessionStorage.removeItem(STAFF_INVITE_KEY)
+  } catch {
+    // Storage may be unavailable.
+  }
+  const url = new URL(window.location.href)
+  if (url.searchParams.has('invite')) {
+    url.searchParams.delete('invite')
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+  }
+}
+
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback
 }
@@ -56,14 +92,8 @@ export function Staff({
 
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get('invite')
-    if (code) {
-      try {
-        sessionStorage.setItem(STAFF_INVITE_KEY, code)
-      } catch {
-        // The link stays in the address bar if storage is unavailable.
-      }
-      window.history.replaceState(null, '', '/staff')
-    }
+    if (!code) return
+    if (saveInviteCode(code)) window.history.replaceState(null, '', '/staff')
   }, [])
 
   const refresh = useCallback(async () => {
@@ -85,12 +115,7 @@ export function Staff({
 
   useEffect(() => {
     if (!user || me?.is_staff || autoRedeemed.current) return
-    let code = ''
-    try {
-      code = sessionStorage.getItem(STAFF_INVITE_KEY) ?? ''
-    } catch {
-      return
-    }
+    const code = readInviteCode()
     if (!code) return
     autoRedeemed.current = true
     setBusy('redeem')
@@ -99,12 +124,12 @@ export function Staff({
         onUserChange?.(updated)
         setFreeUnlocked(true)
         setNotice('Free Unlimited подключён.')
-        sessionStorage.removeItem(STAFF_INVITE_KEY)
+        clearInviteCode()
         return refresh()
       })
       .catch((cause: unknown) => {
         setError(errorMessage(cause, 'Не удалось применить приглашение.'))
-        sessionStorage.removeItem(STAFF_INVITE_KEY)
+        clearInviteCode()
       })
       .finally(() => setBusy(null))
   }, [user, me?.is_staff, onUserChange, refresh])
@@ -115,14 +140,19 @@ export function Staff({
     onBack()
   }, [busy, freeUnlocked, me, onBack, user])
 
-  const run = async (key: string, task: () => Promise<void>, success: string) => {
+  const run = async (
+    key: string,
+    task: () => Promise<{ message: string; tone?: 'success' | 'error' } | void>,
+    success: string,
+  ) => {
     setBusy(key)
     setError('')
     setNotice('')
     try {
-      await task()
+      const outcome = await task()
       await refresh()
-      setNotice(success)
+      if (outcome?.tone === 'error') setError(outcome.message)
+      else setNotice(outcome?.message ?? success)
     } catch (cause) {
       setError(errorMessage(cause, 'Действие не выполнено.'))
     } finally {
@@ -131,12 +161,8 @@ export function Staff({
   }
 
   const login = () => {
-    try {
-      const code = new URLSearchParams(window.location.search).get('invite')
-      if (code) sessionStorage.setItem(STAFF_INVITE_KEY, code)
-    } catch {
-      // Login still works; the invite can be pasted after signing in.
-    }
+    const code = readInviteCode()
+    if (code) saveInviteCode(code)
     onLogin()
   }
 
@@ -354,11 +380,12 @@ export function Staff({
                   async () => {
                     const result = await staffSendInvite(inviteEmail.trim())
                     setLastInvite(result.url)
-                    setNotice(
-                      result.sent
+                    return {
+                      message: result.sent
                         ? 'Письмо с приглашением отправлено.'
-                        : `Ссылка создана. ${result.detail}`,
-                    )
+                        : `Письмо не отправлено. ${result.detail} Ссылка создана.`,
+                      tone: result.sent ? 'success' : 'error',
+                    }
                   },
                   'Приглашение подготовлено.',
                 )

@@ -465,6 +465,7 @@ export function AuthSheet({
                         key={index}
                         id={`auth-sms-code-${index}`}
                         className="sms-code-input"
+                        aria-label={`Цифра ${index + 1} из 4`}
                         type="text"
                         inputMode="numeric"
                         autoComplete={index === 0 ? 'one-time-code' : 'off'}

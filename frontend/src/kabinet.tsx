@@ -432,7 +432,14 @@ export function Kabinet({
               </button>
               {latestId && (
                 <>
-                  <button className="icon-button" type="button" onClick={() => void download({ id: latestId } as PortraitSummary)} aria-label="Скачать PDF">
+                  <button
+                    className="icon-button"
+                    type="button"
+                    onClick={() => void download({ id: latestId } as PortraitSummary)}
+                    disabled={rowBusy === latestId}
+                    aria-busy={rowBusy === latestId}
+                    aria-label="Скачать PDF"
+                  >
                     <Download size={18} aria-hidden="true" />
                   </button>
                   <button
@@ -478,7 +485,14 @@ export function Kabinet({
                   <small>{item.design_type ?? item.sun_sign ?? 'Портрет'}</small>
                 </button>
                 <div className="portrait-tools">
-                  <button className="icon-button" type="button" onClick={() => void download(item)} disabled={rowBusy === item.id} aria-label="Скачать PDF">
+                  <button
+                    className="icon-button"
+                    type="button"
+                    onClick={() => void download(item)}
+                    disabled={rowBusy === item.id}
+                    aria-busy={rowBusy === item.id}
+                    aria-label="Скачать PDF"
+                  >
                     <FileText size={17} aria-hidden="true" />
                   </button>
                   <button className="icon-button" type="button" onClick={() => void remove(item)} disabled={rowBusy === item.id} aria-label="Удалить портрет">
@@ -504,8 +518,8 @@ export function Kabinet({
 
   const onExploreKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     let next: 'matrix' | 'tarot' | null = null
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = exploreTool === 'matrix' ? 'tarot' : 'matrix'
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = exploreTool === 'matrix' ? 'tarot' : 'matrix'
+    if (event.key === 'ArrowRight') next = exploreTool === 'matrix' ? 'tarot' : 'matrix'
+    if (event.key === 'ArrowLeft') next = exploreTool === 'matrix' ? 'tarot' : 'matrix'
     if (event.key === 'Home') next = 'matrix'
     if (event.key === 'End') next = 'tarot'
     if (!next) return
@@ -523,7 +537,7 @@ export function Kabinet({
           основной портрет.
         </p>
       </div>
-      <div className="explore-switch" role="tablist" aria-label="Инструменты исследования" onKeyDown={onExploreKeyDown}>
+      <div className="explore-switch" role="tablist" aria-label="Инструменты исследования" aria-orientation="horizontal" onKeyDown={onExploreKeyDown}>
         <button
           type="button"
           id="kabinet-explore-tab-matrix"
@@ -793,8 +807,8 @@ export function Kabinet({
   const onSidebarKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const index = SIDEBAR_ITEMS.findIndex(item => item.id === activeSidebar)
     let nextIndex: number | null = null
-    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = (index + 1) % SIDEBAR_ITEMS.length
-    if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = (index - 1 + SIDEBAR_ITEMS.length) % SIDEBAR_ITEMS.length
+    if (event.key === 'ArrowDown') nextIndex = (index + 1) % SIDEBAR_ITEMS.length
+    if (event.key === 'ArrowUp') nextIndex = (index - 1 + SIDEBAR_ITEMS.length) % SIDEBAR_ITEMS.length
     if (event.key === 'Home') nextIndex = 0
     if (event.key === 'End') nextIndex = SIDEBAR_ITEMS.length - 1
     if (nextIndex === null) return
