@@ -8,7 +8,7 @@ import {
   useState,
   type PointerEvent,
 } from 'react'
-import { ChevronLeft, ChevronRight, Eye, RotateCcw, Shuffle, Sparkles, Trash2, X } from 'lucide-react'
+import { Eye, RotateCcw, Shuffle, Sparkles, Trash2, X } from 'lucide-react'
 import { gsap } from 'gsap'
 import { createBoardItem, fetchTarotReading } from './api'
 import { SelectionMenu } from './selection-menu'
@@ -42,7 +42,7 @@ type JournalEntry = {
 }
 
 type Spin = { x: number; y: number; z: number }
-type Focus = { rail: number; spread: number }
+type Focus = { rail: number }
 type Metrics = { width: number; height: number; cardWidth: number; radius: number }
 type DragState = {
   index: number
@@ -145,8 +145,8 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
   const [phase, setPhase] = useState<'deck' | 'spread'>('deck')
   const [dealing, setDealing] = useState(false)
   const [returning, setReturning] = useState(false)
-  const [readingOpen, setReadingOpen] = useState(false)
   const [activeCard, setActiveCard] = useState(0)
+  const activeCardRef = useRef(activeCard)
   const [shuffleRun, setShuffleRun] = useState(0)
 
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -158,7 +158,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
   const dealRefs = useRef<(HTMLSpanElement | null)[]>([])
   const tiltRefs = useRef<(HTMLSpanElement | null)[]>([])
   const timelineRef = useRef<gsap.core.Timeline | null>(null)
-  const focusRef = useRef<Focus>({ rail: (RAIL_COUNT - 1) / 2, spread: 1 })
+  const focusRef = useRef<Focus>({ rail: (RAIL_COUNT - 1) / 2 })
   const metricsRef = useRef<Metrics>({ width: 0, height: 0, cardWidth: 88, radius: 520 })
   const dragRef = useRef<DragState | null>(null)
   const suppressClickRef = useRef(false)
@@ -174,6 +174,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
   busyRef.current = dealing || returning
   phaseRef.current = phase
   drawnRef.current = drawn
+  activeCardRef.current = activeCard
 
   const spread = TAROT_SPREADS.find((item) => item.id === spreadId) ?? TAROT_SPREADS[1]
   const complete = drawn.length === spread.positions.length && drawn.every(Boolean)
@@ -213,25 +214,31 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
 
   const layoutSpread = useCallback(() => {
     const count = drawnRef.current.length
-    if (!count) return
-    const { radius, cardWidth, width } = metricsRef.current
-    const factor = width < 560 ? 1.8 : 1.25
-    const maxStep = width < 560 ? 0.13 : 0.2
-    const step = clamp(cardWidth / (radius * factor), 0.06, maxStep)
+    const spreadElement = spreadRef.current
+    if (!count || !spreadElement) return
+    const { width } = metricsRef.current
+    const compact = width < 560
+    const inset = compact ? 10 : 24
+    const gap = count > 5 ? (compact ? 2 : 6) : compact ? 6 : 12
+    const desired = compact ? 104 : width < 1000 ? 152 : 190
+    const available = Math.max(120, width - inset * 2 - gap * (count - 1))
+    const cardWidth = clamp(Math.min(desired, available / count), compact ? 30 : 44, desired)
+    spreadElement.style.setProperty('--spread-card', `${cardWidth}px`)
+    const total = cardWidth * count + gap * (count - 1)
+    const start = -total / 2 + cardWidth / 2
+    const active = activeCardRef.current
     cardRefs.current.slice(0, count).forEach((element, index) => {
       if (!element) return
-      const distance = index - focusRef.current.spread
-      const angle = distance * step
-      const focused = Math.abs(distance) < 0.5
+      const focused = active === index
       gsap.set(element, {
-        x: Math.sin(angle) * radius,
-        y: Math.abs(distance) * 6,
-        z: (Math.cos(angle) - 1) * radius + (focused ? 190 : 0),
-        rotationY: (-angle * 180) / Math.PI,
-        rotationZ: distance * 0.35,
-        scale: focused ? 1.12 : Math.max(0.74, 1 - Math.abs(distance) * 0.045),
-        opacity: Math.abs(distance) > count / 2 + 1 ? 0 : 1,
-        zIndex: Math.round(240 - Math.abs(distance) * 10),
+        x: start + index * (cardWidth + gap),
+        y: 0,
+        z: focused ? 30 : 0,
+        rotationY: 0,
+        rotationZ: 0,
+        scale: focused ? 1.02 : 1,
+        opacity: 1,
+        zIndex: focused ? 240 : 200 - index,
         transformOrigin: '50% 50%',
         force3D: true,
       })
@@ -243,7 +250,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
     if (!stage) return
     const width = stage.clientWidth
     const height = stage.clientHeight
-    const cardWidth = railCardRefs.current[0]?.offsetWidth || cardRefs.current[0]?.offsetWidth || 88
+    const cardWidth = railCardRefs.current[0]?.offsetWidth || 88
     metricsRef.current = { width, height, cardWidth, radius: Math.max(220, width * 0.64) }
     layoutRail()
     layoutSpread()
@@ -258,66 +265,9 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
     return () => observer.disconnect()
   }, [measure, spreadId, drawn.length])
 
-  const stepFocus = useCallback(
-    (amount: number) => {
-      const key = phaseRef.current === 'deck' ? 'rail' : 'spread'
-      const maximum = key === 'rail' ? RAIL_COUNT - 1 : Math.max(0, drawnRef.current.length - 1)
-      const target = clamp(focusRef.current[key] + amount, 0, maximum)
-      if (reducedMotion()) {
-        focusRef.current[key] = target
-        if (key === 'rail') layoutRail()
-        else {
-          layoutSpread()
-          setActiveCard(clamp(Math.round(target), 0, maximum))
-        }
-        return
-      }
-      gsap.to(focusRef.current, {
-        [key]: target,
-        duration: 0.45,
-        ease: 'power2.out',
-        overwrite: 'auto',
-        onUpdate: () => (key === 'rail' ? layoutRail() : layoutSpread()),
-        onComplete: () => {
-          if (key === 'spread') setActiveCard(clamp(Math.round(focusRef.current.spread), 0, maximum))
-        },
-      })
-    },
-    [layoutRail, layoutSpread],
-  )
-
-  const focusCard = useCallback(
-    (index: number) => {
-      if (phaseRef.current !== 'spread') return
-      const maximum = Math.max(0, drawnRef.current.length - 1)
-      const target = clamp(index, 0, maximum)
-      if (reducedMotion()) {
-        focusRef.current.spread = target
-        layoutSpread()
-        return
-      }
-      gsap.to(focusRef.current, {
-        spread: target,
-        duration: 0.4,
-        ease: 'power3.out',
-        overwrite: 'auto',
-        onUpdate: layoutSpread,
-      })
-    },
-    [layoutSpread],
-  )
-
-  useEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
-    const onWheel = (event: WheelEvent) => {
-      if (busyRef.current) return
-      event.preventDefault()
-      stepFocus(event.deltaY > 0 ? 0.65 : -0.65)
-    }
-    stage.addEventListener('wheel', onWheel, { passive: false })
-    return () => stage.removeEventListener('wheel', onWheel)
-  }, [stepFocus])
+  useLayoutEffect(() => {
+    layoutSpread()
+  }, [activeCard, layoutSpread])
 
   useEffect(() => {
     spins.forEach((spin, index) => {
@@ -332,15 +282,6 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
       })
     })
   }, [spins, drawn.length, shuffleRun])
-
-  useEffect(() => {
-    if (!readingOpen) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setReadingOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [readingOpen])
 
   useEffect(
     () => () => {
@@ -363,13 +304,12 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
       setAiReading(null)
       setAiError('')
       setNote('')
-      setReadingOpen(false)
       setPhase('deck')
       phaseRef.current = 'deck'
       setDealing(false)
       setReturning(false)
       setActiveCard(0)
-      focusRef.current = { rail: (RAIL_COUNT - 1) / 2, spread: Math.max(0, (next.positions.length - 1) / 2) }
+      focusRef.current = { rail: (RAIL_COUNT - 1) / 2 }
       setShuffleRun((run) => run + 1)
       if (railRef.current) gsap.set(railRef.current, { autoAlpha: 1 })
       if (spreadRef.current) gsap.set(spreadRef.current, { autoAlpha: 0 })
@@ -396,13 +336,11 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
     setAiReading(null)
     setAiError('')
     setNote('')
-    setReadingOpen(false)
     setPhase('deck')
     phaseRef.current = 'deck'
     setReturning(false)
     setDealing(true)
     setActiveCard(0)
-    focusRef.current = { ...focusRef.current, spread: Math.max(0, (spread.positions.length - 1) / 2) }
     setShuffleRun((run) => run + 1)
   }, [allowReversed, spread])
 
@@ -420,7 +358,7 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
       setDealing(false)
       setPhase('spread')
       phaseRef.current = 'spread'
-      setActiveCard(clamp(Math.round(focusRef.current.spread), 0, drawn.length - 1))
+      setActiveCard(0)
       gsap.to(rail, { autoAlpha: 0, duration: reducedMotion() ? 0 : 0.3, ease: 'power2.out' })
       setNotice('Карты сданы. Нажмите на карту, чтобы открыть её, или зажмите и поверните.')
     }
@@ -428,7 +366,6 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
     if (reducedMotion()) {
       gsap.set(focusRef.current, {
         rail: (RAIL_COUNT - 1) / 2,
-        spread: Math.max(0, (drawn.length - 1) / 2),
       })
       layoutRail()
       layoutSpread()
@@ -464,7 +401,6 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
       ease: 'power3.out',
       onUpdate: layoutRail,
     })
-    gsap.set(focusRef.current, { spread: Math.max(0, (drawn.length - 1) / 2) })
     layoutSpread()
     const dealStart = timeline.duration() - 0.12
 
@@ -502,7 +438,6 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
       pendingSpreadRef.current = nextId ?? null
       suppressClickRef.current = false
       dragRef.current = null
-      setReadingOpen(false)
       setReturning(true)
       setNotice('Карты возвращаются в колоду…')
     },
@@ -573,11 +508,10 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
     (index: number) => {
       if (busyRef.current || !drawn[index]) return
       setActiveCard(index)
-      focusCard(index)
       if (revealed[index] && activeCard !== index) return
       setRevealed((current) => current.map((value, position) => (position === index ? !value : value)))
     },
-    [activeCard, drawn, focusCard, revealed],
+    [activeCard, drawn, revealed],
   )
 
   const revealAll = useCallback(() => {
@@ -834,13 +768,130 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
                 </button>
               )}
             </div>
+            {allRevealed && localReading && !busy && (
+              <section
+                className="tarot-summary"
+                aria-label="Обобщение расклада"
+                data-board-source="tarot"
+                data-board-section="Обобщение"
+              >
+                <p className="eyebrow">Обобщение</p>
+                <h2>Что показал расклад</h2>
+                <p className="tarot-result-lead">{localReading.lead}</p>
+                <div className="tarot-reading-notes">
+                  <p><strong>Связи.</strong> {localReading.connections}</p>
+                  <p><strong>Напряжение.</strong> {localReading.tension}</p>
+                  <div>
+                    <strong>Вопросы к себе</strong>
+                    <ul>
+                      {localReading.questions.map((item) => <li key={item}>{item}</li>)}
+                    </ul>
+                  </div>
+                  <p className="tarot-practice">{localReading.practice}</p>
+                </div>
+
+                <details className="tarot-summary__details">
+                  <summary>Дополнительный взгляд и дневник</summary>
+                  <div className="tarot-ai">
+                    <label className="tarot-toggle" htmlFor={shareId}>
+                      <input
+                        id={shareId}
+                        type="checkbox"
+                        checked={shareQuestion}
+                        onChange={(event) => setShareQuestion(event.target.checked)}
+                      />
+                      <span>Передать формулировку вопроса модели (по умолчанию выключено)</span>
+                    </label>
+                    <button className="btn btn-quiet" type="button" onClick={() => void requestAi()} disabled={aiBusy}>
+                      <Sparkles size={16} aria-hidden="true" />
+                      {aiBusy ? 'Собираем взгляд…' : aiReading ? 'Обновить взгляд' : 'Дополнительный взгляд'}
+                    </button>
+                    <p className="tarot-privacy">
+                      Модель получает только тему, выпавшие карты и — если вы включили переключатель —
+                      вопрос без email, телефона и ссылок. Один запрос, без имени и данных аккаунта.
+                    </p>
+                    {aiError && <p className="field-error" role="alert">{aiError}</p>}
+                    {aiReading && (
+                      <div className="tarot-ai-reading" key={aiReading.lead} data-board-section="Дополнительный взгляд">
+                        <p className="tarot-result-lead">{aiReading.lead}</p>
+                        <div className="tarot-reading-grid">
+                          {aiReading.cards.map((card) => (
+                            <article className="tarot-reading-card" key={card.position}>
+                              <span className="tarot-card-index">{card.position}</span>
+                              <p>{card.text}</p>
+                            </article>
+                          ))}
+                        </div>
+                        <div className="tarot-reading-notes">
+                          <p><strong>Связи.</strong> {aiReading.connections}</p>
+                          <p><strong>Напряжение.</strong> {aiReading.tension}</p>
+                          <div>
+                            <strong>Вопросы к себе</strong>
+                            <ul>
+                              {aiReading.questions.map((item) => <li key={item}>{item}</li>)}
+                            </ul>
+                          </div>
+                          <p className="tarot-practice">{aiReading.practice}</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="tarot-journal-save">
+                    <label htmlFor={noteId}>Заметка к раскладу</label>
+                    <textarea
+                      id={noteId}
+                      className="tarot-question"
+                      rows={2}
+                      maxLength={500}
+                      placeholder="Что откликнулось? Что хочется проверить позже?"
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                    <button className="btn btn-quiet" type="button" onClick={saveEntry}>
+                      Сохранить в дневник
+                    </button>
+                  </div>
+
+                  {journal.length > 0 && (
+                    <details className="tarot-journal">
+                      <summary>Дневник раскладов · {journal.length}</summary>
+                      <p className="tarot-privacy">Хранится только в этом браузере, не отправляется на сервер.</p>
+                      <ol>
+                        {journal.map((entry) => (
+                          <li key={entry.id}>
+                            <div className="tarot-journal-head">
+                              <strong>{entry.topic} · {entry.spread}</strong>
+                              <span>{formatSaved(entry.saved_at)}</span>
+                              <button
+                                type="button"
+                                className="tarot-journal-delete"
+                                aria-label={`Удалить расклад от ${formatSaved(entry.saved_at)}`}
+                                onClick={() => removeEntry(entry.id)}
+                              >
+                                <Trash2 size={15} aria-hidden="true" />
+                              </button>
+                            </div>
+                            {entry.question && <p className="tarot-journal-question">Вопрос: {entry.question}</p>}
+                            <p className="tarot-journal-cards">
+                              {entry.cards.map((item) => `${item.card.name} (${item.position})`).join(' · ')}
+                            </p>
+                            {entry.note && <p className="tarot-journal-note">Заметка: {entry.note}</p>}
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  )}
+                </details>
+              </section>
+            )}
           </div>
         </aside>
 
         <div className="tarot-stage" ref={stageRef}>
           <div className="tarot-stage__meta">
             <span>{phase === 'deck' ? 'Колода · 22 аркана' : spread.label}</span>
-            <span>{phase === 'deck' ? 'Прокрутите или стрелки — колода едет по дуге' : 'Откройте карту — значение появится рядом с ней'}</span>
+            <span>{phase === 'deck' ? 'Колода из 22 старших арканов' : 'Все карты в одном ряду — откройте нужную'}</span>
           </div>
 
           <div className="tarot-rail" ref={railRef} aria-hidden="true">
@@ -936,175 +987,11 @@ export function TarotTool({ user, onClose }: { user: SessionUser; onClose: () =>
             >
               <Eye size={16} aria-hidden="true" /> Открыть все
             </button>
-            <button
-              type="button"
-              className="tarot-stage__step"
-              aria-label="Предыдущая карта"
-              disabled={busy}
-              onClick={() => stepFocus(-1)}
-            >
-              <ChevronLeft size={20} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline"
-              disabled={phase !== 'spread' || busy || !drawn[activeCard]}
-              onClick={() => toggleReveal(activeCard)}
-            >
-              {revealed[activeCard] ? 'Закрыть карту' : 'Открыть карту'}
-            </button>
-            <button
-              type="button"
-              className="tarot-stage__step"
-              aria-label="Следующая карта"
-              disabled={busy}
-              onClick={() => stepFocus(1)}
-            >
-              <ChevronRight size={20} aria-hidden="true" />
-            </button>
           </div>
 
           {notice && <p className="tarot-notice" role="status">{notice}</p>}
-          {allRevealed && !busy && (
-            <button className="btn btn-primary tarot-stage__read" type="button" onClick={() => setReadingOpen(true)}>
-              Прочитать расклад
-            </button>
-          )}
         </div>
       </div>
-
-      {readingOpen && allRevealed && localReading && (
-        <section className="tarot-reading-sheet" aria-label="Разбор расклада">
-          <div className="tarot-reading-sheet__head">
-            <div>
-              <p className="eyebrow">Разбор</p>
-              <h2>Что показал расклад</h2>
-            </div>
-            <button
-              type="button"
-              className="tarot-sheet-close"
-              aria-label="Закрыть разбор"
-              onClick={() => setReadingOpen(false)}
-            >
-              <X size={20} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="tarot-reading-sheet__body" data-board-source="tarot" data-board-section="Расклад">
-            <p className="tarot-result-lead">{localReading.lead}</p>
-            <div className="tarot-reading-grid">
-              {localReading.cards.map((card) => (
-                <article className="tarot-reading-card" key={card.position}>
-                  <span className="tarot-card-index">{card.position}</span>
-                  <p>{card.text}</p>
-                </article>
-              ))}
-            </div>
-            <div className="tarot-reading-notes">
-              <p><strong>Связи.</strong> {localReading.connections}</p>
-              <p><strong>Напряжение.</strong> {localReading.tension}</p>
-              <div>
-                <strong>Вопросы к себе</strong>
-                <ul>
-                  {localReading.questions.map((item) => <li key={item}>{item}</li>)}
-                </ul>
-              </div>
-              <p className="tarot-practice">{localReading.practice}</p>
-            </div>
-
-            <div className="tarot-ai">
-              <label className="tarot-toggle" htmlFor={shareId}>
-                <input
-                  id={shareId}
-                  type="checkbox"
-                  checked={shareQuestion}
-                  onChange={(event) => setShareQuestion(event.target.checked)}
-                />
-                <span>Передать формулировку вопроса модели (по умолчанию выключено)</span>
-              </label>
-              <button className="btn btn-quiet" type="button" onClick={() => void requestAi()} disabled={aiBusy}>
-                <Sparkles size={16} aria-hidden="true" />
-                {aiBusy ? 'Собираем взгляд…' : aiReading ? 'Обновить взгляд' : 'Дополнительный взгляд'}
-              </button>
-              <p className="tarot-privacy">
-                Модель получает только тему, выпавшие карты и — если вы включили переключатель —
-                вопрос без email, телефона и ссылок. Один запрос, без имени и данных аккаунта.
-              </p>
-              {aiError && <p className="field-error" role="alert">{aiError}</p>}
-              {aiReading && (
-                <div className="tarot-ai-reading" key={aiReading.lead} data-board-section="Дополнительный взгляд">
-                  <p className="tarot-result-lead">{aiReading.lead}</p>
-                  <div className="tarot-reading-grid">
-                    {aiReading.cards.map((card) => (
-                      <article className="tarot-reading-card" key={card.position}>
-                        <span className="tarot-card-index">{card.position}</span>
-                        <p>{card.text}</p>
-                      </article>
-                    ))}
-                  </div>
-                  <div className="tarot-reading-notes">
-                    <p><strong>Связи.</strong> {aiReading.connections}</p>
-                    <p><strong>Напряжение.</strong> {aiReading.tension}</p>
-                    <div>
-                      <strong>Вопросы к себе</strong>
-                      <ul>
-                        {aiReading.questions.map((item) => <li key={item}>{item}</li>)}
-                      </ul>
-                    </div>
-                    <p className="tarot-practice">{aiReading.practice}</p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="tarot-journal-save">
-              <label htmlFor={noteId}>Заметка к раскладу</label>
-              <textarea
-                id={noteId}
-                className="tarot-question"
-                rows={2}
-                maxLength={500}
-                placeholder="Что откликнулось? Что хочется проверить позже?"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <button className="btn btn-quiet" type="button" onClick={saveEntry}>
-                Сохранить в дневник
-              </button>
-            </div>
-
-            {journal.length > 0 && (
-              <details className="tarot-journal">
-                <summary>Дневник раскладов · {journal.length}</summary>
-                <p className="tarot-privacy">Хранится только в этом браузере, не отправляется на сервер.</p>
-                <ol>
-                  {journal.map((entry) => (
-                    <li key={entry.id}>
-                      <div className="tarot-journal-head">
-                        <strong>{entry.topic} · {entry.spread}</strong>
-                        <span>{formatSaved(entry.saved_at)}</span>
-                        <button
-                          type="button"
-                          className="tarot-journal-delete"
-                          aria-label={`Удалить расклад от ${formatSaved(entry.saved_at)}`}
-                          onClick={() => removeEntry(entry.id)}
-                        >
-                          <Trash2 size={15} aria-hidden="true" />
-                        </button>
-                      </div>
-                      {entry.question && <p className="tarot-journal-question">Вопрос: {entry.question}</p>}
-                      <p className="tarot-journal-cards">
-                        {entry.cards.map((item) => `${item.card.name} (${item.position})`).join(' · ')}
-                      </p>
-                      {entry.note && <p className="tarot-journal-note">Заметка: {entry.note}</p>}
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            )}
-          </div>
-        </section>
-      )}
 
       <SelectionMenu onSave={saveToBoard} />
     </section>
