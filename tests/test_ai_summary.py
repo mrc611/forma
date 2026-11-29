@@ -159,3 +159,21 @@ def test_cache_key_changes_with_versions(monkeypatch, tmp_path):
     ai.fetch_ai_summary({**base, "calc_version": "1.1.0", "content_version": "1.1.0"})
     ai.fetch_ai_summary({**base, "calc_version": "1.2.0", "content_version": "1.1.0"})
     assert _FakeClient.calls == 2
+
+
+def test_summary_key_tracks_content_not_provider(monkeypatch):
+    monkeypatch.setenv("MISTRAL_API_KEY", "test-key")
+    base = {"level": "extended", "missing": [], "sections": [], "themes": []}
+    key = ai.summary_key(base)
+
+    monkeypatch.setenv("MISTRAL_API_KEY", "another-key")
+    monkeypatch.setenv("HD_AI_MODEL", "another/model")
+    assert ai.summary_key(base) == key
+
+    changed = {
+        **base,
+        "sections": [
+            {"title": "Суть", "claims": [{"system_label": "числа", "text": "Новый текст"}]}
+        ],
+    }
+    assert ai.summary_key(changed) != key

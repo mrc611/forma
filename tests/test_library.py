@@ -267,10 +267,101 @@ class AccountLibraryApiTests(unittest.TestCase):
                 self.assertEqual(first.status_code, 200, first.text)
                 self.assertEqual(second.status_code, 200, second.text)
                 self.assertEqual(first.json()["summary"], summary)
-                self.assertEqual(fetch.call_count, 2)
+                self.assertEqual(second.json()["summary"], summary)
+                # The conclusion is now saved with the portrait, so a second
+                # open reuses it without another provider call.
+                self.assertEqual(fetch.call_count, 1)
                 context = fetch.call_args_list[0].args[0]
                 self.assertEqual(context["level"], "extended")
                 self.assertNotIn("subject", context)
+                full = await client.get(f"/me/portraits/{portrait_id}")
+                self.assertEqual(full.status_code, 200, full.text)
+                self.assertEqual(full.json()["ai_summary"], summary)
+
+        asyncio.run(flow())
+
+    def test_saved_ai_summary_survives_unchanged_save_but_not_changed_data(self) -> None:
+        privileged = self.auth.ensure_user("markazhusin@gmail.com", "Tpmndf123")
+        session = self.auth.create_session(privileged.id)
+        payload = {
+            **PORTRAIT,
+            "reading": {"sections": [{"id": "type", "title": "Тип"}]},
+        }
+        summary = {
+            "lead": "Вместе",
+            "systems": [],
+            "synthesis": "Связь",
+            "experiments": ["Шаг"],
+        }
+
+        async def flow() -> None:
+            async with self.client(session) as client:
+                saved = await client.post(
+                    "/me/portraits",
+                    json={"portrait": payload, "consent": True, "consent_version": "1"},
+                )
+                self.assertEqual(saved.status_code, 201, saved.text)
+                portrait_id = saved.json()["portrait"]["id"]
+
+                with mock.patch.object(
+                    ai_module, "fetch_ai_summary", return_value=summary
+                ) as fetch:
+                    generated = await client.post(
+                        "/portraits/ai-summary", json={"portrait_id": portrait_id}
+                    )
+                    self.assertEqual(generated.status_code, 200, generated.text)
+                    await client.post(
+                        "/me/portraits",
+                        json={
+                            "portrait": payload,
+                            "consent": True,
+                            "consent_version": "1",
+                            "replace_id": portrait_id,
+                        },
+                    )
+                    reused = await client.post(
+                        "/portraits/ai-summary", json={"portrait_id": portrait_id}
+                    )
+                self.assertEqual(fetch.call_count, 1)
+                self.assertEqual(reused.json()["summary"], summary)
+                full = await client.get(f"/me/portraits/{portrait_id}")
+                self.assertEqual(full.json()["ai_summary"], summary)
+
+                changed = {
+                    **payload,
+                    "portrait": {
+                        **payload["portrait"],
+                        "sections": [
+                            {
+                                "id": "essence",
+                                "title": "Суть",
+                                "claims": [{"text": "Совершенно другая формулировка."}],
+                            }
+                        ],
+                    },
+                }
+                await client.post(
+                    "/me/portraits",
+                    json={
+                        "portrait": changed,
+                        "consent": True,
+                        "consent_version": "1",
+                        "replace_id": portrait_id,
+                    },
+                )
+                stale = await client.get(f"/me/portraits/{portrait_id}")
+                self.assertNotIn("ai_summary", stale.json())
+
+                with mock.patch.object(
+                    ai_module, "fetch_ai_summary", return_value=summary
+                ) as fetch:
+                    regenerated = await client.post(
+                        "/portraits/ai-summary", json={"portrait_id": portrait_id}
+                    )
+                self.assertEqual(fetch.call_count, 1)
+                self.assertEqual(regenerated.json()["summary"], summary)
+                full = await client.get(f"/me/portraits/{portrait_id}")
+                self.assertEqual(full.json()["ai_summary"], summary)
 
         asyncio.run(flow())
 

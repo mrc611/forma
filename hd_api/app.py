@@ -1091,22 +1091,37 @@ def create_app() -> FastAPI:
     @app.post("/portraits/ai-summary")
     def ai_summary(body: AiSummaryRequest, request: Request) -> dict[str, object]:
         """One shared conclusion, built only from a portrait saved for this account."""
-        from .ai import fetch_ai_summary
+        from .ai import fetch_ai_summary, summary_key, valid_stored_summary
 
         user = _current_user(request)
         if _effective_plan(request) == "free":
             raise HTTPException(status_code=403, detail="Общий вывод доступен в полном портрете.")
-        stored = _library().get(user.id, body.portrait_id)
+        library = _library()
+        stored = library.get(user.id, body.portrait_id)
         if stored is None:
             raise HTTPException(status_code=404, detail="Портрет не найден.")
         context = stored.get("portrait")
         if not isinstance(context, dict):
             raise HTTPException(status_code=422, detail="Портрет не содержит данных для вывода.")
+        # An unchanged portrait keeps its already generated conclusion across
+        # restarts, so opening it never triggers another provider request.
+        reused = valid_stored_summary(context, stored)
+        if reused is not None:
+            return {"summary": reused}
         try:
-            return {"summary": fetch_ai_summary(context)}
+            summary = fetch_ai_summary(context)
         except Exception:
             logger.exception("AI summary failed")
             raise HTTPException(status_code=503, detail="Общий вывод временно недоступен") from None
+        try:
+            stored["ai_summary"] = summary
+            stored["ai_summary_key"] = summary_key(context)
+            library.replace(user.id, body.portrait_id, stored)
+        except Exception:
+            # The provider call already succeeded: return its result even if the
+            # encrypted portrait row could not be updated right now.
+            logger.exception("Could not persist AI summary")
+        return {"summary": summary}
 
     @app.post("/tarot/reading")
     def tarot_reading(body: TarotReadingRequest, request: Request) -> dict[str, object]:
@@ -1554,13 +1569,28 @@ def create_app() -> FastAPI:
                 status_code=400, detail="Для хранения портрета в кабинете нужно согласие."
             )
         plan = _effective_plan(request)
+        library = _library()
+        from .ai import valid_stored_summary
+        from .auth import user_entitlement
+        from .library import PortraitLimitError
+
         stored = _with_plan(dict(body.portrait), plan)
+        # The conclusion and its fingerprint are server-owned. Drop anything the
+        # client sent, then carry over the saved conclusion only if the new
+        # portrait data is still the one it was generated from.
+        stored.pop("ai_summary", None)
+        stored.pop("ai_summary_key", None)
+        portrait_data = stored.get("portrait")
+        if isinstance(portrait_data, dict) and body.replace_id:
+            previous = library.get(user.id, body.replace_id)
+            if previous is not None:
+                reused = valid_stored_summary(portrait_data, previous)
+                if reused is not None:
+                    stored["ai_summary"] = reused
+                    stored["ai_summary_key"] = previous["ai_summary_key"]
         order = dict(stored.get("order") or {})
         order.setdefault("created_at", datetime.now(UTC).isoformat())
         stored["order"] = order
-        library = _library()
-        from .auth import user_entitlement
-        from .library import PortraitLimitError
 
         try:
             if body.replace_id:
@@ -1598,9 +1628,9 @@ def create_app() -> FastAPI:
 
         plan = _effective_plan(request)
         document_payload = _with_plan(payload, plan)
-        # Общий вывод живёт в кэше AI, а не в сохранённом портрете. Подложим
-        # уже готовый текст из кэша, чтобы PDF совпадал с кабинетом и не делал
-        # новый запрос к модели при скачивании.
+        # Новые портреты хранят общий вывод вместе с данными. Для старых записей
+        # подложим готовый текст из файлового кэша, чтобы PDF совпадал с
+        # кабинетом и не делал новый запрос к модели при скачивании.
         if plan != "free" and not document_payload.get("ai_summary"):
             from .ai import cached_ai_summary
 

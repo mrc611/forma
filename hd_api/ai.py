@@ -365,6 +365,35 @@ def cached_ai_summary(portrait: dict[str, Any]) -> dict[str, Any] | None:
     return _cached(digest)
 
 
+def summary_key(portrait: dict[str, Any]) -> str:
+    """Fingerprint of AI-relevant portrait data, independent of provider config.
+
+    Unlike context_hash(), this key deliberately excludes provider/model so a
+    service restart with a different provider does not invalidate a conclusion
+    that was already generated from unchanged portrait content.
+    """
+    context = sanitize_context(portrait)
+    payload = json.dumps(
+        [PROMPT_VERSION, context],
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def valid_stored_summary(
+    portrait: dict[str, Any], payload: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Return a stored summary only when it belongs to this exact portrait data."""
+    summary = payload.get("ai_summary")
+    if not _valid(summary):
+        return None
+    if payload.get("ai_summary_key") != summary_key(portrait):
+        return None
+    return summary
+
+
 def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
     """Make exactly one LLM call and return a validated, cacheable summary."""
     config = provider_config()
