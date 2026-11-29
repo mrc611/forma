@@ -62,21 +62,33 @@ export function ShutterHero() {
       shutter.classList.add('is-built')
 
       const hinges = Array.from(slatsRoot.querySelectorAll<HTMLElement>('.shutter__hinge'))
+      const heroSection = shutter.closest<HTMLElement>('.shutter-hero') ?? shutter
       const flipTween = gsap.timeline({
         scrollTrigger: {
-          trigger: shutter,
+          trigger: heroSection,
           start: 'top top',
-          end: 'bottom top',
+          end: '+=150%',
           scrub: 1.2,
+          pin: heroSection,
+          pinSpacing: true,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
         },
       })
       flipTween.to(hinges, { rotateX: -78, duration: 0.42, stagger: 0.012, ease: 'power2.inOut' }, 0)
       flipTween.to(hinges, { rotateX: 180, duration: 0.34, stagger: 0.012, ease: 'power2.inOut' }, 0.68)
 
+      let disposed = false
+      void document.fonts.ready.then(() => {
+        if (!disposed) ScrollTrigger.refresh()
+      })
+
       window.addEventListener('resize', resize)
 
       return () => {
+        disposed = true
         window.removeEventListener('resize', resize)
+        flipTween.scrollTrigger?.kill()
         flipTween.kill()
         slatsRoot.remove()
         shutter.classList.remove('is-built')
