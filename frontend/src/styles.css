@@ -40,6 +40,7 @@
   --tabbar-h: 68px;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --motion: 200ms;
@@ -2888,6 +2889,11 @@ body.picker-open {
   resize: vertical;
 }
 
+.tarot-question:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .tarot-counter {
   display: inline-block;
   margin-top: 6px;
@@ -3030,6 +3036,20 @@ body.picker-open {
   will-change: transform, opacity;
 }
 
+.tarot-table.is-returning .tarot-card {
+  z-index: 3;
+  pointer-events: none;
+}
+
+.tarot-table.is-returning .tarot-card-deal {
+  animation: tarot-card-return var(--fly-duration) var(--ease-in) var(--fly-delay) both;
+  will-change: transform, opacity;
+}
+
+.tarot-table.is-returning .tarot-card.is-revealed .tarot-card-inner {
+  transform: rotateY(0deg);
+}
+
 .tarot-face {
   position: absolute;
   inset: 0;
@@ -3138,6 +3158,10 @@ body.picker-open {
   animation: tarot-deck-shuffle 900ms var(--ease-in-out) var(--delay) both;
 }
 
+.tarot-deck-stack.is-receiving {
+  animation: tarot-deck-fade 240ms var(--ease-out) both;
+}
+
 .tarot-deck-stack.is-settling {
   opacity: 0;
   transform: translateY(8px) scale(0.98);
@@ -3160,6 +3184,22 @@ body.picker-open {
   100% {
     opacity: 1;
     transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes tarot-card-return {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(var(--fly-mid-x), var(--fly-mid-y), 80px)
+      rotate(var(--fly-rotation)) scale(0.82);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--fly-x), var(--fly-y), 0) rotate(var(--fly-rotation)) scale(0.56);
   }
 }
 
@@ -3398,6 +3438,14 @@ body.picker-open {
     animation: tarot-fade-in 160ms var(--ease-out) both !important;
   }
 
+  .tarot-table.is-returning .tarot-card-deal {
+    animation: tarot-fade-out 160ms var(--ease-in) both !important;
+  }
+
+  .tarot-deck-stack.is-receiving {
+    animation: none !important;
+  }
+
   .tarot-deck-stack.is-shuffling .tarot-deck-card {
     animation-name: tarot-deck-fade !important;
     animation-duration: 160ms !important;
@@ -3415,6 +3463,15 @@ body.picker-open {
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes tarot-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 

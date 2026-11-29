@@ -46,6 +46,10 @@ const SHUFFLE_LEAD_MS = 520
 const DEAL_STEP_MS = 90
 const DEAL_DURATION_MS = 620
 const DECK_SETTLE_MS = 240
+const RETURN_STEP_MS = 70
+const RETURN_DURATION_MS = 480
+const RETURN_GAP_MS = 80
+const REDUCED_RETURN_MS = 160
 
 type Spin = { x: number; y: number; z: number }
 type Flight = {
@@ -66,9 +70,18 @@ type DragState = {
   current: Spin
   moved: boolean
 }
+type PendingAction = 'reset' | 'shuffle'
 
 function totalDealMs(positions: number) {
   return SHUFFLE_LEAD_MS + Math.max(0, positions - 1) * DEAL_STEP_MS + DEAL_DURATION_MS
+}
+
+function totalReturnMs(positions: number) {
+  return Math.max(0, positions - 1) * RETURN_STEP_MS + RETURN_DURATION_MS
+}
+
+function reducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 }
 
 function journalKey(userId: string) {
@@ -121,7 +134,12 @@ function deckCardStyle(index: number): CSSProperties {
   } as CSSProperties
 }
 
-function cardStyle(index: number, spin: Spin, flight: Flight | null): CSSProperties {
+function cardStyle(
+  index: number,
+  spin: Spin,
+  flight: Flight | null,
+  duration = DEAL_DURATION_MS,
+): CSSProperties {
   const side = index % 2 === 0 ? -1 : 1
   return {
     '--spin-x': `${spin.x.toFixed(2)}deg`,
@@ -134,7 +152,7 @@ function cardStyle(index: number, spin: Spin, flight: Flight | null): CSSPropert
     '--fly-mid-y': `${(flight?.midY ?? 0).toFixed(1)}px`,
     '--fly-rotation': `${flight?.rotation ?? side * (5 + index * 2)}deg`,
     '--fly-delay': `${flight?.delay ?? SHUFFLE_LEAD_MS + index * DEAL_STEP_MS}ms`,
-    '--fly-duration': `${DEAL_DURATION_MS}ms`,
+    '--fly-duration': `${duration}ms`,
   } as CSSProperties
 }
 
@@ -176,6 +194,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
   const [shuffleRun, setShuffleRun] = useState(0)
   const [shuffling, setShuffling] = useState(false)
   const [dealing, setDealing] = useState(false)
+  const [returning, setReturning] = useState(false)
   const [deckVisible, setDeckVisible] = useState(true)
   const [deckSettling, setDeckSettling] = useState(false)
   const deckRef = useRef<HTMLDivElement | null>(null)
@@ -183,21 +202,24 @@ export function TarotTool({ user }: { user: SessionUser }) {
   const timers = useRef<number[]>([])
   const dragRef = useRef<DragState | null>(null)
   const suppressClickRef = useRef(false)
+  const pendingActionRef = useRef<PendingAction | null>(null)
+  const pendingSpreadRef = useRef<TarotSpreadId | null>(null)
   const questionId = useId()
   const noteId = useId()
   const shareId = useId()
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     for (const timer of timers.current) window.clearTimeout(timer)
     timers.current = []
-  }
+  }, [])
 
-  useEffect(() => () => clearTimers(), [])
+  useEffect(() => () => clearTimers(), [clearTimers])
 
   const spread = TAROT_SPREADS.find((item) => item.id === spreadId) ?? TAROT_SPREADS[1]
   const complete = drawn.length === spread.positions.length && drawn.every(Boolean)
   const allRevealed = complete && revealed.slice(0, spread.positions.length).every(Boolean)
   const showDeck = deckVisible || deckSettling || (!drawn.some(Boolean) && deck.length === 0)
+  const busy = dealing || returning
   const localReading = useMemo(
     () =>
       complete
@@ -205,6 +227,83 @@ export function TarotTool({ user }: { user: SessionUser }) {
         : null,
     [complete, drawn, topic, question],
   )
+
+  const performReset = useCallback((nextId: TarotSpreadId = spreadId) => {
+    const next = TAROT_SPREADS.find((item) => item.id === nextId) ?? TAROT_SPREADS[1]
+    setDeck([])
+    setDrawn(Array(next.positions.length).fill(null))
+    setRevealed(Array(next.positions.length).fill(false))
+    setSpins(Array(next.positions.length).fill({ x: 0, y: 0, z: 0 }))
+    setFlight(null)
+    setNotice('')
+    setAiReading(null)
+    setAiError('')
+    setNote('')
+    setShuffleRun((run) => run + 1)
+    setShuffling(false)
+    setDealing(false)
+    setReturning(false)
+    setDeckVisible(true)
+    setDeckSettling(false)
+  }, [spreadId])
+
+  const performShuffle = useCallback(() => {
+    const shuffled = createShuffledDeck(allowReversed)
+    const dealt = spread.positions.map((position, index) => ({
+      card: shuffled[index].card,
+      orientation: shuffled[index].orientation,
+      position: position.label,
+    }))
+    setDeck(shuffled.slice(spread.positions.length))
+    setDrawn(dealt)
+    setRevealed(Array(dealt.length).fill(false))
+    setSpins(Array(dealt.length).fill({ x: 0, y: 0, z: 0 }))
+    setFlight(null)
+    setNotice(
+      'Колода из 22 старших арканов перемешана один раз. Карты вылетают из колоды и ложатся по позициям.',
+    )
+    setAiReading(null)
+    setAiError('')
+    setNote('')
+    setShuffleRun((run) => run + 1)
+    setShuffling(true)
+    setDealing(false)
+    setReturning(false)
+    setDeckVisible(true)
+    setDeckSettling(false)
+  }, [allowReversed, spread])
+
+  const beginReturn = useCallback(
+    (action: PendingAction, nextId?: TarotSpreadId) => {
+      clearTimers()
+      if (!drawn.some(Boolean)) {
+        if (action === 'shuffle') performShuffle()
+        else performReset(nextId)
+        return
+      }
+      pendingActionRef.current = action
+      pendingSpreadRef.current = nextId ?? null
+      suppressClickRef.current = false
+      dragRef.current = null
+      setFlight(null)
+      setDeckVisible(true)
+      setDeckSettling(false)
+      setShuffling(false)
+      setDealing(false)
+      setReturning(true)
+      setNotice('Карты возвращаются в колоду…')
+    },
+    [clearTimers, drawn, performReset, performShuffle],
+  )
+
+  const reset = useCallback(
+    (nextId: TarotSpreadId = spreadId) => {
+      beginReturn('reset', nextId)
+    },
+    [beginReturn, spreadId],
+  )
+
+  const shuffle = () => beginReturn('shuffle')
 
   useLayoutEffect(() => {
     if (!shuffling || dealing || !drawn.some(Boolean)) return
@@ -245,53 +344,45 @@ export function TarotTool({ user }: { user: SessionUser }) {
     timers.current.push(finish, settle)
   }, [shuffleRun, shuffling, dealing, drawn])
 
-  const reset = useCallback((nextId: TarotSpreadId = spreadId) => {
-    clearTimers()
-    const next = TAROT_SPREADS.find((item) => item.id === nextId) ?? TAROT_SPREADS[1]
-    setDeck([])
-    setDrawn(Array(next.positions.length).fill(null))
-    setRevealed(Array(next.positions.length).fill(false))
-    setSpins(Array(next.positions.length).fill({ x: 0, y: 0, z: 0 }))
-    setFlight(null)
-    setNotice('')
-    setAiReading(null)
-    setAiError('')
-    setNote('')
-    setShuffleRun((run) => run + 1)
-    setShuffling(false)
-    setDealing(false)
-    setDeckVisible(true)
-    setDeckSettling(false)
-  }, [spreadId])
+  useLayoutEffect(() => {
+    if (!returning) return
+    const deckRect = deckRef.current?.getBoundingClientRect()
+    if (!deckRect) return
+    const originX = deckRect.left + deckRect.width / 2
+    const originY = deckRect.top + deckRect.height / 2
+    const flights = drawn.map((_, index) => {
+      const rect = cardRefs.current[index]?.getBoundingClientRect()
+      const targetX = rect ? rect.left + rect.width / 2 : originX
+      const targetY = rect ? rect.top + rect.height / 2 : originY
+      const x = originX - targetX
+      const y = originY - targetY
+      return {
+        x,
+        y,
+        midX: x * 0.52,
+        midY: y * 0.52 - 34,
+        rotation: (index % 2 === 0 ? -1 : 1) * (7 + index * 2),
+        delay: index * RETURN_STEP_MS,
+      }
+    })
+    setFlight(flights)
 
-  const shuffle = () => {
-    clearTimers()
-    const shuffled = createShuffledDeck(allowReversed)
-    const dealt = spread.positions.map((position, index) => ({
-      card: shuffled[index].card,
-      orientation: shuffled[index].orientation,
-      position: position.label,
-    }))
-    setDeck(shuffled.slice(spread.positions.length))
-    setDrawn(dealt)
-    setRevealed(Array(dealt.length).fill(false))
-    setSpins(Array(dealt.length).fill({ x: 0, y: 0, z: 0 }))
-    setFlight(null)
-    setNotice(
-      'Колода из 22 старших арканов перемешана один раз. Карты вылетают из колоды и ложатся по позициям.',
-    )
-    setAiReading(null)
-    setAiError('')
-    setNote('')
-    setShuffleRun((run) => run + 1)
-    setShuffling(true)
-    setDealing(false)
-    setDeckVisible(true)
-    setDeckSettling(false)
-  }
+    const total = reducedMotion() ? REDUCED_RETURN_MS : totalReturnMs(drawn.length)
+    const finish = window.setTimeout(() => {
+      const action = pendingActionRef.current
+      const nextId = pendingSpreadRef.current
+      pendingActionRef.current = null
+      pendingSpreadRef.current = null
+      setReturning(false)
+      setFlight(null)
+      if (action === 'shuffle') performShuffle()
+      else performReset(nextId ?? undefined)
+    }, total + RETURN_GAP_MS)
+    timers.current.push(finish)
+  }, [returning, drawn, performReset, performShuffle])
 
   const toggleReveal = (index: number) => {
-    if (dealing || !drawn[index]) return
+    if (busy || !drawn[index]) return
     setRevealed((current) => current.map((value, position) => (position === index ? !value : value)))
   }
 
@@ -306,7 +397,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
   }
 
   const beginSpin = (index: number, event: PointerEvent<HTMLButtonElement>) => {
-    if (dealing || event.button !== 0 || !drawn[index]) return
+    if (busy || event.button !== 0 || !drawn[index]) return
     const base = spins[index] ?? { x: 0, y: 0, z: 0 }
     suppressClickRef.current = false
     dragRef.current = {
@@ -364,7 +455,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
   }
 
   const requestAi = async () => {
-    if (!allRevealed || aiBusy || !localReading) return
+    if (!allRevealed || busy || aiBusy || !localReading) return
     setAiBusy(true)
     setAiError('')
     setAiReading(null)
@@ -432,6 +523,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
                 type="button"
                 className="tarot-chip"
                 aria-pressed={topic === item.id}
+                disabled={busy}
                 onClick={() => {
                   setTopic(item.id)
                   setQuestion('')
@@ -453,6 +545,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
             maxLength={180}
             placeholder={TAROT_TOPICS.find((item) => item.id === topic)?.placeholder}
             value={question}
+            disabled={busy}
             onChange={(event) => {
               setQuestion(event.target.value)
               if (deck.length || drawn.some(Boolean)) reset()
@@ -470,6 +563,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
                 type="button"
                 className="tarot-chip"
                 aria-pressed={spreadId === item.id}
+                disabled={busy}
                 onClick={() => {
                   setSpreadId(item.id)
                   reset(item.id)
@@ -486,6 +580,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
           <input
             type="checkbox"
             checked={allowReversed}
+            disabled={busy}
             onChange={() => {
               setAllowReversed((value) => !value)
               reset()
@@ -496,11 +591,11 @@ export function TarotTool({ user }: { user: SessionUser }) {
       </div>
 
       <div className="tarot-actions">
-        <button className="btn btn-primary" type="button" onClick={shuffle}>
+        <button className="btn btn-primary" type="button" onClick={shuffle} disabled={busy}>
           <Shuffle size={16} aria-hidden="true" /> Перемешать колоду
         </button>
         {(deck.length > 0 || drawn.some(Boolean)) && (
-          <button className="btn btn-quiet" type="button" onClick={() => reset()}>
+          <button className="btn btn-quiet" type="button" onClick={() => reset()} disabled={busy}>
             <RotateCcw size={15} aria-hidden="true" /> Сбросить
           </button>
         )}
@@ -508,7 +603,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
       {showDeck && (
         <div
           ref={deckRef}
-          className={`tarot-deck-stack${shuffling ? ' is-shuffling' : ''}${dealing ? ' is-dealing' : ''}${deckSettling ? ' is-settling' : ''}${deck.length ? '' : ' is-idle'}`}
+          className={`tarot-deck-stack${shuffling ? ' is-shuffling' : ''}${dealing ? ' is-dealing' : ''}${returning ? ' is-receiving' : ''}${deckSettling ? ' is-settling' : ''}${deck.length ? '' : ' is-idle'}`}
           key={shuffleRun}
           aria-hidden="true"
         >
@@ -526,7 +621,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
       )}
 
       <div
-        className={`tarot-table tarot-layout-${spreadId}${dealing ? ' is-dealing' : ''}`}
+        className={`tarot-table tarot-layout-${spreadId}${dealing ? ' is-dealing' : ''}${returning ? ' is-returning' : ''}`}
         aria-label="Позиции расклада"
       >
         {spread.positions.map((position, index) => {
@@ -539,7 +634,12 @@ export function TarotTool({ user }: { user: SessionUser }) {
               key={`${spreadId}-${index}`}
               type="button"
               className={`tarot-card${item && revealed[index] ? ' is-revealed' : ''}${reversed ? ' is-reversed' : ''}`}
-              style={cardStyle(index, spins[index] ?? { x: 0, y: 0, z: 0 }, flight?.[index] ?? null)}
+              style={cardStyle(
+                index,
+                spins[index] ?? { x: 0, y: 0, z: 0 },
+                flight?.[index] ?? null,
+                returning ? RETURN_DURATION_MS : DEAL_DURATION_MS,
+              )}
               aria-pressed={Boolean(item) && revealed[index]}
               onPointerDown={(event) => beginSpin(index, event)}
               onPointerMove={moveSpin}
@@ -608,7 +708,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
         })}
       </div>
 
-      {allRevealed && !dealing && localReading && (
+      {allRevealed && !busy && localReading && (
         <div className="tarot-result" aria-live="polite">
           <p className="tarot-result-lead">{localReading.lead}</p>
           <div className="tarot-reading-grid">
