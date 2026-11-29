@@ -3,6 +3,7 @@ import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, UserR
 import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation, verifyEmailLogin } from './api'
 import { AuthSheet } from './auth'
 import { FooterTitle } from './footer-title'
+import { FooterSpider } from './footer-spider'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
 import { Payment } from './payment'
@@ -881,6 +882,7 @@ export default function App() {
 
       {!focused ? (
         <footer className="footer">
+          <FooterSpider />
           <div className="footer-inner">
             <div className="footer-top">
               <p className="footer-eyebrow">

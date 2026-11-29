@@ -63,6 +63,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .footer-spider {
+    opacity: 0.45;
+  }
+
   *,
   *::before,
   *::after {
@@ -3742,16 +3746,37 @@ body.picker-open {
 .footer {
   --footer-margin: var(--grid-margin);
   --footer-gap: var(--grid-gutter);
+  position: relative;
   width: 100%;
   margin: clamp(48px, 8vw, 84px) 0 0;
   padding: 0 var(--footer-margin);
+  overflow: hidden;
   border-top: 1px solid var(--pine-18);
 }
 
 .footer-inner {
+  position: relative;
+  z-index: 1;
   width: 100%;
   margin: 0 auto;
   padding-bottom: calc(var(--footer-margin) + 5px);
+}
+
+.footer-spider {
+  position: absolute;
+  z-index: 0;
+  right: calc(var(--footer-margin) * 0.5);
+  bottom: clamp(88px, 14vw, 210px);
+  width: clamp(260px, 36vw, 480px);
+  height: clamp(220px, 28vw, 360px);
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.footer-spider canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .footer-top {
@@ -3943,6 +3968,15 @@ body.picker-open {
 }
 
 @media (max-width: 900px) {
+  .footer-spider {
+    right: 50%;
+    bottom: clamp(64px, 12vw, 120px);
+    width: min(360px, 86vw);
+    height: min(260px, 60vw);
+    transform: translateX(50%);
+    opacity: 0.5;
+  }
+
   .footer-title {
     padding: clamp(48px, 8vw, 72px) 0 var(--footer-margin);
     font-size: clamp(48px, 9vw, 88px);
@@ -3965,6 +3999,11 @@ body.picker-open {
 }
 
 @media (max-width: 640px) {
+  .footer-spider {
+    bottom: 56px;
+    opacity: 0.38;
+  }
+
   .footer-top {
     padding-bottom: 64px;
   }
