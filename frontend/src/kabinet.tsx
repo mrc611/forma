@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, ArrowUpRight, Check, Compass, Download, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, Compass, Download, KeyRound, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -57,7 +57,6 @@ export function Kabinet({
   onCreated,
   onOpen,
   onCheckout,
-  onLogout,
   onDeleted,
   onUserChange,
 }: {
@@ -69,7 +68,6 @@ export function Kabinet({
   onCreated: (result: PortraitResult, id?: string) => void
   onOpen: (result: PortraitResult, id?: string) => void
   onCheckout: () => void
-  onLogout: () => Promise<void>
   onDeleted: () => void
   onUserChange?: (user: SessionUser) => void
 }) {
@@ -78,7 +76,7 @@ export function Kabinet({
   const [latestId, setLatestId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [rowBusy, setRowBusy] = useState<string | null>(null)
-  const [actionBusy, setActionBusy] = useState<'export' | 'delete' | 'logout' | null>(null)
+  const [actionBusy, setActionBusy] = useState<'export' | 'delete' | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [creating, setCreating] = useState(false)
@@ -803,12 +801,6 @@ export function Kabinet({
           {renderProfileSection()}
           {renderSecuritySection()}
           {renderSettingsSection()}
-
-          <footer className="kabinet-account">
-            <button className="btn btn-quiet" type="button" onClick={() => void onLogout()} disabled={actionBusy === 'logout'}>
-              <LogOut size={16} aria-hidden="true" /> Выйти
-            </button>
-          </footer>
         </div>
       </div>
     </main>

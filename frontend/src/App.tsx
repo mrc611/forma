@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, FileText, House, LogIn, UserRound } from 'lucide-react'
+import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, UserRound } from 'lucide-react'
 import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation } from './api'
 import { AuthSheet } from './auth'
 import { Kabinet } from './kabinet'
@@ -155,6 +155,11 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [authIntent, setAuthIntent] = useState<AuthIntent>('login')
   const [cabinetSection, setCabinetSection] = useState<'portrait' | 'explore'>('portrait')
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [activeSection, setActiveSection] = useState('')
+  const accountWrapRef = useRef<HTMLDivElement>(null)
+  const accountButtonRef = useRef<HTMLButtonElement>(null)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
   const oauthCallback = useRef<OAuthCallback>(readOAuthCallback()).current
   const activationToken = useRef<string | null>(readActivationToken()).current
   const activationRef = useRef<{ token: string; promise: Promise<SessionUser> } | null>(null)
@@ -166,6 +171,71 @@ export default function App() {
   const baseRoute = useRef<BaseRoute>('home')
   const authOpen = route.name === 'vhod'
   const viewRoute = authOpen ? baseRoute.current : route.name
+
+  useEffect(() => {
+    setAccountOpen(false)
+  }, [route.name])
+
+  useEffect(() => {
+    if (viewRoute !== 'home') {
+      setActiveSection('')
+      return
+    }
+    const update = () => {
+      const headerHeight = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 66
+      const marker = window.scrollY + headerHeight + 120
+      let current = ''
+      for (const id of ['inside', 'plans', 'method']) {
+        const element = document.getElementById(id)
+        if (!element) continue
+        if (element.getBoundingClientRect().top + window.scrollY <= marker) current = id
+      }
+      setActiveSection(current)
+    }
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [viewRoute])
+
+  useEffect(() => {
+    if (!accountOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!accountWrapRef.current?.contains(event.target as Node)) setAccountOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setAccountOpen(false)
+        accountButtonRef.current?.focus()
+        return
+      }
+      if (!accountMenuRef.current?.contains(document.activeElement)) return
+      const items = Array.from(
+        accountMenuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      )
+      if (!items.length) return
+      const index = items.indexOf(document.activeElement as HTMLElement)
+      let next: number | null = null
+      if (event.key === 'ArrowDown') next = (index + 1) % items.length
+      if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length
+      if (event.key === 'Home') next = 0
+      if (event.key === 'End') next = items.length - 1
+      if (next === null) return
+      event.preventDefault()
+      items[next].focus()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [accountOpen])
 
   useEffect(() => {
     if (authPending) return
@@ -372,6 +442,7 @@ export default function App() {
     try {
       await logout()
     } finally {
+      setAccountOpen(false)
       setUser(null)
       setPendingOrder(null)
       clearPortraitSession()
@@ -496,11 +567,13 @@ export default function App() {
   }, [])
 
   const goCabinet = useCallback(() => {
+    setAccountOpen(false)
     setCabinetSection('portrait')
     navigate('kabinet')
   }, [])
 
   const goExplore = useCallback(() => {
+    setAccountOpen(false)
     setCabinetSection('explore')
     if (!user) {
       baseRoute.current = 'kabinet'
@@ -550,7 +623,6 @@ export default function App() {
         onCreated={markCreated}
         onOpen={openSaved}
         onCheckout={handleCheckout}
-        onLogout={signOut}
         onUserChange={setUser}
         onDeleted={() => {
           setUser(null)
@@ -614,41 +686,132 @@ export default function App() {
   }
 
   const focused = viewRoute === 'portraits' || viewRoute === 'payment'
+  const navActive = viewRoute === 'home' ? activeSection : cabinetSection
+  const accountName = user ? (result?.subject?.name || user.email.split('@')[0]) : ''
+
+  const accountControl = user ? (
+    <div className="account-wrap" ref={accountWrapRef}>
+      <button
+        ref={accountButtonRef}
+        className="account-button is-authed"
+        type="button"
+        onClick={() => setAccountOpen((open) => !open)}
+        aria-label={`Меню аккаунта: ${accountName}`}
+        aria-haspopup="menu"
+        aria-expanded={accountOpen}
+        aria-controls="account-menu"
+      >
+        <span className="account-icon"><UserRound size={16} aria-hidden="true" /></span>
+        <span className="account-label">{accountName}</span>
+        <ChevronDown className={'account-chevron' + (accountOpen ? ' is-open' : '')} size={14} aria-hidden="true" />
+      </button>
+      {accountOpen && (
+        <div
+          className="account-menu"
+          id="account-menu"
+          role="menu"
+          aria-label="Меню аккаунта"
+          ref={accountMenuRef}
+        >
+          <div className="account-menu-head">
+            <strong>{accountName}</strong>
+            <span>{user.email}</span>
+          </div>
+          <button className="account-menu-item" role="menuitem" type="button" onClick={goCabinet}>
+            <UserRound size={16} aria-hidden="true" />
+            Кабинет
+          </button>
+          {result && (
+            <button
+              className="account-menu-item"
+              role="menuitem"
+              type="button"
+              onClick={() => {
+                setAccountOpen(false)
+                navigate('portraits')
+              }}
+            >
+              <FileText size={16} aria-hidden="true" />
+              Мой портрет
+            </button>
+          )}
+          <button className="account-menu-item" role="menuitem" type="button" onClick={goExplore}>
+            <Compass size={16} aria-hidden="true" />
+            Исследовать
+          </button>
+          <div className="account-menu-divider" role="separator" />
+          <button
+            className="account-menu-item is-danger"
+            role="menuitem"
+            type="button"
+            onClick={() => void signOut()}
+          >
+            <LogOut size={16} aria-hidden="true" />
+            Выйти
+          </button>
+        </div>
+      )}
+    </div>
+  ) : (
+    <button className="account-button" type="button" onClick={() => openLogin()} aria-label="Войти">
+      <span className="account-icon"><UserRound size={16} aria-hidden="true" /></span>
+      <span className="account-label">Войти</span>
+    </button>
+  )
 
   return (
     <div className="app-shell">
-      {!focused ? (
-        <header className="topbar">
-          <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
-            <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
-            <span className="brand-name">Forma</span>
-          </button>
+      <a className="skip-link" href="#main-content">Перейти к содержимому</a>
+      <header className={'topbar' + (focused ? ' is-compact' : '')}>
+        <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
+          <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
+          <span className="brand-name">Forma</span>
+        </button>
+        {!focused && (
           <nav className="topnav" aria-label="Основная навигация">
-            <button type="button" onClick={() => goSection('inside')}>Что внутри</button>
-            <button type="button" onClick={() => goSection('plans')}>Форматы</button>
-            <button type="button" onClick={() => goSection('method')}>Метод</button>
-            <button type="button" onClick={goExplore}>Исследовать</button>
-            {user?.role === 'staff' && <button type="button" onClick={() => navigate('staff')}>Админка</button>}
-            {user && result && <button type="button" onClick={() => navigate('portraits')}>Мой портрет</button>}
-          </nav>
-          <div className="topbar-actions">
             <button
-              className={'account-button ' + (user ? 'is-authed' : '')}
               type="button"
-              onClick={() => (user ? navigate('kabinet') : openLogin())}
-              aria-label={user ? 'Кабинет' : 'Войти'}
+              className={navActive === 'inside' ? 'is-active' : ''}
+              aria-current={navActive === 'inside' ? 'location' : undefined}
+              onClick={() => goSection('inside')}
             >
-              <span className="account-icon"><UserRound size={16} aria-hidden="true" /></span>
-              <span className="account-label">
-                {user ? (result?.subject?.name || user.email.split('@')[0]) : 'Войти'}
-              </span>
+              Что внутри
             </button>
+            <button
+              type="button"
+              className={navActive === 'plans' ? 'is-active' : ''}
+              aria-current={navActive === 'plans' ? 'location' : undefined}
+              onClick={() => goSection('plans')}
+            >
+              Форматы
+            </button>
+            <button
+              type="button"
+              className={navActive === 'method' ? 'is-active' : ''}
+              aria-current={navActive === 'method' ? 'location' : undefined}
+              onClick={() => goSection('method')}
+            >
+              Метод
+            </button>
+            <button
+              type="button"
+              className={navActive === 'explore' ? 'is-active' : ''}
+              aria-current={navActive === 'explore' ? 'location' : undefined}
+              onClick={goExplore}
+            >
+              Исследовать
+            </button>
+          </nav>
+        )}
+        <div className="topbar-actions">
+          {accountControl}
+          {!focused && (
             <button className="topbar-cta" type="button" onClick={startNew}>
               Собрать портрет <ArrowRight size={15} aria-hidden="true" />
             </button>
-          </div>
-        </header>
-      ) : null}
+          )}
+        </div>
+      </header>
 
       {!focused && activationNotice && (
         <p
@@ -673,7 +836,9 @@ export default function App() {
         </div>
       )}
 
-      {page}
+      <div id="main-content" tabIndex={-1}>
+        {page}
+      </div>
 
       {!focused ? (
         <footer className="footer">
