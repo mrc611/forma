@@ -4327,10 +4327,16 @@ body.picker-open {
 }
 
 @media (min-width: 1200px) {
+  .kabinet.kabinet-shell {
+    padding-left: clamp(12px, 2vw, 24px);
+    padding-right: clamp(12px, 2vw, 24px);
+  }
+
   .kabinet-shell .kabinet-layout {
     display: grid;
-    grid-template-columns: 260px minmax(0, 1fr);
-    gap: 28px;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 24px;
+    padding: 0;
     align-items: start;
   }
 
@@ -4338,7 +4344,7 @@ body.picker-open {
     position: sticky;
     top: calc(var(--header-h) + 24px);
     left: auto;
-    width: 260px;
+    width: 240px;
     height: fit-content;
     max-height: calc(100vh - var(--header-h) - 48px);
     margin: 0;
