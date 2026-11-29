@@ -31,6 +31,7 @@
   --radius-lg: 26px;
   --radius: 18px;
   --radius-sm: 12px;
+  --radius-card: 2px;
   --border: 1px solid var(--pine-18);
   --shadow-soft: 0 24px 60px -34px rgba(1, 50, 48, 0.55);
   --tap: 46px;
@@ -3055,7 +3056,7 @@ body.picker-open {
   inset: 0;
   overflow: hidden;
   border: var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--pine);
   box-shadow: 0 14px 28px -20px rgba(1, 50, 48, 0.75);
   backface-visibility: hidden;
@@ -3134,7 +3135,7 @@ body.picker-open {
   margin: -55px 0 0 -32px;
   overflow: hidden;
   border: 1px solid rgba(243, 235, 221, 0.45);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-card);
   background: var(--pine);
   box-shadow: 0 16px 26px -18px rgba(1, 50, 48, 0.9);
   backface-visibility: hidden;
