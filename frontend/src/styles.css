@@ -151,7 +151,8 @@ input {
 
 ::selection {
   background: var(--signal);
-  color: var(--pine);
+  color: var(--pine) !important;
+  -webkit-text-fill-color: var(--pine) !important;
 }
 
 .sr-only {
