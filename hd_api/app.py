@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
+import secrets
 from collections import deque
 from datetime import UTC, date, datetime, time
 from functools import lru_cache
@@ -12,6 +14,7 @@ from pathlib import Path
 from threading import Lock
 from time import monotonic
 from typing import Any, Literal
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfoNotFoundError
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -19,6 +22,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from webauthn import (
+    base64url_to_bytes,
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers import bytes_to_base64url
+from webauthn.helpers.structs import (
+    AuthenticatorSelectionCriteria,
+    PublicKeyCredentialDescriptor,
+    ResidentKeyRequirement,
+    UserVerificationRequirement,
+)
 
 from hd_core import (
     BirthData,
@@ -305,6 +323,7 @@ def create_app() -> FastAPI:
         "/tarot/reading": (3, 60.0),
         "/charts/saved": (8, 60.0),
         "/auth/login": (10, 60.0),
+        "/auth/email/login": (5, 60.0),
         "/auth": (60, 60.0),
         "/me": (120, 60.0),
         "/staff": (60, 60.0),
@@ -444,6 +463,235 @@ def create_app() -> FastAPI:
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         _set_session_cookie(response, token)
+        response.headers["Cache-Control"] = "no-store"
+        return {"user": user.as_dict()}
+
+    @app.post("/auth/email/login")
+    def request_email_login(body: dict[str, Any], request: Request) -> dict[str, object]:
+        """Send a one-time sign-in link. Always answers the same way."""
+        from .auth import AuthUnavailable
+        from .email import EmailUnavailable, public_origin, send_email_login
+
+        email = body.get("email")
+        if not isinstance(email, str) or not email.strip():
+            raise HTTPException(status_code=400, detail="Укажите email.")
+        store = _store()
+        user = store.find_user_by_email(email)
+        if user is None or not user.email_verified or store.recent_email_login(user.id):
+            return {"ok": True}
+        try:
+            token = store.create_email_login(user.id, user.email)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        try:
+            send_email_login(user.email, token)
+        except EmailUnavailable as exc:
+            result: dict[str, object] = {"ok": True, "email_detail": str(exc)}
+            if os.getenv("HD_ENV", "").lower() != "production":
+                origin = request.headers.get("origin", "").strip().rstrip("/") or public_origin()
+                result["login_url"] = f"{origin}/vhod?email_login={token}"
+            return result
+        return {"ok": True}
+
+    @app.post("/auth/email/verify")
+    def verify_email_login(body: dict[str, Any], response: Response) -> dict[str, object]:
+        from .auth import AuthUnavailable
+
+        token = body.get("token")
+        if not isinstance(token, str) or not token.strip():
+            raise HTTPException(status_code=400, detail="Укажите код из письма.")
+        store = _store()
+        try:
+            user = store.verify_email_login(token)
+            if user is None:
+                raise HTTPException(status_code=401, detail="Ссылка недействительна или истекла.")
+            session = store.create_session(user.id)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _set_session_cookie(response, session)
+        response.headers["Cache-Control"] = "no-store"
+        return {"user": user.as_dict()}
+
+    @app.post("/me/password")
+    def set_password(body: dict[str, Any], request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+
+        password = body.get("password")
+        if not isinstance(password, str) or not password:
+            raise HTTPException(status_code=400, detail="Укажите пароль.")
+        store = _store()
+        try:
+            updated = store.set_own_password(
+                _current_user(request).id,
+                password,
+                keep_session=request.cookies.get("forma_session"),
+            )
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"user": updated.as_dict()}
+
+    def _webauthn_origin(request: Request) -> str:
+        """Use the browser origin so proxies and local dev keep the same RP."""
+        origin = request.headers.get("origin", "").strip().rstrip("/")
+        if origin.startswith(("http://", "https://")):
+            return origin
+        from .email import public_origin
+
+        return public_origin()
+
+    def _webauthn_rp_id(request: Request) -> str:
+        return urlparse(_webauthn_origin(request)).hostname or "localhost"
+
+    @app.get("/me/passkeys")
+    def list_passkeys(request: Request) -> dict[str, object]:
+        return {"passkeys": _store().list_passkeys(_current_user(request).id)}
+
+    @app.post("/me/passkeys/options")
+    def passkey_registration_options(request: Request) -> dict[str, object]:
+        from .auth import AuthUnavailable
+
+        user = _current_user(request)
+        store = _store()
+        challenge = secrets.token_urlsafe(32)
+        excluded = [
+            PublicKeyCredentialDescriptor(id=base64url_to_bytes(str(item["credential_id"])))
+            for item in store.list_passkeys(user.id)
+        ]
+        options = generate_registration_options(
+            rp_id=_webauthn_rp_id(request),
+            rp_name="Forma",
+            user_name=user.email,
+            user_display_name=user.email,
+            user_id=user.id.encode("utf-8"),
+            challenge=base64url_to_bytes(challenge),
+            exclude_credentials=excluded,
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                resident_key=ResidentKeyRequirement.REQUIRED,
+                user_verification=UserVerificationRequirement.REQUIRED,
+            ),
+        )
+        try:
+            store.create_passkey_challenge(challenge, "register", user.id)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return json.loads(options_to_json(options))
+
+    @app.post("/me/passkeys/register")
+    def register_passkey(body: dict[str, Any], request: Request) -> dict[str, object]:
+        from .auth import AuthError, AuthUnavailable
+
+        challenge = body.get("challenge")
+        credential = body.get("credential")
+        if not isinstance(challenge, str) or not isinstance(credential, dict):
+            raise HTTPException(status_code=400, detail="Некорректный ответ ключа доступа.")
+        user = _current_user(request)
+        store = _store()
+        if not store.consume_passkey_challenge(challenge, "register", user.id):
+            raise HTTPException(status_code=400, detail="Запрос на создание ключа устарел.")
+        try:
+            verified = verify_registration_response(
+                credential=credential,
+                expected_challenge=base64url_to_bytes(challenge),
+                expected_rp_id=_webauthn_rp_id(request),
+                expected_origin=_webauthn_origin(request),
+                require_user_verification=True,
+            )
+        except Exception as exc:  # noqa: BLE001 - library raises several validation types
+            raise HTTPException(
+                status_code=400, detail="Не удалось проверить ключ доступа."
+            ) from exc
+        response_data = credential.get("response")
+        transports = response_data.get("transports") if isinstance(response_data, dict) else []
+        try:
+            store.add_passkey(
+                user.id,
+                bytes_to_base64url(verified.credential_id),
+                verified.credential_public_key,
+                verified.sign_count,
+                ",".join(str(item) for item in transports),
+                str(body.get("name") or "Ключ на этом устройстве"),
+            )
+        except AuthError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"passkeys": store.list_passkeys(user.id)}
+
+    @app.delete("/me/passkeys/{credential_id}", status_code=204)
+    def delete_passkey(credential_id: str, request: Request) -> Response:
+        from .auth import AuthUnavailable
+
+        store = _store()
+        try:
+            removed = store.delete_passkey(_current_user(request).id, credential_id)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if not removed:
+            raise HTTPException(status_code=404, detail="Ключ доступа не найден.")
+        return Response(status_code=204)
+
+    @app.post("/auth/passkey/options")
+    def passkey_authentication_options(request: Request) -> dict[str, object]:
+        from .auth import AuthUnavailable
+
+        challenge = secrets.token_urlsafe(32)
+        options = generate_authentication_options(
+            rp_id=_webauthn_rp_id(request),
+            challenge=base64url_to_bytes(challenge),
+            user_verification=UserVerificationRequirement.REQUIRED,
+        )
+        try:
+            _store().create_passkey_challenge(challenge, "authenticate")
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return json.loads(options_to_json(options))
+
+    @app.post("/auth/passkey/verify")
+    def verify_passkey(
+        body: dict[str, Any], response: Response, request: Request
+    ) -> dict[str, object]:
+        from .auth import AuthUnavailable
+
+        challenge = body.get("challenge")
+        credential = body.get("credential")
+        if not isinstance(challenge, str) or not isinstance(credential, dict):
+            raise HTTPException(status_code=400, detail="Некорректный ответ ключа доступа.")
+        store = _store()
+        if not store.consume_passkey_challenge(challenge, "authenticate"):
+            raise HTTPException(status_code=400, detail="Запрос на вход устарел.")
+        record = store.get_passkey(str(credential.get("id", "")))
+        if record is None:
+            raise HTTPException(status_code=401, detail="Ключ доступа не найден.")
+        try:
+            verified = verify_authentication_response(
+                credential=credential,
+                expected_challenge=base64url_to_bytes(challenge),
+                expected_rp_id=_webauthn_rp_id(request),
+                expected_origin=_webauthn_origin(request),
+                credential_public_key=record["public_key"],
+                credential_current_sign_count=int(record["sign_count"]),
+                require_user_verification=True,
+            )
+        except Exception as exc:  # noqa: BLE001 - library raises several validation types
+            raise HTTPException(
+                status_code=401, detail="Не удалось проверить ключ доступа."
+            ) from exc
+        sign_count = int(record["sign_count"])
+        if verified.new_sign_count != 0 and verified.new_sign_count <= sign_count:
+            raise HTTPException(status_code=401, detail="Ключ доступа уже был использован.")
+        try:
+            store.update_passkey(
+                str(record["credential_id"]), max(sign_count, verified.new_sign_count)
+            )
+            user = store.get_user_by_id(str(record["user_id"]))
+            if user is None:
+                raise HTTPException(status_code=401, detail="Аккаунт не найден.")
+            session = store.create_session(user.id)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        _set_session_cookie(response, session)
         response.headers["Cache-Control"] = "no-store"
         return {"user": user.as_dict()}
 

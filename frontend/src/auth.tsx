@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { IMaskInput } from 'react-imask'
-import { ArrowRight, Info, LoaderCircle, LockKeyhole, X } from 'lucide-react'
+import { ArrowRight, Fingerprint, Info, LoaderCircle, LockKeyhole, Mail, X } from 'lucide-react'
 import {
   ApiError,
   fetchProviders,
   login,
   oauthStartUrl,
+  passkeyAuthenticationOptions,
   register,
+  requestEmailLogin,
   sendSmsCode,
+  verifyPasskey,
   verifySmsCode,
 } from './api'
+import { getPasskey, supportsPasskeys } from './passkeys'
 import type { Providers, SessionUser } from './types'
 import { isValidEmail } from './validation'
 
@@ -76,6 +80,9 @@ export function AuthSheet({
   const [smsCode, setSmsCode] = useState('')
   const [smsDevCode, setSmsDevCode] = useState<string | null>(null)
   const [smsCountdown, setSmsCountdown] = useState(0)
+  const [emailMethod, setEmailMethod] = useState<'password' | 'link'>('password')
+  const [emailLinkSent, setEmailLinkSent] = useState(false)
+  const [passkeyPrompt, setPasskeyPrompt] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('error')
@@ -174,6 +181,9 @@ export function AuthSheet({
       setSmsStage('phone')
       setSmsCode('')
       setSmsDevCode(null)
+      setEmailMethod('password')
+      setEmailLinkSent(false)
+      setPasskeyPrompt(false)
     }
   }, [initialIntent, open])
 
@@ -254,6 +264,27 @@ export function AuthSheet({
       setMessage('Пароли не совпадают.')
       return
     }
+    if (intent === 'login' && mode === 'email' && emailMethod === 'link') {
+      setBusy(true)
+      setMessage('')
+      try {
+        const result = await requestEmailLogin(identifier.trim())
+        setEmailLinkSent(true)
+        if (result.email_detail) {
+          setMessageTone('error')
+          setMessage(`Письмо не отправлено. ${result.email_detail}`)
+        } else {
+          setMessageTone('success')
+          setMessage('Ссылка отправлена на почту. Откройте её в этом браузере, чтобы войти.')
+        }
+      } catch (cause) {
+        setMessageTone('error')
+        setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось отправить ссылку.')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     setBusy(true)
     setMessage('')
     try {
@@ -276,6 +307,30 @@ export function AuthSheet({
     }
   }
 
+  const handlePasskeyLogin = async () => {
+    if (busy || !supportsPasskeys()) return
+    setBusy(true)
+    setMessage('')
+    try {
+      const options = await passkeyAuthenticationOptions()
+      const response = await getPasskey(options)
+      const session = await verifyPasskey(response.challenge, response.credential)
+      setPasskeyPrompt(false)
+      onLogin(session)
+    } catch (cause) {
+      setMessageTone('error')
+      setMessage(
+        cause instanceof ApiError
+          ? cause.detail
+          : cause instanceof Error
+            ? cause.message
+            : 'Не удалось войти по ключу доступа.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const switchMode = (next: LoginMode) => {
     setMode(next)
     setIdentifier('')
@@ -284,6 +339,9 @@ export function AuthSheet({
     setSmsStage('phone')
     setSmsCode('')
     setSmsDevCode(null)
+    setEmailMethod('password')
+    setEmailLinkSent(false)
+    setPasskeyPrompt(false)
   }
 
   const switchIntent = (next: AuthIntent) => {
@@ -296,6 +354,9 @@ export function AuthSheet({
     setSmsStage('phone')
     setSmsCode('')
     setSmsDevCode(null)
+    setEmailMethod('password')
+    setEmailLinkSent(false)
+    setPasskeyPrompt(false)
   }
 
   const yandexEnabled = providers?.yandex ?? false
@@ -379,6 +440,11 @@ export function AuthSheet({
                 Ссылка подтверждения недействительна или истекла. Войдите и запросите новое письмо в кабинете.
               </p>
             )}
+            {error === 'email_login' && (
+              <p className="inline-alert" role="alert">
+                Ссылка для входа недействительна или истекла. Запросите новую на этой странице.
+              </p>
+            )}
 
             <form className="sheet-form" onSubmit={submitAuth} aria-busy={busy}>
               {intent === 'login' && (
@@ -406,6 +472,39 @@ export function AuthSheet({
                   </label>
                 </fieldset>
               )}
+              {intent === 'login' && mode === 'email' && (
+                <fieldset className="auth-method auth-method--sub">
+                  <legend className="sr-only">Вход по почте</legend>
+                  <label className={emailMethod === 'password' ? 'is-active' : ''}>
+                    <input
+                      type="radio"
+                      name="email-method"
+                      value="password"
+                      checked={emailMethod === 'password'}
+                      onChange={() => {
+                        setEmailMethod('password')
+                        setEmailLinkSent(false)
+                        setMessage('')
+                      }}
+                    />
+                    Пароль
+                  </label>
+                  <label className={emailMethod === 'link' ? 'is-active' : ''}>
+                    <input
+                      type="radio"
+                      name="email-method"
+                      value="link"
+                      checked={emailMethod === 'link'}
+                      onChange={() => {
+                        setEmailMethod('link')
+                        setEmailLinkSent(false)
+                        setMessage('')
+                      }}
+                    />
+                    Ссылка на почту
+                  </label>
+                </fieldset>
+              )}
               {!(isPhoneLogin && smsStage === 'code') && (
               <label className="field-group">
                 <span className="field-label">
@@ -420,6 +519,7 @@ export function AuthSheet({
                       onChange={(event) => {
                         setIdentifier(event.target.value)
                         setEmailError('')
+                        setEmailLinkSent(false)
                       }}
                       onBlur={() => {
                         if (identifier.trim() && !isValidEmail(identifier)) {
@@ -517,7 +617,7 @@ export function AuthSheet({
                   </div>
                 </>
               )}
-              {!(intent === 'login' && mode === 'phone') && (
+              {!(intent === 'login' && (mode === 'phone' || (mode === 'email' && emailMethod === 'link'))) && (
                 <label className="field-group">
                   <span className="field-label">
                     {intent === 'register' ? 'Придумайте пароль' : 'Пароль'}
@@ -562,6 +662,8 @@ export function AuthSheet({
               <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
                 {busy ? (
                   <LoaderCircle className="spin" size={17} aria-hidden="true" />
+                ) : intent === 'login' && mode === 'email' && emailMethod === 'link' ? (
+                  <Mail size={17} aria-hidden="true" />
                 ) : (
                   <LockKeyhole size={17} aria-hidden="true" />
                 )}
@@ -569,9 +671,13 @@ export function AuthSheet({
                   ? 'Получить код'
                   : isPhoneLogin && smsStage === 'code'
                     ? 'Войти по коду'
-                    : intent === 'login'
-                      ? 'Войти'
-                      : 'Создать аккаунт'}
+                    : intent === 'login' && mode === 'email' && emailMethod === 'link'
+                      ? emailLinkSent
+                        ? 'Отправить ссылку ещё раз'
+                        : 'Отправить ссылку на почту'
+                      : intent === 'login'
+                        ? 'Войти'
+                        : 'Создать аккаунт'}
               </button>
               <button
                 className="auth-switch"
@@ -581,6 +687,51 @@ export function AuthSheet({
                 {intent === 'login' ? 'Нет аккаунта? Создать' : 'Уже есть аккаунт? Войти'}
               </button>
             </form>
+
+            {intent === 'login' && supportsPasskeys() && (
+              <div className="passkey-login">
+                {passkeyPrompt ? (
+                  <div className="passkey-prompt" role="group" aria-label="Вход по ключу доступа">
+                    <p>
+                      Ключ доступа хранится на этом устройстве. Вход по нему заменит пароль и код из SMS.
+                      Продолжить?
+                    </p>
+                    <div className="passkey-prompt-actions">
+                      <button
+                        className="btn btn-quiet"
+                        type="button"
+                        onClick={() => setPasskeyPrompt(false)}
+                        disabled={busy}
+                      >
+                        Отмена
+                      </button>
+                      <button
+                        className="btn btn-quiet"
+                        type="button"
+                        onClick={() => void handlePasskeyLogin()}
+                        disabled={busy}
+                      >
+                        {busy ? (
+                          <LoaderCircle className="spin" size={16} aria-hidden="true" />
+                        ) : (
+                          <Fingerprint size={16} aria-hidden="true" />
+                        )}
+                        Продолжить
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    className="passkey-login-button"
+                    type="button"
+                    onClick={() => setPasskeyPrompt(true)}
+                  >
+                    <Fingerprint size={17} aria-hidden="true" />
+                    Войти по ключу доступа
+                  </button>
+                )}
+              </div>
+            )}
 
             {hasProviders && (
               <>

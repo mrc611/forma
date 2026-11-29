@@ -10,7 +10,9 @@ from __future__ import annotations
 import os
 import smtplib
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from pathlib import Path
+from urllib.parse import urlparse
 
 DEFAULT_FROM = "noreply@611.su"
 DEFAULT_HOST = "611.su"
@@ -32,6 +34,10 @@ def invite_url(code: str) -> str:
 
 def activation_url(token: str) -> str:
     return f"{public_origin()}/?activate={token}"
+
+
+def email_login_url(token: str) -> str:
+    return f"{public_origin()}/vhod?email_login={token}"
 
 
 def _smtp_file_config() -> dict[str, str]:
@@ -75,6 +81,11 @@ def _send(to: str, subject: str, text: str) -> None:
     message["Subject"] = subject
     message["From"] = sender
     message["To"] = to
+    message["Reply-To"] = sender
+    message["Date"] = formatdate(localtime=True)
+    message["Message-ID"] = make_msgid(domain=urlparse(public_origin()).hostname or "611.su")
+    message["Auto-Submitted"] = "auto-generated"
+    message["Precedence"] = "bulk"
     message.set_content(text)
     try:
         if port == 465:
@@ -100,6 +111,17 @@ def send_activation_email(to: str, token: str, *, hours: int = 24) -> None:
         f"{activation_url(token)}\n\n"
         f"Ссылка одноразовая, действует {hours} часов. Если письмо не подошло, "
         "запросите новое в кабинете.\n",
+    )
+
+
+def send_email_login(to: str, token: str, *, minutes: int = 15) -> None:
+    _send(
+        to,
+        "Forma — ссылка для входа",
+        "Откройте ссылку ниже, чтобы войти в Forma.\n\n"
+        f"{email_login_url(token)}\n\n"
+        f"Ссылка одноразовая, действует {minutes} минут. Если вы не запрашивали вход, "
+        "просто удалите это письмо.\n",
     )
 
 

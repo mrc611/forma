@@ -187,5 +187,33 @@ class ActivationEmailTests(unittest.TestCase):
             client.starttls.assert_called_once()
 
 
+    def test_outbound_mail_has_deliverability_headers(self) -> None:
+        from hd_api.email import send_email_login
+
+        with (
+            mock.patch.dict(
+                os.environ,
+                {
+                    "HD_SMTP_HOST": "611.su",
+                    "HD_SMTP_PORT": "587",
+                    "HD_SMTP_FROM": "noreply@611.su",
+                },
+            ),
+            mock.patch("hd_api.email.smtplib.SMTP") as smtp,
+        ):
+            client = smtp.return_value.__enter__.return_value
+            send_email_login("client@example.com", "login-token")
+            message = client.send_message.call_args.args[0]
+
+        self.assertEqual(message["From"], "noreply@611.su")
+        self.assertEqual(message["To"], "client@example.com")
+        self.assertEqual(message["Reply-To"], "noreply@611.su")
+        self.assertEqual(message["Auto-Submitted"], "auto-generated")
+        self.assertEqual(message["Precedence"], "bulk")
+        self.assertIn("611.su", message["Message-ID"])
+        self.assertIn("Date", message)
+        self.assertIn("https://611.su/vhod?email_login=login-token", message.get_content())
+
+
 if __name__ == "__main__":
     unittest.main()

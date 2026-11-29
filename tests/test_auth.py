@@ -272,5 +272,157 @@ class AuthApiTests(unittest.TestCase):
         asyncio.run(flow())
 
 
+class EmailLoginAndPasskeyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tempdir = tempfile.TemporaryDirectory()
+        self.env = mock.patch.dict(
+            os.environ,
+            {
+                "HD_AUTH_DB_PATH": str(Path(self.tempdir.name) / "auth.sqlite3"),
+                "HD_ENV": "development",
+                "HD_PUBLIC_ORIGIN": "https://611.su",
+            },
+        )
+        self.env.start()
+        reset_auth_store_for_tests()
+        self.app = create_app()
+        self.store = AuthStore(Path(self.tempdir.name) / "auth.sqlite3")
+        self.store.ensure_user("login@example.com", "Tpmndf123")
+
+    def tearDown(self) -> None:
+        reset_auth_store_for_tests()
+        self.env.stop()
+        self.tempdir.cleanup()
+
+    def client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+        )
+
+    def test_email_login_link_is_single_use_and_does_not_reveal_unknown_users(self) -> None:
+        async def flow() -> None:
+            with mock.patch("hd_api.email.send_email_login") as deliver:
+                async with self.client() as client:
+                    unknown = await client.post(
+                        "/auth/email/login", json={"email": "nobody@example.com"}
+                    )
+                    self.assertEqual(unknown.status_code, 200, unknown.text)
+                    self.assertTrue(unknown.json()["ok"])
+                    deliver.assert_not_called()
+
+                    sent = await client.post(
+                        "/auth/email/login", json={"email": "login@example.com"}
+                    )
+                    self.assertEqual(sent.status_code, 200, sent.text)
+                    deliver.assert_called_once()
+                    token = deliver.call_args.args[1]
+
+                    await client.post("/auth/email/login", json={"email": "login@example.com"})
+                    deliver.assert_called_once()
+
+                async with self.client() as signed_in:
+                    verified = await signed_in.post("/auth/email/verify", json={"token": token})
+                    self.assertEqual(verified.status_code, 200, verified.text)
+                    self.assertEqual(verified.json()["user"]["email"], "login@example.com")
+                    me = await signed_in.get("/auth/me")
+                    self.assertEqual(me.status_code, 200, me.text)
+
+                async with self.client() as reused:
+                    again = await reused.post("/auth/email/verify", json={"token": token})
+                    self.assertEqual(again.status_code, 401, again.text)
+
+        asyncio.run(flow())
+
+    def test_password_can_be_added_only_after_email_is_verified(self) -> None:
+        from hd_api.auth import AuthError
+
+        unverified = self.store.create_user(
+            "pending@example.com", "Tpmndf123", email_verified=False
+        )
+        with self.assertRaises(AuthError):
+            self.store.set_own_password(unverified.id, "NewPassword123")
+
+        async def flow() -> None:
+            async with self.client() as client:
+                weak = await client.post(
+                    "/auth/login",
+                    json={"identifier": "login@example.com", "password": "Tpmndf123"},
+                )
+                self.assertEqual(weak.status_code, 200, weak.text)
+                short = await client.post("/me/password", json={"password": "short"})
+                self.assertEqual(short.status_code, 400, short.text)
+
+                current_session = client.cookies.get("forma_session")
+                account = self.store.find_user_by_email("login@example.com")
+                assert account is not None
+                other_session = self.store.create_session(account.id)
+
+                saved = await client.post("/me/password", json={"password": "NewPassword123"})
+                self.assertEqual(saved.status_code, 200, saved.text)
+                self.assertIsNotNone(self.store.user_for_session(current_session))
+                self.assertIsNone(self.store.user_for_session(other_session))
+
+            async with self.client() as fresh:
+                logged = await fresh.post(
+                    "/auth/login",
+                    json={"identifier": "login@example.com", "password": "NewPassword123"},
+                )
+                self.assertEqual(logged.status_code, 200, logged.text)
+
+        asyncio.run(flow())
+
+    def test_passkey_challenges_are_scoped_and_credentials_round_trip(self) -> None:
+        user = self.store.find_user_by_email("login@example.com")
+        assert user is not None
+        self.store.create_passkey_challenge("challenge-1", "register", user.id)
+        self.assertFalse(
+            self.store.consume_passkey_challenge("challenge-1", "register", "someone-else")
+        )
+        self.assertTrue(self.store.consume_passkey_challenge("challenge-1", "register", user.id))
+        self.assertFalse(self.store.consume_passkey_challenge("challenge-1", "register", user.id))
+
+        self.store.add_passkey(
+            user.id, "credential-1", b"public-key-bytes", 0, "internal", "Ключ на этом устройстве"
+        )
+        listed = self.store.list_passkeys(user.id)
+        self.assertEqual(len(listed), 1)
+        self.assertEqual(listed[0]["credential_id"], "credential-1")
+        record = self.store.get_passkey("credential-1")
+        assert record is not None
+        self.assertEqual(record["public_key"], b"public-key-bytes")
+        self.store.update_passkey("credential-1", 3)
+        self.assertEqual(self.store.get_passkey("credential-1")["sign_count"], 3)  # type: ignore[index]
+        self.assertTrue(self.store.delete_passkey(user.id, "credential-1"))
+        self.assertIsNone(self.store.get_passkey("credential-1"))
+
+    def test_passkey_option_endpoints_are_available(self) -> None:
+        async def flow() -> None:
+            async with self.client() as client:
+                denied = await client.post("/me/passkeys/options")
+                self.assertEqual(denied.status_code, 401, denied.text)
+
+                await client.post(
+                    "/auth/login",
+                    json={"identifier": "login@example.com", "password": "Tpmndf123"},
+                )
+                empty = await client.get("/me/passkeys")
+                self.assertEqual(empty.status_code, 200, empty.text)
+                self.assertEqual(empty.json()["passkeys"], [])
+
+                registration = await client.post("/me/passkeys/options")
+                self.assertEqual(registration.status_code, 200, registration.text)
+                self.assertEqual(registration.json()["rp"]["id"], "611.su")
+                self.assertTrue(registration.json()["challenge"])
+
+                authentication = await client.post("/auth/passkey/options")
+                self.assertEqual(authentication.status_code, 200, authentication.text)
+                self.assertEqual(authentication.json()["rpId"], "611.su")
+
+                missing = await client.delete("/me/passkeys/does-not-exist")
+                self.assertEqual(missing.status_code, 404, missing.text)
+
+        asyncio.run(flow())
+
+
 if __name__ == "__main__":
     unittest.main()

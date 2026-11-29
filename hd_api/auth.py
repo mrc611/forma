@@ -302,6 +302,35 @@ class AuthStore:
                     );
                     CREATE INDEX IF NOT EXISTS email_activations_user
                         ON email_activations(user_id);
+                    CREATE TABLE IF NOT EXISTS email_logins (
+                        token_hash TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        email TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        used_at TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS email_logins_user
+                        ON email_logins(user_id);
+                    CREATE TABLE IF NOT EXISTS passkey_credentials (
+                        credential_id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        public_key BLOB NOT NULL,
+                        sign_count INTEGER NOT NULL DEFAULT 0,
+                        transports TEXT NOT NULL DEFAULT '',
+                        name TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        last_used_at TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS passkey_credentials_user
+                        ON passkey_credentials(user_id);
+                    CREATE TABLE IF NOT EXISTS passkey_challenges (
+                        challenge TEXT PRIMARY KEY,
+                        user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+                        kind TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL
+                    );
                     """
                 )
                 columns = {
@@ -700,6 +729,240 @@ class AuthStore:
                 return self._user(row) if row is not None else None
         except sqlite3.Error:
             return None
+
+    def find_user_by_email(self, email: str) -> User | None:
+        try:
+            normalized = normalize_email(email)
+        except AuthError:
+            return None
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    _USER_SELECT + " WHERE email = ?", (normalized,)
+                ).fetchone()
+                return self._user(row) if row is not None else None
+        except sqlite3.Error:
+            return None
+
+    def create_email_login(self, user_id: str, email: str, *, ttl_minutes: int = 15) -> str:
+        token = secrets.token_urlsafe(24)
+        token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        now = _now()
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "UPDATE email_logins SET used_at = ? "
+                    "WHERE user_id = ? AND used_at IS NULL",
+                    (now.isoformat(), user_id),
+                )
+                connection.execute(
+                    "INSERT INTO email_logins "
+                    "(token_hash, user_id, email, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+                    (
+                        token_hash,
+                        user_id,
+                        email,
+                        now.isoformat(),
+                        (now + timedelta(minutes=ttl_minutes)).isoformat(),
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+        return token
+
+    def recent_email_login(self, user_id: str, *, seconds: int = 60) -> bool:
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT created_at FROM email_logins "
+                    "WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
+                    (user_id,),
+                ).fetchone()
+            if row is None:
+                return False
+            return _now() - datetime.fromisoformat(row["created_at"]) < timedelta(seconds=seconds)
+        except (sqlite3.Error, ValueError):
+            return False
+
+    def verify_email_login(self, token: str) -> User | None:
+        token_hash = hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+        now = _now()
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    "SELECT user_id, email, expires_at FROM email_logins "
+                    "WHERE token_hash = ? AND used_at IS NULL",
+                    (token_hash,),
+                ).fetchone()
+                if row is None:
+                    return None
+                try:
+                    expires = datetime.fromisoformat(row["expires_at"])
+                except ValueError:
+                    return None
+                if expires <= now:
+                    return None
+                user_row = connection.execute(
+                    _USER_SELECT + " WHERE id = ?", (row["user_id"],)
+                ).fetchone()
+                if user_row is None or user_row["email"] != row["email"]:
+                    return None
+                connection.execute(
+                    "UPDATE email_logins SET used_at = ? WHERE token_hash = ?",
+                    (now.isoformat(), token_hash),
+                )
+                return self._user(user_row)
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def set_own_password(
+        self, user_id: str, password: str, *, keep_session: str | None = None
+    ) -> User:
+        """Set or replace a password for an already authenticated, verified account."""
+        _validate_password(password)
+        encoded = hash_password(password)
+        keep_hash = (
+            hashlib.sha256(keep_session.encode("utf-8")).hexdigest() if keep_session else ""
+        )
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    _USER_SELECT + " WHERE id = ?", (user_id,)
+                ).fetchone()
+                if row is None:
+                    raise AuthError("Аккаунт не найден.")
+                if not row["email_verified"]:
+                    raise AuthError("Сначала подтвердите email.")
+                connection.execute(
+                    "UPDATE users SET password_hash = ? WHERE id = ?", (encoded, user_id)
+                )
+                connection.execute(
+                    "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                    (user_id, keep_hash),
+                )
+                return self._user(row)
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def list_passkeys(self, user_id: str) -> list[dict[str, object]]:
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT credential_id, name, created_at, last_used_at "
+                    "FROM passkey_credentials WHERE user_id = ? ORDER BY created_at",
+                    (user_id,),
+                ).fetchall()
+                return [dict(row) for row in rows]
+        except sqlite3.Error:
+            return []
+
+    def get_passkey(self, credential_id: str) -> dict[str, object] | None:
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT credential_id, user_id, public_key, sign_count, transports, name "
+                    "FROM passkey_credentials WHERE credential_id = ?",
+                    (credential_id,),
+                ).fetchone()
+                return dict(row) if row is not None else None
+        except sqlite3.Error:
+            return None
+
+    def add_passkey(
+        self,
+        user_id: str,
+        credential_id: str,
+        public_key: bytes,
+        sign_count: int,
+        transports: str,
+        name: str,
+    ) -> None:
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "INSERT INTO passkey_credentials "
+                    "(credential_id, user_id, public_key, sign_count, transports, name, "
+                    "created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        credential_id,
+                        user_id,
+                        sqlite3.Binary(public_key),
+                        sign_count,
+                        transports,
+                        name[:80],
+                        _now().isoformat(),
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise AuthError("Этот ключ уже привязан к аккаунту.") from exc
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось сохранить ключ доступа.") from exc
+
+    def update_passkey(self, credential_id: str, sign_count: int) -> None:
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "UPDATE passkey_credentials SET sign_count = ?, last_used_at = ? "
+                    "WHERE credential_id = ?",
+                    (sign_count, _now().isoformat(), credential_id),
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось обновить ключ доступа.") from exc
+
+    def delete_passkey(self, user_id: str, credential_id: str) -> bool:
+        try:
+            with self._lock, self._connect() as connection:
+                cursor = connection.execute(
+                    "DELETE FROM passkey_credentials WHERE user_id = ? AND credential_id = ?",
+                    (user_id, credential_id),
+                )
+                return cursor.rowcount == 1
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось удалить ключ доступа.") from exc
+
+    def create_passkey_challenge(
+        self, challenge: str, kind: str, user_id: str | None = None, *, ttl_seconds: int = 300
+    ) -> None:
+        now = _now()
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "INSERT INTO passkey_challenges "
+                    "(challenge, user_id, kind, created_at, expires_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        challenge,
+                        user_id,
+                        kind,
+                        now.isoformat(),
+                        (now + timedelta(seconds=ttl_seconds)).isoformat(),
+                    ),
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось подготовить ключ доступа.") from exc
+
+    def consume_passkey_challenge(
+        self, challenge: str, kind: str, user_id: str | None = None
+    ) -> bool:
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    "SELECT user_id, expires_at FROM passkey_challenges "
+                    "WHERE challenge = ? AND kind = ?",
+                    (challenge, kind),
+                ).fetchone()
+                if row is None or (user_id is not None and row["user_id"] != user_id):
+                    return False
+                connection.execute(
+                    "DELETE FROM passkey_challenges WHERE challenge = ?", (challenge,)
+                )
+                try:
+                    expires = datetime.fromisoformat(row["expires_at"])
+                except ValueError:
+                    return False
+                return expires > _now()
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось проверить ключ доступа.") from exc
 
     def set_email(self, user_id: str, email: str) -> User:
         normalized = normalize_email(email)

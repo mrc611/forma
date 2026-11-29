@@ -4798,6 +4798,51 @@ body.picker-open {
   }
 }
 
+.security-password-form {
+  display: grid;
+  gap: 12px;
+}
+
+.security-password-form .btn {
+  justify-self: start;
+}
+
+.passkey-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.passkey-row {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--pine-12);
+}
+
+.passkey-row strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pine);
+}
+
+.passkey-row .field-hint {
+  margin: 2px 0 0;
+}
+
+.passkey-row .btn {
+  justify-self: start;
+}
+
+@media (min-width: 640px) {
+  .passkey-row {
+    grid-template-columns: 1fr auto;
+  }
+}
+
 /* ---------- SMS code OTP input ---------- */
 
 .sms-code-group {
@@ -5318,6 +5363,66 @@ body.picker-open {
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+.auth-method--sub {
+  margin: -4px 0 2px;
+  border-radius: var(--radius);
+}
+
+.auth-method--sub label {
+  min-height: 38px;
+  border-radius: calc(var(--radius) - 2px);
+  font-size: 12.5px;
+}
+
+.passkey-login {
+  margin-top: 16px;
+}
+
+.passkey-login-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  inline-size: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--pine-72);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--motion) var(--ease), background-color var(--motion) var(--ease);
+}
+
+.passkey-login-button:hover {
+  color: var(--pine);
+  background-color: var(--pine-06);
+}
+
+.passkey-prompt {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+
+.passkey-prompt p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--pine-72);
+}
+
+.passkey-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .sheet-draft-note {

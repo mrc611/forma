@@ -9,6 +9,13 @@ export type SessionUser = {
   linked_providers?: string[] | null
 }
 
+export type Passkey = {
+  credential_id: string
+  name: string
+  created_at: string
+  last_used_at: string | null
+}
+
 export type StaffInvite = {
   id: string
   target: string

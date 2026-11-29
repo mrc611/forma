@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, UserRound } from 'lucide-react'
-import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation } from './api'
+import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation, verifyEmailLogin } from './api'
 import { AuthSheet } from './auth'
 import { FooterTitle } from './footer-title'
 import { Kabinet } from './kabinet'
@@ -48,6 +48,10 @@ function readActivationToken(): string | null {
   return new URLSearchParams(window.location.search).get('activate')
 }
 
+function readEmailLoginToken(): string | null {
+  return new URLSearchParams(window.location.search).get('email_login')
+}
+
 function registrationActivationUrl(session: SessionUser): string {
   const url = (session as { activation_url?: unknown }).activation_url
   return typeof url === 'string' && url ? url : ''
@@ -55,7 +59,7 @@ function registrationActivationUrl(session: SessionUser): string {
 
 function clearOAuthQuery(): void {
   const url = new URL(window.location.href)
-  for (const key of ['code', 'state', 'device_id', 'error', 'error_description', 'activate']) {
+  for (const key of ['code', 'state', 'device_id', 'error', 'error_description', 'activate', 'email_login']) {
     url.searchParams.delete(key)
   }
   window.history.replaceState(null, '', url.pathname + url.search + url.hash)
@@ -164,11 +168,13 @@ export default function App() {
   const oauthCallback = useRef<OAuthCallback>(readOAuthCallback()).current
   const activationToken = useRef<string | null>(readActivationToken()).current
   const activationRef = useRef<{ token: string; promise: Promise<SessionUser> } | null>(null)
+  const emailLoginToken = useRef<string | null>(readEmailLoginToken()).current
+  const emailLoginRef = useRef<{ token: string; promise: Promise<SessionUser> } | null>(null)
   const [oauthPending, setOAuthPending] = useState(Boolean(oauthCallback))
   const [activationNotice, setActivationNotice] = useState('')
   const [activationTone, setActivationTone] = useState<'success' | 'error'>('success')
   const [activationBusy, setActivationBusy] = useState(false)
-  const authPending = oauthPending || Boolean(activationToken)
+  const authPending = oauthPending || Boolean(activationToken) || Boolean(emailLoginToken)
   const baseRoute = useRef<BaseRoute>('home')
   const authOpen = route.name === 'vhod'
   const viewRoute = authOpen ? baseRoute.current : route.name
@@ -284,6 +290,38 @@ export default function App() {
       cancelled = true
     }
   }, [activationToken])
+
+  useEffect(() => {
+    if (!emailLoginToken) return
+    if (!emailLoginRef.current || emailLoginRef.current.token !== emailLoginToken) {
+      emailLoginRef.current = {
+        token: emailLoginToken,
+        promise: verifyEmailLogin(emailLoginToken),
+      }
+    }
+    let cancelled = false
+    void emailLoginRef.current.promise
+      .then((session) => {
+        if (cancelled) return
+        setUser(session)
+        setSessionKnown(true)
+        setActivationNotice('Вы вошли по ссылке из письма.')
+        setActivationTone('success')
+        navigate('kabinet', { replace: true })
+      })
+      .catch(() => {
+        if (cancelled) return
+        setUser(null)
+        setActivationTone('error')
+        navigate('vhod?error=email_login', { replace: true })
+      })
+      .finally(() => {
+        if (!cancelled) setSessionChecked(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [emailLoginToken])
 
   useEffect(() => {
     if (!oauthCallback) return

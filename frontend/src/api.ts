@@ -1,3 +1,4 @@
+import type { PasskeyRegistrationOptions, PasskeyRequestOptions } from './passkeys'
 import type { TarotContext, TarotReading } from './tarot'
 import type {
   AiSummary,
@@ -7,6 +8,7 @@ import type {
   BoardItemPatch,
   Chart,
   ChartResult,
+  Passkey,
   Place,
   PortraitResult,
   PortraitSummary,
@@ -125,6 +127,115 @@ export async function resendActivation(): Promise<{
   })
   if (!response.ok) throw await readError(response)
   return (await response.json()) as { sent: boolean; detail: string; activation_url?: string }
+}
+
+export type EmailLoginResult = {
+  ok: boolean
+  email_detail?: string
+  login_url?: string
+}
+
+export async function requestEmailLogin(email: string): Promise<EmailLoginResult> {
+  const response = await fetch('/api/auth/email/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!response.ok) throw await readError(response)
+  return (await response.json()) as EmailLoginResult
+}
+
+export async function verifyEmailLogin(token: string): Promise<SessionUser> {
+  const response = await fetch('/api/auth/email/verify', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ token }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function setPassword(password: string): Promise<SessionUser> {
+  const response = await fetch('/api/me/password', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ password }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
+}
+
+export async function listPasskeys(): Promise<Passkey[]> {
+  const response = await fetch('/api/me/passkeys', {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { passkeys: Passkey[] }
+  return payload.passkeys
+}
+
+export async function passkeyRegistrationOptions(): Promise<PasskeyRegistrationOptions> {
+  const response = await fetch('/api/me/passkeys/options', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return (await response.json()) as PasskeyRegistrationOptions
+}
+
+export async function registerPasskey(
+  challenge: string,
+  credential: Record<string, unknown>,
+  name: string,
+): Promise<Passkey[]> {
+  const response = await fetch('/api/me/passkeys/register', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ challenge, credential, name }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { passkeys: Passkey[] }
+  return payload.passkeys
+}
+
+export async function removePasskey(credentialId: string): Promise<void> {
+  const response = await fetch(`/api/me/passkeys/${encodeURIComponent(credentialId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+}
+
+export async function passkeyAuthenticationOptions(): Promise<PasskeyRequestOptions> {
+  const response = await fetch('/api/auth/passkey/options', {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw await readError(response)
+  return (await response.json()) as PasskeyRequestOptions
+}
+
+export async function verifyPasskey(
+  challenge: string,
+  credential: Record<string, unknown>,
+): Promise<SessionUser> {
+  const response = await fetch('/api/auth/passkey/verify', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ challenge, credential }),
+  })
+  if (!response.ok) throw await readError(response)
+  const payload = (await response.json()) as { user: SessionUser }
+  return payload.user
 }
 
 export async function logout(): Promise<void> {

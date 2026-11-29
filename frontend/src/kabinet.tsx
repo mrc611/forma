@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, ArrowUpRight, Check, Compass, Download, KeyRound, LayoutGrid, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, Compass, Download, Fingerprint, KeyRound, LayoutGrid, LoaderCircle, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -8,11 +8,17 @@ import {
   downloadPortraitPdf,
   exportAccount,
   fetchPortrait,
+  listPasskeys,
   listPortraits,
+  passkeyRegistrationOptions,
+  registerPasskey,
+  removePasskey,
   savePortrait,
+  setPassword,
   updateEmail,
   updatePhone,
 } from './api'
+import { createPasskey as createPasskeyCredential, supportsPasskeys } from './passkeys'
 import { BoardScreen, type BoardScreenHandle } from './board-screen'
 import { PortraitDocument } from './portrait-screen'
 import { SelectionMenu } from './selection-menu'
@@ -26,6 +32,7 @@ import type {
   PortraitDraft,
   PortraitPlan,
   PortraitResult,
+  Passkey,
   PortraitSummary,
   SessionUser,
 } from './types'
@@ -47,7 +54,7 @@ const SIDEBAR_ITEMS = [
   { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
   { id: 'explore', label: 'Исследовать', title: 'Исследовать себя', lede: 'Дополнительный язык самоисследования — бесплатно, без оплаты и регистрации портрета.', icon: Compass },
   { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
-  { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Смена пароля, двухфакторная аутентификация и управление сессиями.', icon: KeyRound },
+  { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Пароль и ключи доступа: управляйте способами входа в аккаунт.', icon: KeyRound },
   { id: 'settings', label: 'Настройки', title: 'Настройки', lede: 'Настройки уведомлений, темы, языка и экспорта данных.', icon: Settings },
 ] as const
 
@@ -140,6 +147,28 @@ export function Kabinet({
   const [profileError, setProfileError] = useState('')
   const [emailError, setEmailError] = useState('')
   const [phoneError, setPhoneError] = useState('')
+  const [securityBusy, setSecurityBusy] = useState<'password' | 'passkey' | null>(null)
+  const [securityMessage, setSecurityMessage] = useState('')
+  const [securityError, setSecurityError] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passkeys, setPasskeys] = useState<Passkey[]>([])
+  const [passkeyPrompt, setPasskeyPrompt] = useState(false)
+
+  useEffect(() => {
+    if (activeSidebar !== 'security') return
+    let cancelled = false
+    void listPasskeys()
+      .then((items) => {
+        if (!cancelled) setPasskeys(items)
+      })
+      .catch(() => {
+        if (!cancelled) setPasskeys([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeSidebar, refreshKey, user?.id])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -601,6 +630,63 @@ export function Kabinet({
     }
   }
 
+  const savePassword = async () => {
+    if (newPassword !== confirmPassword) {
+      setSecurityError('Пароли не совпадают.')
+      setSecurityMessage('')
+      return
+    }
+    setSecurityBusy('password')
+    setSecurityError('')
+    setSecurityMessage('')
+    try {
+      const updated = await setPassword(newPassword)
+      onUserChange?.(updated)
+      setNewPassword('')
+      setConfirmPassword('')
+      setSecurityMessage('Пароль сохранён. Теперь можно входить по паролю или по ссылке на почту.')
+    } catch (cause) {
+      setSecurityError(cause instanceof Error ? cause.message : 'Не удалось сохранить пароль.')
+    } finally {
+      setSecurityBusy(null)
+    }
+  }
+
+  const createPasskey = async () => {
+    setSecurityBusy('passkey')
+    setSecurityError('')
+    setSecurityMessage('')
+    try {
+      const options = await passkeyRegistrationOptions()
+      const response = await createPasskeyCredential(options)
+      const items = await registerPasskey(response.challenge, response.credential, 'Ключ на этом устройстве')
+      setPasskeys(items)
+      setPasskeyPrompt(false)
+      setSecurityMessage('Ключ доступа добавлен. Он хранится на этом устройстве.')
+    } catch (cause) {
+      setSecurityError(
+        cause instanceof Error ? cause.message : 'Не удалось добавить ключ доступа.',
+      )
+    } finally {
+      setSecurityBusy(null)
+    }
+  }
+
+  const deletePasskey = async (credentialId: string) => {
+    setSecurityBusy('passkey')
+    setSecurityError('')
+    setSecurityMessage('')
+    try {
+      await removePasskey(credentialId)
+      setPasskeys((current) => current.filter((item) => item.credential_id !== credentialId))
+      setSecurityMessage('Ключ доступа удалён.')
+    } catch (cause) {
+      setSecurityError(cause instanceof Error ? cause.message : 'Не удалось удалить ключ доступа.')
+    } finally {
+      setSecurityBusy(null)
+    }
+  }
+
   const connectProvider = (provider: 'yandex' | 'vk') => {
     window.location.href = `/api/auth/oauth/${provider}/start?link=1`
   }
@@ -720,8 +806,152 @@ export function Kabinet({
 
   const renderSecuritySection = () => (
     <section className="kabinet-section" id="kabinet-panel-security" role="tabpanel" aria-labelledby="kabinet-tab-security" hidden={activeSidebar !== 'security'}>
-      <div className="empty-card">
-        <p>Раздел в разработке. Здесь будет смена пароля, двухфакторная аутентификация и управление сессиями.</p>
+      {securityMessage && (
+        <p className="inline-alert is-success kabinet-message" role="status">{securityMessage}</p>
+      )}
+      {securityError && (
+        <p className="inline-alert" role="alert">{securityError}</p>
+      )}
+
+      <div className="profile-card">
+        <div className="profile-row">
+          <div>
+            <span className="field-label">Пароль</span>
+            <p className="field-hint">
+              {user?.email_verified === false
+                ? 'Подтвердите email, чтобы добавить пароль для входа.'
+                : 'Пароль не обязателен: можно входить по ссылке на почту или по ключу доступа.'}
+            </p>
+          </div>
+        </div>
+        {user?.email_verified !== false && (
+          <form
+            className="security-password-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void savePassword()
+            }}
+          >
+            <label className="field-group">
+              <span className="field-label">Новый пароль</span>
+              <span className="input-wrap">
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Не короче 8 символов"
+                  minLength={8}
+                  required
+                  disabled={securityBusy !== null}
+                />
+              </span>
+            </label>
+            <label className="field-group">
+              <span className="field-label">Повторите пароль</span>
+              <span className="input-wrap">
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Ещё раз"
+                  minLength={8}
+                  required
+                  disabled={securityBusy !== null}
+                />
+              </span>
+            </label>
+            <button className="btn btn-quiet" type="submit" disabled={securityBusy !== null}>
+              {securityBusy === 'password' ? (
+                <LoaderCircle className="spin" size={16} aria-hidden="true" />
+              ) : (
+                <KeyRound size={16} aria-hidden="true" />
+              )}
+              Сохранить пароль
+            </button>
+          </form>
+        )}
+      </div>
+
+      <div className="profile-card">
+        <div className="profile-row">
+          <div>
+            <span className="field-label">Ключи доступа</span>
+            <p className="field-hint">
+              Ключ хранится на этом устройстве и заменяет пароль и код из SMS при входе.
+            </p>
+          </div>
+          {supportsPasskeys() && !passkeyPrompt && (
+            <button
+              className="btn btn-quiet"
+              type="button"
+              onClick={() => setPasskeyPrompt(true)}
+              disabled={securityBusy !== null}
+            >
+              <Fingerprint size={16} aria-hidden="true" />
+              Добавить ключ
+            </button>
+          )}
+        </div>
+        {!supportsPasskeys() && (
+          <p className="field-hint">Этот браузер не поддерживает ключи доступа.</p>
+        )}
+        {passkeyPrompt && (
+          <div className="passkey-prompt" role="group" aria-label="Создание ключа доступа">
+            <p>
+              Ключ доступа будет сохранён на этом устройстве. Он заменит пароль и код из SMS при
+              входе. Продолжить?
+            </p>
+            <div className="passkey-prompt-actions">
+              <button
+                className="btn btn-quiet"
+                type="button"
+                onClick={() => setPasskeyPrompt(false)}
+                disabled={securityBusy !== null}
+              >
+                Отмена
+              </button>
+              <button
+                className="btn btn-quiet"
+                type="button"
+                onClick={() => void createPasskey()}
+                disabled={securityBusy !== null}
+              >
+                {securityBusy === 'passkey' ? (
+                  <LoaderCircle className="spin" size={16} aria-hidden="true" />
+                ) : (
+                  <Fingerprint size={16} aria-hidden="true" />
+                )}
+                Продолжить
+              </button>
+            </div>
+          </div>
+        )}
+        {passkeys.length > 0 && (
+          <ul className="passkey-list">
+            {passkeys.map((item) => (
+              <li className="passkey-row" key={item.credential_id}>
+                <div>
+                  <strong>{item.name}</strong>
+                  <p className="field-hint">
+                    Добавлен {new Date(item.created_at).toLocaleDateString('ru-RU')}
+                  </p>
+                </div>
+                <button
+                  className="btn btn-quiet"
+                  type="button"
+                  onClick={() => void deletePasskey(item.credential_id)}
+                  disabled={securityBusy !== null}
+                  aria-label={`Удалить ключ ${item.name}`}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Удалить
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   )
