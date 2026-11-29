@@ -4315,11 +4315,34 @@ body.picker-open {
 
 /* ---------- Cabinet Sidebar ---------- */
 
+.kabinet.kabinet-shell {
+  max-width: 1180px;
+}
+
 .kabinet-layout {
   position: relative;
   max-width: 1180px;
   margin: 0 auto;
   padding: 0 var(--gutter);
+}
+
+@media (min-width: 1200px) {
+  .kabinet-shell .kabinet-layout {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+
+  .kabinet-shell .kabinet-sidebar {
+    position: sticky;
+    top: calc(var(--header-h) + 24px);
+    left: auto;
+    width: 260px;
+    height: fit-content;
+    max-height: calc(100vh - var(--header-h) - 48px);
+    margin: 0;
+  }
 }
 
 .kabinet-main {

@@ -819,7 +819,7 @@ export function Kabinet({
   }
 
   return (
-    <main className="kabinet">
+    <main className="kabinet kabinet-shell">
       <div className="kabinet-layout">
         <aside className="kabinet-sidebar" aria-label="Навигация кабинета">
           <div className="kabinet-sidebar-list" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">
