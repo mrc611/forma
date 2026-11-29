@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, ArrowUpRight, Check, Compass, Download, FileText, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Check, Compass, Download, KeyRound, LogOut, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -27,16 +27,6 @@ import type {
   PortraitSummary,
   SessionUser,
 } from './types'
-
-function formatDate(value: string) {
-  // Date-only values must stay in the user's calendar day, not shift to UTC.
-  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value
-  try {
-    return new Date(normalized).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
-  } catch {
-    return value
-  }
-}
 
 function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
@@ -294,19 +284,6 @@ export function Kabinet({
     }, 80)
   }
 
-  const openPortrait = async (summary: PortraitSummary) => {
-    setRowBusy(summary.id)
-    setError('')
-    try {
-      const result = await fetchPortrait(summary.id)
-      onOpen(result, summary.id)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не удалось открыть портрет.')
-    } finally {
-      setRowBusy(null)
-    }
-  }
-
   const download = async (summary: PortraitSummary) => {
     setRowBusy(summary.id)
     setError('')
@@ -459,51 +436,13 @@ export function Kabinet({
             result={latest}
             portraitId={latestId}
             embedded
+            summaryOnly
             onUpgrade={startUpgrade}
             onChangePrimary={(primary) => void changePrimary(latest, primary)}
           />
         </section>
       )}
 
-      {items.length > 0 && (
-        <section className="kabinet-history" aria-labelledby="history-title">
-          <div className="section-head">
-            <div>
-              <p className="eyebrow">Архив</p>
-              <h2 id="history-title">Все портреты</h2>
-            </div>
-          </div>
-          <ul className="portrait-list">
-            {items.map((item) => (
-              <li className="portrait-row" key={item.id}>
-                <button className="portrait-open" type="button" onClick={() => void openPortrait(item)} disabled={rowBusy === item.id}>
-                  <span className="portrait-date">{formatDate(item.created_at)}</span>
-                  <strong>{item.title}</strong>
-                  <small className="portrait-birth">
-                    {item.birth_date ? `Дата рождения: ${formatDate(item.birth_date)}` : 'Дата рождения не указана'}
-                  </small>
-                  <small>{item.design_type ?? item.sun_sign ?? 'Портрет'}</small>
-                </button>
-                <div className="portrait-tools">
-                  <button
-                    className="icon-button"
-                    type="button"
-                    onClick={() => void download(item)}
-                    disabled={rowBusy === item.id}
-                    aria-busy={rowBusy === item.id}
-                    aria-label="Скачать PDF"
-                  >
-                    <FileText size={17} aria-hidden="true" />
-                  </button>
-                  <button className="icon-button" type="button" onClick={() => void remove(item)} disabled={rowBusy === item.id} aria-label="Удалить портрет">
-                    <Trash2 size={17} aria-hidden="true" />
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </section>
     )
   }

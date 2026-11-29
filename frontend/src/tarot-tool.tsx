@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,12 +42,33 @@ type JournalEntry = {
 const JOURNAL_KEY = 'forma.tarot.journal.v1'
 const JOURNAL_LIMIT = 20
 const DECK_CARDS = 6
-const DEAL_START_MS = 320
-const DEAL_STEP_MS = 70
-const DEAL_DURATION_MS = 480
+const SHUFFLE_LEAD_MS = 520
+const DEAL_STEP_MS = 90
+const DEAL_DURATION_MS = 620
+const DECK_SETTLE_MS = 240
 
-function dealDuration(positions: number) {
-  return DEAL_START_MS + Math.max(0, positions - 1) * DEAL_STEP_MS + DEAL_DURATION_MS + 120
+type Spin = { x: number; y: number; z: number }
+type Flight = {
+  x: number
+  y: number
+  midX: number
+  midY: number
+  rotation: number
+  delay: number
+}
+type DragState = {
+  index: number
+  pointerId: number
+  startX: number
+  startY: number
+  lastAngle: number
+  base: Spin
+  current: Spin
+  moved: boolean
+}
+
+function totalDealMs(positions: number) {
+  return SHUFFLE_LEAD_MS + Math.max(0, positions - 1) * DEAL_STEP_MS + DEAL_DURATION_MS
 }
 
 function journalKey(userId: string) {
@@ -83,23 +105,6 @@ function newId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-function tiltFromPointer(event: PointerEvent<HTMLButtonElement>) {
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const rect = event.currentTarget.getBoundingClientRect()
-  if (!rect.width || !rect.height) return
-  const x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-  const y = ((event.clientY - rect.top) / rect.height) * 2 - 1
-  event.currentTarget.style.setProperty('--tilt-x', `${(-y * 11).toFixed(2)}deg`)
-  event.currentTarget.style.setProperty('--tilt-y', `${(x * 13).toFixed(2)}deg`)
-  event.currentTarget.style.setProperty('--lift', '8px')
-}
-
-function resetTilt(event: PointerEvent<HTMLButtonElement>) {
-  event.currentTarget.style.setProperty('--tilt-x', '0deg')
-  event.currentTarget.style.setProperty('--tilt-y', '0deg')
-  event.currentTarget.style.setProperty('--lift', '0px')
-}
-
 function deckCardStyle(index: number): CSSProperties {
   const side = index % 2 === 0 ? -1 : 1
   return {
@@ -116,12 +121,20 @@ function deckCardStyle(index: number): CSSProperties {
   } as CSSProperties
 }
 
-function dealCardStyle(index: number): CSSProperties {
+function cardStyle(index: number, spin: Spin, flight: Flight | null): CSSProperties {
   const side = index % 2 === 0 ? -1 : 1
   return {
-    '--deal-delay': `${DEAL_START_MS + index * DEAL_STEP_MS}ms`,
-    '--deal-x': `${side * (12 + index * 3)}px`,
-    '--deal-rotate': `${side * (4 + index)}deg`,
+    '--spin-x': `${spin.x.toFixed(2)}deg`,
+    '--spin-y': `${spin.y.toFixed(2)}deg`,
+    '--spin-z': `${spin.z.toFixed(2)}deg`,
+    '--lift': '0px',
+    '--fly-x': `${(flight?.x ?? 0).toFixed(1)}px`,
+    '--fly-y': `${(flight?.y ?? 0).toFixed(1)}px`,
+    '--fly-mid-x': `${(flight?.midX ?? 0).toFixed(1)}px`,
+    '--fly-mid-y': `${(flight?.midY ?? 0).toFixed(1)}px`,
+    '--fly-rotation': `${flight?.rotation ?? side * (5 + index * 2)}deg`,
+    '--fly-delay': `${flight?.delay ?? SHUFFLE_LEAD_MS + index * DEAL_STEP_MS}ms`,
+    '--fly-duration': `${DEAL_DURATION_MS}ms`,
   } as CSSProperties
 }
 
@@ -150,6 +163,9 @@ export function TarotTool({ user }: { user: SessionUser }) {
   const [allowReversed, setAllowReversed] = useState(false)
   const [deck, setDeck] = useState<ReturnType<typeof createShuffledDeck>>([])
   const [drawn, setDrawn] = useState<(DrawnTarotCard | null)[]>(() => Array(3).fill(null))
+  const [revealed, setRevealed] = useState<boolean[]>(() => Array(3).fill(false))
+  const [spins, setSpins] = useState<Spin[]>(() => Array(3).fill({ x: 0, y: 0, z: 0 }))
+  const [flight, setFlight] = useState<Flight[] | null>(null)
   const [notice, setNotice] = useState('')
   const [aiReading, setAiReading] = useState<TarotReading | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
@@ -160,21 +176,28 @@ export function TarotTool({ user }: { user: SessionUser }) {
   const [shuffleRun, setShuffleRun] = useState(0)
   const [shuffling, setShuffling] = useState(false)
   const [dealing, setDealing] = useState(false)
-  const shuffleTimer = useRef<number | null>(null)
+  const [deckVisible, setDeckVisible] = useState(true)
+  const [deckSettling, setDeckSettling] = useState(false)
+  const deckRef = useRef<HTMLDivElement | null>(null)
+  const cardRefs = useRef<(HTMLSpanElement | null)[]>([])
+  const timers = useRef<number[]>([])
+  const dragRef = useRef<DragState | null>(null)
+  const suppressClickRef = useRef(false)
   const questionId = useId()
   const noteId = useId()
   const shareId = useId()
 
-  useEffect(
-    () => () => {
-      if (shuffleTimer.current !== null) window.clearTimeout(shuffleTimer.current)
-    },
-    [],
-  )
+  const clearTimers = () => {
+    for (const timer of timers.current) window.clearTimeout(timer)
+    timers.current = []
+  }
+
+  useEffect(() => () => clearTimers(), [])
 
   const spread = TAROT_SPREADS.find((item) => item.id === spreadId) ?? TAROT_SPREADS[1]
   const complete = drawn.length === spread.positions.length && drawn.every(Boolean)
-  const showDeck = shuffling || dealing || (!drawn.some(Boolean) && deck.length === 0)
+  const allRevealed = complete && revealed.slice(0, spread.positions.length).every(Boolean)
+  const showDeck = deckVisible || deckSettling || (!drawn.some(Boolean) && deck.length === 0)
   const localReading = useMemo(
     () =>
       complete
@@ -183,12 +206,53 @@ export function TarotTool({ user }: { user: SessionUser }) {
     [complete, drawn, topic, question],
   )
 
+  useLayoutEffect(() => {
+    if (!shuffling || dealing || !drawn.some(Boolean)) return
+    const deckRect = deckRef.current?.getBoundingClientRect()
+    if (!deckRect) return
+    const originX = deckRect.left + deckRect.width / 2
+    const originY = deckRect.top + deckRect.height / 2
+    const flights = drawn.map((_, index) => {
+      const rect = cardRefs.current[index]?.getBoundingClientRect()
+      const targetX = rect ? rect.left + rect.width / 2 : originX
+      const targetY = rect ? rect.top + rect.height / 2 : originY
+      const x = originX - targetX
+      const y = originY - targetY
+      return {
+        x,
+        y,
+        midX: x * 0.52,
+        midY: y * 0.52 - 34,
+        rotation: (index % 2 === 0 ? -1 : 1) * (7 + index * 2),
+        delay: SHUFFLE_LEAD_MS + index * DEAL_STEP_MS,
+      }
+    })
+    setFlight(flights)
+    setDealing(true)
+
+    const total = totalDealMs(drawn.length)
+    const finish = window.setTimeout(() => {
+      setShuffling(false)
+      setDealing(false)
+      setDeckSettling(true)
+      setNotice('Карты сданы. Нажмите на карту, чтобы открыть её, или зажмите и поверните.')
+    }, total + 60)
+    const settle = window.setTimeout(() => {
+      setDeckVisible(false)
+      setDeckSettling(false)
+      setFlight(null)
+    }, total + DECK_SETTLE_MS + 60)
+    timers.current.push(finish, settle)
+  }, [shuffleRun, shuffling, dealing, drawn])
+
   const reset = useCallback((nextId: TarotSpreadId = spreadId) => {
-    if (shuffleTimer.current !== null) window.clearTimeout(shuffleTimer.current)
-    shuffleTimer.current = null
+    clearTimers()
     const next = TAROT_SPREADS.find((item) => item.id === nextId) ?? TAROT_SPREADS[1]
     setDeck([])
     setDrawn(Array(next.positions.length).fill(null))
+    setRevealed(Array(next.positions.length).fill(false))
+    setSpins(Array(next.positions.length).fill({ x: 0, y: 0, z: 0 }))
+    setFlight(null)
     setNotice('')
     setAiReading(null)
     setAiError('')
@@ -196,10 +260,12 @@ export function TarotTool({ user }: { user: SessionUser }) {
     setShuffleRun((run) => run + 1)
     setShuffling(false)
     setDealing(false)
+    setDeckVisible(true)
+    setDeckSettling(false)
   }, [spreadId])
 
   const shuffle = () => {
-    if (shuffleTimer.current !== null) window.clearTimeout(shuffleTimer.current)
+    clearTimers()
     const shuffled = createShuffledDeck(allowReversed)
     const dealt = spread.positions.map((position, index) => ({
       card: shuffled[index].card,
@@ -208,24 +274,97 @@ export function TarotTool({ user }: { user: SessionUser }) {
     }))
     setDeck(shuffled.slice(spread.positions.length))
     setDrawn(dealt)
+    setRevealed(Array(dealt.length).fill(false))
+    setSpins(Array(dealt.length).fill({ x: 0, y: 0, z: 0 }))
+    setFlight(null)
     setNotice(
-      'Колода из 22 старших арканов перемешана один раз. Карты сами разложатся по позициям — повторов не будет.',
+      'Колода из 22 старших арканов перемешана один раз. Карты вылетают из колоды и ложатся по позициям.',
     )
     setAiReading(null)
     setAiError('')
     setNote('')
     setShuffleRun((run) => run + 1)
     setShuffling(true)
-    setDealing(true)
-    shuffleTimer.current = window.setTimeout(() => {
-      setShuffling(false)
-      setDealing(false)
-      shuffleTimer.current = null
-    }, Math.max(900, dealDuration(spread.positions.length)))
+    setDealing(false)
+    setDeckVisible(true)
+    setDeckSettling(false)
+  }
+
+  const toggleReveal = (index: number) => {
+    if (dealing || !drawn[index]) return
+    setRevealed((current) => current.map((value, position) => (position === index ? !value : value)))
+  }
+
+  const pointerAngle = (index: number, clientX: number, clientY: number) => {
+    const rect = cardRefs.current[index]?.getBoundingClientRect()
+    if (!rect) return 0
+    return (
+      (Math.atan2(clientY - (rect.top + rect.height / 2), clientX - (rect.left + rect.width / 2)) *
+        180) /
+      Math.PI
+    )
+  }
+
+  const beginSpin = (index: number, event: PointerEvent<HTMLButtonElement>) => {
+    if (dealing || event.button !== 0 || !drawn[index]) return
+    const base = spins[index] ?? { x: 0, y: 0, z: 0 }
+    suppressClickRef.current = false
+    dragRef.current = {
+      index,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastAngle: pointerAngle(index, event.clientX, event.clientY),
+      base,
+      current: base,
+      moved: false,
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
+    event.currentTarget.classList.add('is-dragging')
+    event.currentTarget.style.setProperty('--lift', '14px')
+  }
+
+  const moveSpin = (event: PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const dx = event.clientX - drag.startX
+    const dy = event.clientY - drag.startY
+    if (Math.hypot(dx, dy) > 6) {
+      drag.moved = true
+      suppressClickRef.current = true
+    }
+    const angle = pointerAngle(drag.index, event.clientX, event.clientY)
+    let twist = angle - drag.lastAngle
+    if (twist > 180) twist -= 360
+    if (twist < -180) twist += 360
+    drag.lastAngle = angle
+    drag.current = {
+      x: drag.base.x - dy * 0.85,
+      y: drag.base.y + dx * 0.85,
+      z: drag.base.z + twist,
+    }
+    event.currentTarget.style.setProperty('--spin-x', `${drag.current.x.toFixed(2)}deg`)
+    event.currentTarget.style.setProperty('--spin-y', `${drag.current.y.toFixed(2)}deg`)
+    event.currentTarget.style.setProperty('--spin-z', `${drag.current.z.toFixed(2)}deg`)
+  }
+
+  const endSpin = (event: PointerEvent<HTMLButtonElement>, cancelled = false) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    if (!cancelled) {
+      const nextSpin = drag.current
+      setSpins((current) => current.map((value, index) => (index === drag.index ? nextSpin : value)))
+    }
+    event.currentTarget.classList.remove('is-dragging')
+    event.currentTarget.style.setProperty('--lift', '0px')
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    dragRef.current = null
   }
 
   const requestAi = async () => {
-    if (!complete || aiBusy || !localReading) return
+    if (!allRevealed || aiBusy || !localReading) return
     setAiBusy(true)
     setAiError('')
     setAiReading(null)
@@ -248,7 +387,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
   }
 
   const saveEntry = () => {
-    if (!complete || !localReading) return
+    if (!allRevealed || !localReading) return
     const entry: JournalEntry = {
       id: newId(),
       saved_at: new Date().toISOString(),
@@ -368,7 +507,8 @@ export function TarotTool({ user }: { user: SessionUser }) {
       </div>
       {showDeck && (
         <div
-          className={`tarot-deck-stack${shuffling ? ' is-shuffling' : ''}${dealing ? ' is-dealing' : ''}${deck.length ? '' : ' is-idle'}`}
+          ref={deckRef}
+          className={`tarot-deck-stack${shuffling ? ' is-shuffling' : ''}${dealing ? ' is-dealing' : ''}${deckSettling ? ' is-settling' : ''}${deck.length ? '' : ' is-idle'}`}
           key={shuffleRun}
           aria-hidden="true"
         >
@@ -398,19 +538,33 @@ export function TarotTool({ user }: { user: SessionUser }) {
             <button
               key={`${spreadId}-${index}`}
               type="button"
-              className={`tarot-card${item ? ' is-revealed' : ''}${reversed ? ' is-reversed' : ''}`}
-              style={dealCardStyle(index)}
-              aria-disabled={Boolean(item)}
-              onPointerMove={tiltFromPointer}
-              onPointerLeave={resetTilt}
-              onPointerCancel={resetTilt}
+              className={`tarot-card${item && revealed[index] ? ' is-revealed' : ''}${reversed ? ' is-reversed' : ''}`}
+              style={cardStyle(index, spins[index] ?? { x: 0, y: 0, z: 0 }, flight?.[index] ?? null)}
+              aria-pressed={Boolean(item) && revealed[index]}
+              onPointerDown={(event) => beginSpin(index, event)}
+              onPointerMove={moveSpin}
+              onPointerUp={(event) => endSpin(event)}
+              onPointerCancel={(event) => endSpin(event, true)}
+              onLostPointerCapture={(event) => endSpin(event)}
+              onClick={() => {
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false
+                  return
+                }
+                toggleReveal(index)
+              }}
               aria-label={
                 item
-                  ? `${position.label}: ${item.card.name}, ${orientation}. ${meaning}`
+                  ? `${position.label}: ${revealed[index] ? `${item.card.name}, ${orientation}. ${meaning}. Нажмите, чтобы закрыть.` : 'карта лицом вниз. Нажмите, чтобы открыть.'} Зажмите и тяните, чтобы повернуть.`
                   : `${position.label}: позиция расклада`
               }
             >
-              <span className="tarot-card-stage">
+              <span
+                ref={(node) => {
+                  cardRefs.current[index] = node
+                }}
+                className="tarot-card-stage"
+              >
                 <span className="tarot-card-deal">
                   <span className="tarot-card-tilt">
                     <span className="tarot-card-inner">
@@ -438,11 +592,13 @@ export function TarotTool({ user }: { user: SessionUser }) {
               </span>
               <span className="tarot-card-caption">
                 <span className="tarot-card-label">{position.label}</span>
-                {item ? (
+                {item && revealed[index] ? (
                   <>
                     <strong>{item.card.name}</strong>
                     <span className="tarot-card-orientation">{orientation}</span>
                   </>
+                ) : item ? (
+                  <span className="tarot-card-hint">Нажмите, чтобы открыть</span>
                 ) : (
                   <span className="tarot-card-hint">{position.hint}</span>
                 )}
@@ -452,7 +608,7 @@ export function TarotTool({ user }: { user: SessionUser }) {
         })}
       </div>
 
-      {complete && !dealing && localReading && (
+      {allRevealed && !dealing && localReading && (
         <div className="tarot-result" aria-live="polite">
           <p className="tarot-result-lead">{localReading.lead}</p>
           <div className="tarot-reading-grid">

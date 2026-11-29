@@ -633,12 +633,14 @@ export function PortraitDocument({
   result,
   portraitId = null,
   embedded = false,
+  summaryOnly = false,
   onUpgrade,
   onChangePrimary,
 }: {
   result: PortraitResult
   portraitId?: string | null
   embedded?: boolean
+  summaryOnly?: boolean
   onUpgrade?: () => void
   onChangePrimary?: (primary: string) => void
 }) {
@@ -752,7 +754,7 @@ export function PortraitDocument({
 
   useEffect(() => {
     const attemptId = `${aiKey}:${aiRetry}`
-    if (isFree || !portraitId || aiSummary || aiStatus === 'loading' || aiStatus === 'error') return
+    if (summaryOnly || isFree || !portraitId || aiSummary || aiStatus === 'loading' || aiStatus === 'error') return
     if (aiAttemptRef.current?.id === attemptId) return
     const cached = aiSummaryCache.get(aiKey)
     if (cached) {
@@ -772,7 +774,7 @@ export function PortraitDocument({
           setAiState({ key: aiKey, summary: null, status: 'error' })
         }
       })
-  }, [aiKey, aiRetry, aiStatus, aiSummary, isFree, portraitId, result])
+  }, [aiKey, aiRetry, aiStatus, aiSummary, isFree, portraitId, result, summaryOnly])
 
   const retryAiSummary = () => {
     aiAttemptRef.current = null
@@ -834,7 +836,9 @@ export function PortraitDocument({
         )}
       </header>
 
-      <div className="portrait-layout">
+      {!summaryOnly && (
+        <>
+          <div className="portrait-layout">
         <div className="portrait-body">
           <nav className="portrait-index" aria-label="Навигация по портрету">
             <span className="portrait-index-label">Разделы</span>
@@ -1037,8 +1041,10 @@ export function PortraitDocument({
               {result.range.window.step_minutes ? ', шаг ' + result.range.window.step_minutes + ' минут' : ''}.
             </p>
           )}
-        </Fold>
-      </section>
+          </Fold>
+        </section>
+        </>
+      )}
     </article>
   )
 }

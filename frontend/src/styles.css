@@ -2833,16 +2833,22 @@ body.picker-open {
   background: transparent;
   text-align: center;
   cursor: pointer;
-  --tilt-x: 0deg;
-  --tilt-y: 0deg;
+  --spin-x: 0deg;
+  --spin-y: 0deg;
+  --spin-z: 0deg;
   --lift: 0px;
-  --deal-delay: 0ms;
-  --deal-x: 0px;
-  --deal-rotate: 0deg;
+  --fly-x: 0px;
+  --fly-y: 0px;
+  --fly-mid-x: 0px;
+  --fly-mid-y: 0px;
+  --fly-rotation: 0deg;
+  --fly-delay: 0ms;
+  --fly-duration: 620ms;
 }
 
-.tarot-card[aria-disabled='true'] {
-  cursor: default;
+.tarot-card.is-dragging {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .tarot-card-stage {
@@ -2850,6 +2856,8 @@ body.picker-open {
   width: 100%;
   aspect-ratio: 700 / 1200;
   perspective: 1100px;
+  touch-action: none;
+  cursor: grab;
 }
 
 .tarot-card-deal,
@@ -2861,14 +2869,15 @@ body.picker-open {
   transform-style: preserve-3d;
 }
 
-.tarot-card.is-revealed .tarot-card-deal {
-  animation: tarot-deal 280ms var(--ease-out) both;
-}
-
 .tarot-card-tilt {
-  transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translateZ(var(--lift));
+  transform: rotateZ(var(--spin-z)) rotateX(var(--spin-x)) rotateY(var(--spin-y))
+    translateZ(var(--lift));
   transition: transform 180ms var(--ease);
   will-change: transform;
+}
+
+.tarot-card.is-dragging .tarot-card-tilt {
+  transition: none;
 }
 
 .tarot-card-inner {
@@ -2880,12 +2889,13 @@ body.picker-open {
   transform: rotateY(180deg);
 }
 
-.tarot-table.is-dealing .tarot-card-deal {
-  animation: tarot-fly-in 480ms var(--ease-out) var(--deal-delay) both;
+.tarot-table.is-dealing .tarot-card {
+  z-index: 2;
 }
 
-.tarot-table.is-dealing .tarot-card.is-revealed .tarot-card-inner {
-  transition-delay: calc(var(--deal-delay) + 320ms);
+.tarot-table.is-dealing .tarot-card-deal {
+  animation: tarot-card-flight var(--fly-duration) var(--ease-out) var(--fly-delay) both;
+  will-change: transform, opacity;
 }
 
 .tarot-face {
@@ -2996,33 +3006,28 @@ body.picker-open {
   animation: tarot-deck-shuffle 900ms var(--ease-in-out) var(--delay) both;
 }
 
-.tarot-deck-stack.is-dealing {
+.tarot-deck-stack.is-settling {
   opacity: 0;
-  transition: opacity 240ms var(--ease) 520ms;
+  transform: translateY(8px) scale(0.98);
+  transition: opacity 240ms var(--ease), transform 240ms var(--ease);
 }
 
-@keyframes tarot-deal {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 9%, -12px) rotate(-3deg) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) rotate(0) scale(1);
-  }
-}
-
-@keyframes tarot-fly-in {
+@keyframes tarot-card-flight {
   0% {
     opacity: 0;
-    transform: translate3d(var(--deal-x), -190px, 140px) rotate(var(--deal-rotate)) scale(0.58);
+    transform: translate3d(var(--fly-x), var(--fly-y), 0) rotate(var(--fly-rotation)) scale(0.56);
   }
-  45% {
+  12% {
     opacity: 1;
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(var(--fly-mid-x), var(--fly-mid-y), 80px)
+      rotate(var(--fly-rotation)) scale(0.82);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) rotate(0) scale(1);
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
   }
 }
 
@@ -3064,8 +3069,8 @@ body.picker-open {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .tarot-card:active .tarot-card-tilt {
-    transform: rotateX(0) rotateY(0) translateZ(0) scale(0.985);
+  .tarot-card:not(.is-dragging):active .tarot-card-stage {
+    transform: scale(0.985);
   }
 }
 
@@ -3257,13 +3262,8 @@ body.picker-open {
     transition-duration: 0.01ms !important;
   }
 
-  .tarot-card.is-revealed .tarot-card-deal,
   .tarot-table.is-dealing .tarot-card-deal {
     animation: tarot-fade-in 160ms var(--ease-out) both !important;
-  }
-
-  .tarot-table.is-dealing .tarot-card.is-revealed .tarot-card-inner {
-    transition-delay: 0ms !important;
   }
 
   .tarot-deck-stack.is-shuffling .tarot-deck-card {
@@ -3272,7 +3272,7 @@ body.picker-open {
     animation-delay: 0ms !important;
   }
 
-  .tarot-deck-stack.is-dealing {
+  .tarot-deck-stack.is-settling {
     transition: none !important;
   }
 }
