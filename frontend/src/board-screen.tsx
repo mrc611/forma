@@ -69,6 +69,9 @@ const STATUS_LABELS: Record<BoardStatus, string> = {
 
 const STATUS_ORDER: BoardStatus[] = ['new', 'in_progress', 'done']
 
+const SURFACE_HOLD_MS = 400
+const SURFACE_HOLD_TOLERANCE_PX = 10
+
 export interface BoardScreenHandle {
   saveFromSelection(text: string, meta: BoardSelectionMeta): Promise<void>
 }
@@ -94,7 +97,6 @@ type BoardCardProps = {
   onTransform: (item: BoardItem) => void
   onNest: (item: BoardItem) => void
   onToggleCollapse: (id: string) => void
-  onDragEnd: () => void
 }
 
 function BoardCard({
@@ -112,7 +114,6 @@ function BoardCard({
   onTransform,
   onNest,
   onToggleCollapse,
-  onDragEnd,
 }: BoardCardProps) {
   const [text, setText] = useState(
     item.note ? `${item.title}\n${item.note}` : item.title,
@@ -208,7 +209,6 @@ function BoardCard({
     if (state.active) {
       suppressClickRef.current = true
       onCommitPosition(item.id, state.position)
-      onDragEnd()
       window.setTimeout(() => {
         suppressClickRef.current = false
       }, 0)
@@ -402,11 +402,26 @@ export const BoardScreen = forwardRef<
     const surfaceRef = useRef<HTMLDivElement>(null)
     const itemsRef = useRef<BoardItem[]>([])
     const dragRef = useRef<DragSnapshot | null>(null)
-    const suppressSurfaceClickRef = useRef(false)
+    const surfaceHoldRef = useRef<{
+      pointerId: number
+      x: number
+      y: number
+      timer: number
+    } | null>(null)
 
     useEffect(() => {
       itemsRef.current = items
     }, [items])
+
+    const cancelSurfaceHold = useCallback(() => {
+      const hold = surfaceHoldRef.current
+      if (hold) {
+        window.clearTimeout(hold.timer)
+        surfaceHoldRef.current = null
+      }
+    }, [])
+
+    useEffect(() => cancelSurfaceHold, [cancelSurfaceHold])
 
     const load = useCallback(async () => {
       setLoading(true)
@@ -666,20 +681,31 @@ export const BoardScreen = forwardRef<
       if (updates.length) patchMany(updates)
     }
 
-    const onSurfaceClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-      if (suppressSurfaceClickRef.current) {
-        suppressSurfaceClickRef.current = false
-        return
-      }
+    const onSurfacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return
       if ((event.target as HTMLElement).closest('.board-card, .board-create-menu')) return
+      cancelSurfaceHold()
+      setEditingId(null)
       const rect = surfaceRef.current?.getBoundingClientRect()
       if (!rect) return
-      setEditingId(null)
-      setCreateAt({
-        x: Math.max(12, event.clientX - rect.left),
-        y: Math.max(12, event.clientY - rect.top),
-      })
+      const x = Math.max(12, event.clientX - rect.left)
+      const y = Math.max(12, event.clientY - rect.top)
+      const timer = window.setTimeout(() => {
+        surfaceHoldRef.current = null
+        setCreateAt({ x, y })
+      }, SURFACE_HOLD_MS)
+      surfaceHoldRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer }
     }
+
+    const onSurfacePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+      const hold = surfaceHoldRef.current
+      if (!hold || hold.pointerId !== event.pointerId) return
+      if (Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > SURFACE_HOLD_TOLERANCE_PX) {
+        cancelSurfaceHold()
+      }
+    }
+
+    const onSurfacePointerLeave = () => cancelSurfaceHold()
 
     const openCreateMenu = () => {
       setEditingId(null)
@@ -721,14 +747,19 @@ export const BoardScreen = forwardRef<
           <div
             className="board-surface"
             ref={surfaceRef}
-            onClick={onSurfaceClick}
-            aria-label="Личная доска роста"
+            onPointerDown={onSurfacePointerDown}
+            onPointerMove={onSurfacePointerMove}
+            onPointerUp={cancelSurfaceHold}
+            onPointerCancel={cancelSurfaceHold}
+            onPointerLeave={onSurfacePointerLeave}
+            onContextMenu={(event) => event.preventDefault()}
+            aria-label="Личная доска роста. Удерживайте, чтобы добавить карточку."
           >
             {loading && !loaded && <p className="board-empty">Загружаем доску…</p>}
             {loaded && items.length === 0 && !createAt && (
               <div className="board-empty">
                 <p>Пустое место — это начало.</p>
-                <small>Нажмите где угодно, чтобы добавить мысль, дело или эксперимент.</small>
+                <small>Удерживайте где угодно, чтобы добавить мысль, дело или эксперимент.</small>
               </div>
             )}
             {visibleItems.map((item) => (
@@ -755,12 +786,6 @@ export const BoardScreen = forwardRef<
                     return next
                   })
                 }
-                onDragEnd={() => {
-                  suppressSurfaceClickRef.current = true
-                  window.setTimeout(() => {
-                    suppressSurfaceClickRef.current = false
-                  }, 0)
-                }}
               />
             ))}
             {createAt && (
