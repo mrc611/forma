@@ -666,9 +666,14 @@ export function TarotTool({
         source_section: meta.source_section.slice(0, 120),
         quote: clean.slice(0, 2000),
         parent_id: null,
-        position: { x: 32, y: 32 },
+        position: { x: 0, y: 0 },
+        direction: '',
+        evidence: 'explore',
+        outcome: '',
+        due_on: '',
+        checkins: [],
       })
-      setNotice('Фрагмент сохранён на доску.')
+      setNotice('Фрагмент сохранён в Board.')
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : 'Не удалось сохранить фрагмент на доску.')
     }
@@ -900,7 +905,11 @@ export function TarotTool({
         <div className="tarot-stage" ref={stageRef}>
           <div className="tarot-stage-meta">
             <span>{phase === 'deck' ? 'Колода · 22 аркана' : spread.label}</span>
-            <span>{phase === 'deck' ? 'Колода из 22 старших арканов' : 'Все карты в одном ряду — откройте нужную'}</span>
+            <span className="tarot-stage-meta-note">
+              {phase === 'deck'
+                ? 'Колода из 22 старших арканов'
+                : 'Все карты в одном ряду — откройте нужную'}
+            </span>
           </div>
 
           {allRevealed && localReading && !busy && (
@@ -1009,16 +1018,18 @@ export function TarotTool({
             })}
           </div>
 
-          <div className="tarot-stage-controls">
-            <button
-              type="button"
-              className="btn btn-quiet"
-              onClick={revealAll}
-              disabled={phase !== 'spread' || busy || !drawn.some(Boolean) || allRevealed}
-            >
-              <Eye size={16} aria-hidden="true" /> Открыть все
-            </button>
-          </div>
+          {phase === 'spread' && !allRevealed && drawn.some(Boolean) && (
+            <div className="tarot-stage-controls">
+              <button
+                type="button"
+                className="btn btn-quiet"
+                onClick={revealAll}
+                disabled={busy}
+              >
+                <Eye size={16} aria-hidden="true" /> Открыть все
+              </button>
+            </div>
+          )}
 
           {notice && <p className="tarot-notice" role="status">{notice}</p>}
         </div>

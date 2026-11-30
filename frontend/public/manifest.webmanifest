@@ -1,0 +1,47 @@
+{
+  "id": "/",
+  "name": "Forma — портрет и система развития",
+  "short_name": "Forma",
+  "description": "Портрет по нумерологии, натальной карте и Human Design, личные гипотезы, практики и динамика.",
+  "lang": "ru",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#f3ebdd",
+  "theme_color": "#f3ebdd",
+  "categories": ["lifestyle", "health", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Моя картина",
+      "short_name": "Картина",
+      "url": "/kabinet"
+    },
+    {
+      "name": "Таро",
+      "short_name": "Таро",
+      "url": "/tarot"
+    }
+  ]
+}

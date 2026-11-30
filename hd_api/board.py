@@ -31,6 +31,11 @@ EDITABLE_FIELDS = frozenset(
         "position",
         "parent_id",
         "counter_started_at",
+        "direction",
+        "evidence",
+        "outcome",
+        "due_on",
+        "checkins",
     }
 )
 

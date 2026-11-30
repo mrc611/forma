@@ -150,8 +150,28 @@ class SavePortraitRequest(BaseModel):
 
 
 BoardKind = Literal[
-    "thought", "task", "plan", "experiment", "list", "result", "counter"
+    "thought",
+    "task",
+    "plan",
+    "experiment",
+    "list",
+    "result",
+    "counter",
+    "hypothesis",
+    "habit",
 ]
+BoardDirection = Literal[
+    "",
+    "self",
+    "energy",
+    "relationships",
+    "career",
+    "creativity",
+    "habits",
+    "emotions",
+]
+BoardEvidence = Literal["explore", "experience", "practice", "connections"]
+BoardOutcome = Literal["", "confirmed", "partial", "rejected", "unknown"]
 
 
 def _normalize_counter_start(value: object) -> object:
@@ -169,6 +189,39 @@ def _normalize_counter_start(value: object) -> object:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _normalize_due_on(value: object) -> object:
+    """Keep the self-imposed deadline as a plain calendar date."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("due_on must use an ISO 8601 date, e.g. 2026-12-05")
+    if not value:
+        return ""
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError as exc:
+        raise ValueError("due_on must use an ISO 8601 date, e.g. 2026-12-05") from exc
+
+
+def _normalize_checkins(value: object) -> object:
+    """Habit check-ins are unique calendar days, sorted, never duplicates."""
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise ValueError("checkins must be a list of ISO 8601 dates")
+    if len(value) > 400:
+        raise ValueError("checkins accepts at most 400 dates")
+    days: set[str] = set()
+    for entry in value:
+        if not isinstance(entry, str):
+            raise ValueError("checkins must be a list of ISO 8601 dates")
+        try:
+            days.add(date.fromisoformat(entry).isoformat())
+        except ValueError as exc:
+            raise ValueError("checkins must be a list of ISO 8601 dates") from exc
+    return sorted(days)
 
 
 class BoardPosition(BaseModel):
@@ -191,11 +244,26 @@ class BoardItemRequest(BaseModel):
     position: BoardPosition
     parent_id: str | None = Field(default=None, max_length=128)
     counter_started_at: str = Field(default="", max_length=64)
+    direction: BoardDirection = ""
+    evidence: BoardEvidence = "experience"
+    outcome: BoardOutcome = ""
+    due_on: str = Field(default="", max_length=10)
+    checkins: list[str] = Field(default_factory=list, max_length=400)
 
     @field_validator("counter_started_at", mode="before")
     @classmethod
     def parse_counter_start(cls, value: object) -> object:
         return _normalize_counter_start(value)
+
+    @field_validator("due_on", mode="before")
+    @classmethod
+    def parse_due_on(cls, value: object) -> object:
+        return _normalize_due_on(value)
+
+    @field_validator("checkins", mode="before")
+    @classmethod
+    def parse_checkins(cls, value: object) -> object:
+        return _normalize_checkins(value)
 
 
 class BoardItemPatch(BaseModel):
@@ -211,11 +279,26 @@ class BoardItemPatch(BaseModel):
     position: BoardPosition | None = None
     parent_id: str | None = Field(default=None, max_length=128)
     counter_started_at: str | None = Field(default=None, max_length=64)
+    direction: BoardDirection | None = None
+    evidence: BoardEvidence | None = None
+    outcome: BoardOutcome | None = None
+    due_on: str | None = Field(default=None, max_length=10)
+    checkins: list[str] | None = Field(default=None, max_length=400)
 
     @field_validator("counter_started_at", mode="before")
     @classmethod
     def parse_counter_start(cls, value: object) -> object:
         return _normalize_counter_start(value)
+
+    @field_validator("due_on", mode="before")
+    @classmethod
+    def parse_due_on(cls, value: object) -> object:
+        return _normalize_due_on(value)
+
+    @field_validator("checkins", mode="before")
+    @classmethod
+    def parse_checkins(cls, value: object) -> object:
+        return _normalize_checkins(value)
 
 
 class StaffActionRequest(BaseModel):

@@ -6,510 +6,778 @@ import {
   useMemo,
   useRef,
   useState,
+  type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react'
-import {
-  ArrowUpRight,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  CornerDownRight,
-  FlaskConical,
-  Lightbulb,
-  List,
-  ListTodo,
-  Map as MapIcon,
-  ScrollText,
-  Timer,
-  Trash2,
-} from 'lucide-react'
+import { ArrowUpRight, Check, Plus, ScrollText, Trash2, X } from 'lucide-react'
 import { createBoardItem, deleteBoardItem, listBoardItems, updateBoardItem } from './api'
+import { haptic } from './pwa'
+import {
+  buildChildIndex,
+  buildDynamics,
+  buildLineage,
+  buildNextStep,
+  buildPatterns,
+  buildSkillMap,
+  buildWeeklyReview,
+  DEAL_KINDS,
+  dealRoots,
+  DIRECTIONS,
+  directionLabel,
+  EVIDENCE,
+  evidenceLabel,
+  formatDay,
+  habitStreak,
+  isoDay,
+  KIND_GLYPHS,
+  KIND_LABELS,
+  KINDS,
+  normalizeItem,
+  normalizeItems,
+  OUTCOMES,
+  outcomeLabel,
+  PICTURE_KINDS,
+  type SkillNode,
+  pluralRu,
+  resolveDirections,
+  rootItems,
+  todayISO,
+} from './board-model'
+import type { NextStep } from './board-model'
 import type {
+  BoardDirection,
+  BoardEvidence,
   BoardItem,
   BoardItemInput,
   BoardItemPatch,
   BoardKind,
-  BoardPosition,
   BoardSelectionMeta,
-  BoardStatus,
 } from './types'
 
-const KINDS: Array<{ id: BoardKind; label: string; hint: string; icon: typeof Lightbulb }> = [
-  { id: 'thought', label: 'Мысль', hint: 'Заметить и зафиксировать', icon: Lightbulb },
-  { id: 'task', label: 'Дело', hint: 'Одно конкретное действие', icon: ListTodo },
-  { id: 'plan', label: 'План', hint: 'Несколько шагов подряд', icon: MapIcon },
-  { id: 'experiment', label: 'Эксперимент', hint: 'Проверить в реальности', icon: FlaskConical },
-  { id: 'list', label: 'Список', hint: 'Собрать отдельные пункты', icon: List },
-  { id: 'result', label: 'Итог', hint: 'Записать, что получилось', icon: CheckCircle2 },
-  { id: 'counter', label: 'Счётчик', hint: 'Отсчитать время без цели и давления', icon: Timer },
+const VIEWS = [
+  { id: 'picture', label: 'Моя картина' },
+  { id: 'directions', label: 'Направления' },
+  { id: 'hypotheses', label: 'Гипотезы' },
+  { id: 'deals', label: 'Дела' },
+  { id: 'dynamics', label: 'Моя динамика' },
+] as const
+
+type ViewId = (typeof VIEWS)[number]['id']
+
+const LOOP = [
+  { step: '01', label: 'Explore', note: 'исходная модель' },
+  { step: '02', label: 'Board', note: 'наблюдения и гипотезы' },
+  { step: '03', label: 'Action', note: 'эксперименты в жизни' },
+  { step: '04', label: 'Connections', note: 'обратная связь' },
+  { step: '05', label: 'Growth', note: 'обновлённая картина' },
 ]
 
-const KIND_LABELS: Record<BoardKind, string> = {
-  thought: 'Мысль',
-  task: 'Дело',
-  plan: 'План',
-  experiment: 'Эксперимент',
-  list: 'Список',
-  result: 'Итог',
-  counter: 'Счётчик',
-}
-
 const DEFAULT_TITLES: Record<BoardKind, string> = {
-  thought: 'Новая мысль',
+  thought: 'Новое наблюдение',
   task: 'Новое дело',
   plan: 'Новый план',
   experiment: 'Новый эксперимент',
   list: 'Новый список',
   result: 'Новый итог',
   counter: 'Новый отсчёт',
+  hypothesis: 'Новая гипотеза',
+  habit: 'Новая привычка',
 }
 
-const STATUS_LABELS: Record<BoardStatus, string> = {
-  new: 'Новое',
-  in_progress: 'В работе',
-  done: 'Готово',
+type Draft = {
+  kind: BoardKind
+  title: string
+  note: string
+  direction: BoardDirection
+  evidence: BoardEvidence
+  due_on: string
 }
 
-const STATUS_ORDER: BoardStatus[] = ['new', 'in_progress', 'done']
-
-// A quiet typographic motif: the mark hints at the card's role without adding
-// boxes, bars or coloured surfaces to the text-first board.
-const KIND_GLYPH: Record<BoardKind, string> = {
-  thought: '✳',
-  task: '□',
-  plan: '↗',
-  experiment: '◌',
-  list: '—',
-  result: '✓',
-  counter: '◷',
-}
-
-function pluralRu(count: number, one: string, few: string, many: string): string {
-  const lastTwo = count % 100
-  const last = count % 10
-  if (last === 1 && lastTwo !== 11) return one
-  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return few
-  return many
-}
-
-function toLocalInput(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 16)
-}
-
-function formatElapsed(iso: string | null | undefined, now: number): string {
-  if (!iso) return '—'
-  const started = new Date(iso).getTime()
-  if (Number.isNaN(started)) return '—'
-  const minutes = Math.max(0, Math.floor((now - started) / 60_000))
-  if (minutes < 1) {
-    const seconds = Math.max(0, Math.floor((now - started) / 1000))
-    return `${seconds} ${pluralRu(seconds, 'секунда', 'секунды', 'секунд')}`
+function draftFor(
+  kind: BoardKind,
+  parent: BoardItem | null,
+  overrides: Partial<Draft> = {},
+): Draft {
+  return {
+    kind,
+    title: DEFAULT_TITLES[kind],
+    note: '',
+    direction: parent?.direction ?? '',
+    evidence:
+      kind === 'hypothesis' ? 'explore' : parent?.evidence ?? 'experience',
+    due_on: '',
+    ...overrides,
   }
-  const days = Math.floor(minutes / 1440)
-  const hours = Math.floor((minutes % 1440) / 60)
-  const restMinutes = minutes % 60
-  const parts: string[] = []
-  if (days) parts.push(`${days} ${pluralRu(days, 'день', 'дня', 'дней')}`)
-  if (hours) parts.push(`${hours} ${pluralRu(hours, 'час', 'часа', 'часов')}`)
-  if (restMinutes) {
-    parts.push(`${restMinutes} ${pluralRu(restMinutes, 'минута', 'минуты', 'минут')}`)
+}
+
+function ItemForm({
+  initial,
+  lockKind,
+  submitLabel,
+  busy,
+  onSubmit,
+  onCancel,
+}: {
+  initial: Draft
+  lockKind?: boolean
+  submitLabel: string
+  busy?: boolean
+  onSubmit: (draft: Draft) => void
+  onCancel: () => void
+}) {
+  const [draft, setDraft] = useState<Draft>(initial)
+  const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
+  const kind = KINDS.find((item) => item.id === draft.kind)
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!draft.title.trim()) return
+    onSubmit({ ...draft, title: draft.title.trim() })
   }
-  return parts.join(' ') || 'меньше минуты'
+
+  return (
+    <form className="bw-form" onSubmit={submit}>
+      <div className="bw-form-row">
+        {lockKind ? (
+          <span className="bw-form-kind">
+            <span aria-hidden="true">{KIND_GLYPHS[draft.kind]}</span> {KIND_LABELS[draft.kind]}
+          </span>
+        ) : (
+          <label className="bw-field">
+            <span>Тип записи</span>
+            <select
+              value={draft.kind}
+              onChange={(event) => update({ kind: event.target.value as BoardKind })}
+            >
+              {KINDS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="bw-field">
+          <span>Направление</span>
+          <select
+            value={draft.direction}
+            onChange={(event) => update({ direction: event.target.value as BoardDirection })}
+          >
+            <option value="">Не задано</option>
+            {DIRECTIONS.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="bw-field">
+          <span>Источник</span>
+          <select
+            value={draft.evidence}
+            onChange={(event) => update({ evidence: event.target.value as BoardEvidence })}
+          >
+            {EVIDENCE.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="bw-field">
+        <span>Название</span>
+        <input
+          value={draft.title}
+          maxLength={160}
+          autoFocus
+          onChange={(event) => update({ title: event.target.value })}
+        />
+      </label>
+      <label className="bw-field">
+        <span>Заметка</span>
+        <textarea
+          value={draft.note}
+          rows={3}
+          maxLength={2000}
+          placeholder={kind?.hint}
+          onChange={(event) => update({ note: event.target.value })}
+        />
+      </label>
+      {(draft.kind === 'task' || draft.kind === 'plan' || draft.kind === 'habit') && (
+        <label className="bw-field bw-field--narrow">
+          <span>Срок</span>
+          <input
+            type="date"
+            value={draft.due_on}
+            onChange={(event) => update({ due_on: event.target.value })}
+          />
+        </label>
+      )}
+      <div className="bw-form-actions">
+        <button className="bw-btn is-primary" type="submit" disabled={busy || !draft.title.trim()}>
+          {submitLabel}
+        </button>
+        <button className="bw-btn" type="button" onClick={onCancel}>
+          Отмена
+        </button>
+      </div>
+    </form>
+  )
 }
 
-const SURFACE_HOLD_MS = 400
-const SURFACE_HOLD_TOLERANCE_PX = 10
-
-export interface BoardScreenHandle {
-  saveFromSelection(text: string, meta: BoardSelectionMeta): Promise<void>
-}
-
-type DragSnapshot = {
-  id: string
-  origin: BoardPosition
-  positions: Map<string, BoardPosition>
-}
-
-type BoardCardProps = {
+function HabitStrip({
+  item,
+  onPatch,
+}: {
   item: BoardItem
-  renderPosition: BoardPosition
-  childCount: number
+  onPatch: (id: string, patch: BoardItemPatch) => void
+}) {
+  const today = todayISO()
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date()
+    date.setDate(date.getDate() - (6 - index))
+    return date
+  })
+  const checked = new Set(item.checkins)
+  const streak = habitStreak(item.checkins)
+
+  const toggle = (day: string) => {
+    const next = checked.has(day)
+      ? item.checkins.filter((entry) => entry !== day)
+      : [...item.checkins, day]
+    haptic(next.length > item.checkins.length ? 'success' : 'light')
+    onPatch(item.id, { checkins: next })
+  }
+
+  return (
+    <div className="bw-habit">
+      <div className="bw-habit-days" role="group" aria-label="Отметки привычки за неделю">
+        {days.map((date) => {
+          const day = isoDay(date)
+          const label = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' }).format(date)
+          const on = checked.has(day)
+          return (
+            <button
+              key={day}
+              type="button"
+              className={`bw-habit-day ${on ? 'is-on' : ''}`}
+              aria-pressed={on}
+              aria-label={`${on ? 'Снять' : 'Поставить'} отметку за ${day}`}
+              onClick={() => toggle(day)}
+            >
+              {label.slice(0, 1).toUpperCase()}
+            </button>
+          )
+        })}
+      </div>
+      <span className="bw-habit-meta">
+        {checked.has(today) ? 'Сегодня отмечено' : 'Сегодня не отмечено'}
+        {streak > 0 && ` · ${streak} ${pluralRu(streak, 'день', 'дня', 'дней')} подряд`}
+      </span>
+    </div>
+  )
+}
+
+function SkillPips({ filled }: { filled: number }) {
+  const total = 5
+  const count = Math.min(filled, total)
+  return (
+    <span className="bw-pips" aria-hidden="true">
+      {Array.from({ length: total }, (_, index) => (
+        <span key={index} className={index < count ? 'bw-pip is-on' : 'bw-pip'} />
+      ))}
+    </span>
+  )
+}
+
+function skillCaption(node: SkillNode) {
+  if (!node.entries) return 'пока пусто'
+  const checked = node.confirmed + node.partial
+  if (checked) return `проверено ${checked}`
+  if (node.active) return `${node.active} в проверке`
+  return 'пока без гипотез'
+}
+
+/**
+ * Карта навыков: семь направлений как узлы вокруг вашей системы.
+ * Размер узла и линии к центру считаются только из реальных записей,
+ * подписей вроде «уровень 7» и процентов здесь нет.
+ */
+function SkillMap({
+  nodes,
+  onOpen,
+}: {
+  nodes: SkillNode[]
+  onOpen: (id: BoardDirection) => void
+}) {
+  const width = 660
+  const height = 520
+  const cx = width / 2
+  const cy = height / 2
+  const rx = 230
+  const ry = 176
+  const max = Math.max(1, ...nodes.map((node) => node.entries))
+  const total = nodes.reduce((sum, node) => sum + node.entries, 0)
+  const checked = nodes.reduce((sum, node) => sum + node.confirmed + node.partial, 0)
+
+  const placed = nodes.map((node, index) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / nodes.length
+    const ratio = node.entries / max
+    const radius = 40 + Math.round(ratio * 10)
+    return {
+      node,
+      ratio,
+      radius,
+      x: cx + Math.cos(angle) * rx,
+      y: cy + Math.sin(angle) * ry,
+    }
+  })
+
+  const open = (node: SkillNode) => onOpen(node.id)
+
+  return (
+    <section className="bw-skills" aria-labelledby="bw-skills-title">
+      <header className="bw-skills-head">
+        <div>
+          <p className="bw-eyebrow">Карта навыков</p>
+          <h3 id="bw-skills-title">Семь направлений · одна система</h3>
+        </div>
+        <p className="bw-skills-note">
+          Размер узла — сколько у вас реальных записей в направлении. Оранжевая обводка —
+          гипотезы, проверенные практикой, пунктир — там пока пусто. Это ваши данные, а не
+          оценка.
+        </p>
+      </header>
+
+      <div className="bw-skills-chart">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          role="group"
+          aria-label="Карта навыков по семи направлениям"
+        >
+          <ellipse
+            className="bw-skill-orbit"
+            cx={cx}
+            cy={cy}
+            rx={rx}
+            ry={ry}
+          />
+          {placed.map(({ node, ratio, x, y }) => (
+            <line
+              key={`edge-${node.id}`}
+              className="bw-skill-edge"
+              x1={cx}
+              y1={cy}
+              x2={x}
+              y2={y}
+              strokeWidth={0.8 + ratio * 2.2}
+              opacity={0.1 + ratio * 0.4}
+            />
+          ))}
+
+          <g className="bw-skill-hub">
+            <circle className="bw-skill-hub-ring" cx={cx} cy={cy} r={62} />
+            <circle className="bw-skill-hub-disc" cx={cx} cy={cy} r={50} />
+            <text className="bw-skill-hub-value" x={cx} y={cy - 2}>
+              {total}
+            </text>
+            <text className="bw-skill-hub-label" x={cx} y={cy + 16}>
+              записей
+            </text>
+          </g>
+
+          {placed.map(({ node, radius, x, y }) => {
+            const state = !node.entries
+              ? 'is-empty'
+              : node.confirmed + node.partial > 0
+                ? 'is-confirmed'
+                : 'is-open'
+            return (
+              <g
+                key={node.id}
+                className={`bw-skill-node ${state}`}
+                role="button"
+                tabIndex={0}
+                aria-label={`${node.label}: ${node.entries} записей, проверено практикой ${node.confirmed + node.partial}`}
+                onClick={() => open(node)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    open(node)
+                  }
+                }}
+              >
+                <circle className="bw-skill-disc" cx={x} cy={y} r={radius} />
+                <text className="bw-skill-name" x={x} y={y - 2}>
+                  {node.short}
+                </text>
+                <text className="bw-skill-count" x={x} y={y + 14}>
+                  {node.entries} {pluralRu(node.entries, 'запись', 'записи', 'записей')}
+                </text>
+                <text className="bw-skill-foot" x={x} y={y + radius + 17}>
+                  {skillCaption(node)}
+                </text>
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+
+      <ul className="bw-skills-list">
+        {nodes.map((node) => (
+          <li key={node.id}>
+            <button type="button" onClick={() => open(node)}>
+              <span className="bw-skills-list-head">
+                <strong>{node.label}</strong>
+                <span>{node.entries}</span>
+              </span>
+              <span className="bw-skills-list-meta">
+                <SkillPips filled={node.confirmed + node.partial} />
+                <span>{skillCaption(node)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <p className="bw-skills-summary">
+        {total
+          ? `${total} ${pluralRu(total, 'запись', 'записи', 'записей')} в семи направлениях, ${checked} ${pluralRu(checked, 'гипотеза', 'гипотезы', 'гипотез')} проверено практикой.`
+          : 'Навыки растут из записей: начните с одного наблюдения или гипотезы — узлы оживут сами.'}
+      </p>
+    </section>
+  )
+}
+
+function descendantsOf(
+  id: string,
+  childIndex: Map<string, BoardItem[]>,
+  acc: BoardItem[] = [],
+): BoardItem[] {
+  for (const child of childIndex.get(id) ?? []) {
+    acc.push(child)
+    descendantsOf(child.id, childIndex, acc)
+  }
+  return acc
+}
+
+type NodeProps = {
+  item: BoardItem
   depth: number
-  collapsed: boolean
-  editing: boolean
+  childIndex: Map<string, BoardItem[]>
+  editingId: string | null
+  directionMap: Map<string, BoardDirection>
+  lineage: Map<string, BoardItem[]>
+  focusId: string | null
   onEdit: (id: string | null) => void
-  onDragStart: (id: string, origin: BoardPosition) => void
-  onMove: (id: string, position: BoardPosition) => void
-  onCommitPosition: (id: string, position: BoardPosition) => void
   onPatch: (id: string, patch: BoardItemPatch) => void
   onDelete: (id: string) => void
-  onTransform: (item: BoardItem) => void
-  onNest: (item: BoardItem) => void
-  onToggleCollapse: (id: string) => void
+  onCreateChild: (parent: BoardItem, kind: BoardKind) => void
+  onJump: (id: string) => void
   onOpenPortrait?: () => void
   portraitLabel?: string
 }
 
-function BoardCard({
+function NodeCard({
   item,
-  renderPosition,
-  childCount,
   depth,
-  collapsed,
-  editing,
+  childIndex,
+  editingId,
+  directionMap,
+  lineage,
+  focusId,
   onEdit,
-  onDragStart,
-  onMove,
-  onCommitPosition,
   onPatch,
   onDelete,
-  onTransform,
-  onNest,
-  onToggleCollapse,
+  onCreateChild,
+  onJump,
   onOpenPortrait,
   portraitLabel,
-}: BoardCardProps) {
-  const [text, setText] = useState(
-    item.note ? `${item.title}\n${item.note}` : item.title,
+}: NodeProps) {
+  const children = childIndex.get(item.id) ?? []
+  const experiment = children.find((child) => child.kind === 'experiment')
+  const observations = children.filter((child) => child.kind !== 'experiment')
+  const ancestors = lineage.get(item.id) ?? []
+  const descendants = item.kind === 'hypothesis' ? descendantsOf(item.id, childIndex) : []
+  const chainDeals = descendants.filter(
+    (entry) => entry.kind === 'task' || entry.kind === 'plan',
   )
-  const [counterStart, setCounterStart] = useState(() =>
-    toLocalInput(item.counter_started_at ?? item.created_at),
+  const chainHabits = descendants.filter((entry) => entry.kind === 'habit')
+  const editing = editingId === item.id
+  const direction = directionMap.get(item.id) ?? item.direction
+  const isDone = item.status === 'done'
+  const linkedToPortrait = item.source === 'portrait' || item.source === 'ai'
+
+  const nested = (entry: BoardItem) => (
+    <NodeCard
+      key={entry.id}
+      item={entry}
+      depth={depth + 1}
+      childIndex={childIndex}
+      editingId={editingId}
+      directionMap={directionMap}
+      lineage={lineage}
+      focusId={focusId}
+      onEdit={onEdit}
+      onPatch={onPatch}
+      onDelete={onDelete}
+      onCreateChild={onCreateChild}
+      onJump={onJump}
+      onOpenPortrait={onOpenPortrait}
+      portraitLabel={portraitLabel}
+    />
   )
-  const [now, setNow] = useState(() => Date.now())
-  const [dragging, setDragging] = useState(false)
-  const pointerRef = useRef<{
-    pointerId: number
-    pointerType: string
-    startX: number
-    startY: number
-    origin: BoardPosition
-    position: BoardPosition
-    active: boolean
-    cancelled: boolean
-    timer: number | null
-  } | null>(null)
-  const suppressClickRef = useRef(false)
-
-  useEffect(() => {
-    if (!editing) {
-      setText(item.note ? `${item.title}\n${item.note}` : item.title)
-      setCounterStart(toLocalInput(item.counter_started_at ?? item.created_at))
-    }
-  }, [editing, item.title, item.note, item.counter_started_at, item.created_at])
-
-  useEffect(() => {
-    if (item.kind !== 'counter') return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [item.kind])
-
-  useEffect(() => {
-    if (!dragging) return
-    const prevent = (event: TouchEvent) => event.preventDefault()
-    document.addEventListener('touchmove', prevent, { passive: false })
-    return () => document.removeEventListener('touchmove', prevent)
-  }, [dragging])
-
-  const commitText = () => {
-    const lines = text.split('\n')
-    const nextTitle = (lines.shift() ?? '').trim() || item.title
-    const nextNote = lines.join('\n').trim()
-    const patch: BoardItemPatch = {}
-    if (nextTitle !== item.title) patch.title = nextTitle
-    if (nextNote !== item.note) patch.note = nextNote
-    if (item.kind === 'counter') {
-      const parsed = counterStart ? new Date(counterStart) : null
-      const nextStart = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : ''
-      const previousStart = item.counter_started_at ?? item.created_at
-      if (nextStart !== previousStart) patch.counter_started_at = nextStart
-    }
-    if (Object.keys(patch).length) onPatch(item.id, patch)
-  }
-
-  const activateDrag = () => {
-    const state = pointerRef.current
-    if (!state || state.active) return
-    state.active = true
-    onDragStart(item.id, state.origin)
-    setDragging(true)
-  }
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    if (editing || event.button !== 0) return
-    if ((event.target as HTMLElement).closest('button, input, textarea, select, a')) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    const origin = { ...renderPosition }
-    pointerRef.current = {
-      pointerId: event.pointerId,
-      pointerType: event.pointerType,
-      startX: event.clientX,
-      startY: event.clientY,
-      origin,
-      position: origin,
-      active: false,
-      cancelled: false,
-      timer: event.pointerType === 'touch' ? window.setTimeout(activateDrag, 220) : null,
-    }
-  }
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    const state = pointerRef.current
-    if (!state || state.pointerId !== event.pointerId || state.cancelled) return
-    const dx = event.clientX - state.startX
-    const dy = event.clientY - state.startY
-    if (!state.active) {
-      if (Math.hypot(dx, dy) > 6) {
-        if (state.pointerType === 'touch') {
-          if (state.timer !== null) window.clearTimeout(state.timer)
-          state.timer = null
-          state.cancelled = true
-          return
-        }
-        activateDrag()
-      } else {
-        return
-      }
-    }
-    const next = { x: state.origin.x + dx, y: state.origin.y + dy }
-    state.position = next
-    onMove(item.id, next)
-  }
-
-  const finishDrag = (event: ReactPointerEvent<HTMLElement>) => {
-    const state = pointerRef.current
-    if (!state || state.pointerId !== event.pointerId) return
-    if (state.timer !== null) window.clearTimeout(state.timer)
-    if (state.active) {
-      suppressClickRef.current = true
-      onCommitPosition(item.id, state.position)
-      window.setTimeout(() => {
-        suppressClickRef.current = false
-      }, 0)
-      setDragging(false)
-    }
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
-    }
-    pointerRef.current = null
-  }
-
-  const onCardClick = (event: ReactMouseEvent<HTMLElement>) => {
-    event.stopPropagation()
-    if (suppressClickRef.current) {
-      suppressClickRef.current = false
-      return
-    }
-    if (!editing) onEdit(item.id)
-  }
-
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
-    if (event.target !== event.currentTarget) return
-    if (event.key === 'Enter' && !editing) {
-      event.preventDefault()
-      onEdit(item.id)
-    }
-    if (event.key === 'Escape' && editing) {
-      event.preventDefault()
-      onEdit(null)
-    }
-  }
-
-  const cycleStatus = () => {
-    const next = STATUS_ORDER[(STATUS_ORDER.indexOf(item.status) + 1) % STATUS_ORDER.length]
-    onPatch(item.id, { status: next })
-  }
 
   return (
     <article
-      className={`board-card ${dragging ? 'is-dragging' : ''} ${editing ? 'is-editing' : ''}`}
+      className={`bw-item ${editing ? 'is-editing' : ''} ${isDone ? 'is-done' : ''} ${item.id === focusId ? 'is-target' : ''}`}
       data-kind={item.kind}
       data-depth={Math.min(depth, 3)}
-      data-source={item.source === 'manual' ? 'manual' : 'linked'}
-      style={{ left: renderPosition.x, top: renderPosition.y }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={finishDrag}
-      onPointerCancel={finishDrag}
-      onClick={onCardClick}
-      onKeyDown={onKeyDown}
-      onContextMenu={(event) => event.preventDefault()}
-      tabIndex={0}
-      role="group"
-      aria-label={`${KIND_LABELS[item.kind]}: ${item.title}${childCount ? `, вложено ${childCount}` : ''}`}
+      data-item-id={item.id}
     >
-      <div className="board-card-line">
-        <span className="board-kind">
-          <span className="board-glyph" aria-hidden="true">{KIND_GLYPH[item.kind]}</span>
+      <header className="bw-item-head">
+        <span className="bw-kind">
+          <span className="bw-glyph" aria-hidden="true">
+            {KIND_GLYPHS[item.kind]}
+          </span>
           {KIND_LABELS[item.kind]}
         </span>
-        <h4 className="board-card-title">{item.title}</h4>
-        {childCount > 0 && (
-          <button
-            type="button"
-            className="board-child-count"
-            title={collapsed ? 'Показать вложенные' : 'Скрыть вложенные'}
-            aria-label={collapsed ? 'Показать вложенные карточки' : 'Скрыть вложенные карточки'}
-            aria-expanded={!collapsed}
-            onClick={(event) => {
-              event.stopPropagation()
-              onToggleCollapse(item.id)
-            }}
-          >
-            {collapsed ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
-            {childCount}
-          </button>
-        )}
+        <div className="bw-item-chips">
+          {direction && (
+            <span className="bw-chip bw-chip--direction">{directionLabel(direction)}</span>
+          )}
+          <span className="bw-chip bw-chip--evidence" data-evidence={item.evidence}>
+            {evidenceLabel(item.evidence)}
+          </span>
+          {item.due_on && <span className="bw-chip">до {formatDay(item.due_on)}</span>}
+          {item.outcome && (
+            <span className="bw-chip bw-chip--outcome" data-outcome={item.outcome}>
+              {outcomeLabel(item.outcome)}
+            </span>
+          )}
+        </div>
         <button
           type="button"
-          className="board-status"
-          data-status={item.status}
-          title={STATUS_LABELS[item.status]}
-          aria-label={`Состояние: ${STATUS_LABELS[item.status]}. Нажмите, чтобы сменить.`}
-          onClick={(event) => {
-            event.stopPropagation()
-            cycleStatus()
+          className="bw-check"
+          data-checked={isDone}
+          aria-pressed={isDone}
+          aria-label={isDone ? 'Вернуть в работу' : 'Отметить выполненным'}
+          onClick={() => {
+            haptic(isDone ? 'light' : 'success')
+            onPatch(item.id, { status: isDone ? 'new' : 'done' })
           }}
-        />
-      </div>
+        >
+          {isDone && <Check size={12} aria-hidden="true" />}
+        </button>
+      </header>
 
-      {editing ? (
-        <>
-          <textarea
-            className="board-edit"
-            value={text}
-            autoFocus
-            rows={4}
-            maxLength={2200}
-            aria-label="Название и заметка"
-            placeholder="Название — первой строкой, детали — ниже"
-            onChange={(event) => setText(event.target.value)}
-            onBlur={commitText}
-            onPointerDown={(event) => event.stopPropagation()}
-          />
-          {item.kind === 'counter' && (
-            <div className="board-counter-edit">
-              <label>
-                Начало отсчёта
-                <input
-                  type="datetime-local"
-                  value={counterStart}
-                  onChange={(event) => setCounterStart(event.target.value)}
-                  onPointerDown={(event) => event.stopPropagation()}
-                />
-              </label>
+      {ancestors.length > 0 && (
+        <nav className="bw-lineage" aria-label="Откуда появилась карточка">
+          {ancestors.map((ancestor) => (
+            <span className="bw-lineage-item" key={ancestor.id}>
               <button
                 type="button"
-                className="board-action"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  setCounterStart(toLocalInput(new Date().toISOString()))
-                }}
+                onClick={() => onJump(ancestor.id)}
+                title={ancestor.title}
               >
-                Начать сейчас
+                <span aria-hidden="true">{KIND_GLYPHS[ancestor.kind]}</span>
+                {ancestor.title.length > 26
+                  ? `${ancestor.title.slice(0, 26)}…`
+                  : ancestor.title}
               </button>
-            </div>
-          )}
-        </>
-      ) : (
-        item.note && <p className="board-card-note">{item.note}</p>
+              <span className="bw-lineage-sep" aria-hidden="true">
+                ›
+              </span>
+            </span>
+          ))}
+          <span className="bw-lineage-here">{KIND_LABELS[item.kind]}</span>
+        </nav>
       )}
 
-      {item.kind === 'counter' && !editing && (
-        <p className="board-counter">
-          <span className="board-counter-value">
-            {formatElapsed(item.counter_started_at ?? item.created_at, now)}
-          </span>
-          <span className="board-counter-caption">с начала отсчёта</span>
+      {editing ? (
+        <ItemForm
+          initial={{
+            kind: item.kind,
+            title: item.title,
+            note: item.note,
+            direction,
+            evidence: item.evidence,
+            due_on: item.due_on,
+          }}
+          lockKind
+          submitLabel="Сохранить"
+          onSubmit={(draft) => {
+            onPatch(item.id, draft)
+            onEdit(null)
+          }}
+          onCancel={() => onEdit(null)}
+        />
+      ) : (
+        <>
+          <h4 className="bw-title">{item.title}</h4>
+          {item.note && <p className="bw-note">{item.note}</p>}
+        </>
+      )}
+
+      {item.kind === 'habit' && <HabitStrip item={item} onPatch={onPatch} />}
+
+      {item.kind === 'counter' && (
+        <p className="bw-counter">
+          Идёт с {formatDay(item.counter_started_at || item.created_at)}
         </p>
       )}
 
-      {item.quote && !editing && (
-        <div className="board-quote">
-          <span className="board-source-chip">
-            {item.source === 'manual'
-              ? 'Своя мысль'
-              : `Из ${item.source === 'ai' ? 'общего вывода' : item.source === 'tarot' ? 'расклада' : 'разбора'}`}
-          </span>
-          <p title={item.quote}>“{item.quote}”</p>
-          {item.source_section && <small>{item.source_section}</small>}
+      {item.quote && (
+        <div className="bw-quote">
+          <p>“{item.quote}”</p>
+          <div className="bw-quote-meta">
+            {item.source_section && <small>{item.source_section}</small>}
+            {linkedToPortrait && onOpenPortrait && (
+              <button type="button" className="bw-link" onClick={onOpenPortrait}>
+                <ScrollText size={12} aria-hidden="true" />
+                {portraitLabel ? `Портрет: ${portraitLabel}` : 'К портрету'}
+                <ArrowUpRight size={12} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      <div className="board-card-actions">
-        {editing ? (
-          <button
-            type="button"
-            className="board-action is-primary"
-            onClick={(event) => {
-              event.stopPropagation()
-              commitText()
-              onEdit(null)
-            }}
-          >
-            Готово
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="board-action"
-              title="Вложить карточку"
-              aria-label={`Вложить карточку в «${item.title}»`}
-              onClick={(event) => {
-                event.stopPropagation()
-                onNest(item)
-              }}
-            >
-              <CornerDownRight size={13} aria-hidden="true" /> Вложить
-            </button>
-            {(item.source === 'portrait' || item.source === 'ai') && onOpenPortrait && (
+      {item.kind === 'hypothesis' && (
+        <section className="bw-hypothesis" aria-label={`Гипотеза ${item.title}`}>
+          <ol className="bw-chain" aria-label="Путь гипотезы">
+            <li className="is-on">
+              <span aria-hidden="true">1</span>Гипотеза
+            </li>
+            <li className={experiment ? 'is-on' : ''}>
+              <span aria-hidden="true">2</span>Эксперимент
+            </li>
+            <li className={chainDeals.length ? 'is-on' : ''}>
+              <span aria-hidden="true">3</span>Дела
+              {chainDeals.length > 0 && <em>{chainDeals.length}</em>}
+            </li>
+            <li className={chainHabits.length ? 'is-on' : ''}>
+              <span aria-hidden="true">4</span>Привычка
+              {chainHabits.length > 0 && <em>{chainHabits.length}</em>}
+            </li>
+            <li className={item.outcome ? 'is-on is-final' : 'is-final'}>
+              <span aria-hidden="true">5</span>
+              {item.outcome ? outcomeLabel(item.outcome) : 'Итог'}
+            </li>
+          </ol>
+
+          <div className="bw-hyp-block">
+            <h5>Эксперимент</h5>
+            {experiment ? (
+              nested(experiment)
+            ) : (
               <button
                 type="button"
-                className="board-action"
-                title={portraitLabel ? `Открыть портрет: ${portraitLabel}` : 'Открыть портрет'}
-                aria-label="Открыть портрет, из которого сохранена карточка"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onOpenPortrait()
-                }}
+                className="bw-add-child"
+                onClick={() => onCreateChild(item, 'experiment')}
               >
-                <ScrollText size={13} aria-hidden="true" /> К портрету
+                <Plus size={13} aria-hidden="true" /> Предложить эксперимент
               </button>
             )}
-            <button
-              type="button"
-              className="board-action is-icon"
-              title="В эксперимент"
-              aria-label={`Превратить «${item.title}» в эксперимент`}
-              onClick={(event) => {
-                event.stopPropagation()
-                onTransform(item)
-              }}
-            >
-              <FlaskConical size={13} aria-hidden="true" />
-            </button>
-          </>
+          </div>
+
+          <div className="bw-hyp-block">
+            <h5>Наблюдения</h5>
+            {observations.length === 0 && (
+              <p className="bw-muted">Пока нет наблюдений — отметьте первый шаг.</p>
+            )}
+            {observations.map((child) => nested(child))}
+            <div className="bw-hyp-add">
+              <button type="button" onClick={() => onCreateChild(item, 'thought')}>
+                <Plus size={13} aria-hidden="true" /> Наблюдение
+              </button>
+              <button type="button" onClick={() => onCreateChild(item, 'task')}>
+                <Plus size={13} aria-hidden="true" /> Задача
+              </button>
+              <button type="button" onClick={() => onCreateChild(item, 'habit')}>
+                <Plus size={13} aria-hidden="true" /> Привычка
+              </button>
+            </div>
+          </div>
+
+          <div className="bw-hyp-block">
+            <h5>Итог недели</h5>
+            <div className="bw-outcome" role="group" aria-label="Итог недели">
+              {OUTCOMES.map((outcome) => (
+                <button
+                  key={outcome.id}
+                  type="button"
+                  data-outcome={outcome.id}
+                  className={item.outcome === outcome.id ? 'is-active' : ''}
+                  aria-pressed={item.outcome === outcome.id}
+                  onClick={() => {
+                    haptic(item.outcome === outcome.id ? 'light' : 'medium')
+                    onPatch(item.id, {
+                      outcome: item.outcome === outcome.id ? '' : outcome.id,
+                    })
+                  }}
+                >
+                  {outcome.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {item.kind === 'experiment' && (
+        <div className="bw-chain-actions" aria-label="Продолжить путь эксперимента">
+          <button type="button" onClick={() => onCreateChild(item, 'task')}>
+            <Plus size={13} aria-hidden="true" /> Задача
+          </button>
+          <button type="button" onClick={() => onCreateChild(item, 'habit')}>
+            <Plus size={13} aria-hidden="true" /> Привычка
+          </button>
+        </div>
+      )}
+
+      {item.kind !== 'hypothesis' && children.length > 0 && (
+        <div className="bw-children">{children.map((child) => nested(child))}</div>
+      )}
+
+      <footer className="bw-item-actions">
+        <button type="button" className="bw-action" onClick={() => onEdit(editing ? null : item.id)}>
+          Изменить
+        </button>
+        {DEAL_KINDS.has(item.kind) && item.kind !== 'habit' && (
+          <button
+            type="button"
+            className="bw-action"
+            onClick={() => onCreateChild(item, 'habit')}
+          >
+            В привычку
+          </button>
+        )}
+        {(item.kind === 'thought' || item.kind === 'result') && (
+          <button
+            type="button"
+            className="bw-action"
+            onClick={() => onCreateChild(item, 'hypothesis')}
+          >
+            В гипотезу
+          </button>
         )}
         <button
           type="button"
-          className="board-action is-icon is-danger"
+          className="bw-action is-danger"
           aria-label={`Удалить «${item.title}»`}
-          onClick={(event) => {
-            event.stopPropagation()
-            onDelete(item.id)
-          }}
+          onClick={() => onDelete(item.id)}
         >
-          <Trash2 size={13} aria-hidden="true" />
+          <Trash2 size={12} aria-hidden="true" /> Удалить
         </button>
-      </div>
+      </footer>
     </article>
   )
+}
+
+export interface BoardScreenHandle {
+  saveFromSelection(text: string, meta: BoardSelectionMeta, kind?: BoardKind): Promise<void>
 }
 
 export const BoardScreen = forwardRef<
@@ -521,106 +789,61 @@ export const BoardScreen = forwardRef<
     portraitLabel?: string
     onOpenPortrait?: () => void
   }
->(
-  function BoardScreen(
-    { active, notice = '', onSaved, portraitLabel, onOpenPortrait },
-    ref,
-  ) {
-    const [items, setItems] = useState<BoardItem[]>([])
-    const [loaded, setLoaded] = useState(false)
-    const [loading, setLoading] = useState(false)
-    const [error, setError] = useState('')
-    const [editingId, setEditingId] = useState<string | null>(null)
-    const [createAt, setCreateAt] = useState<BoardPosition | null>(null)
-    const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
-    const surfaceRef = useRef<HTMLDivElement>(null)
-    const itemsRef = useRef<BoardItem[]>([])
-    const dragRef = useRef<DragSnapshot | null>(null)
-    const surfaceHoldRef = useRef<{
-      pointerId: number
-      x: number
-      y: number
-      timer: number
-    } | null>(null)
-    const [surfaceWidth, setSurfaceWidth] = useState(800)
+>(function BoardScreen({ active, notice = '', onSaved, portraitLabel, onOpenPortrait }, ref) {
+  const [items, setItems] = useState<BoardItem[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [view, setView] = useState<ViewId>('picture')
+  const [directionFilter, setDirectionFilter] = useState<BoardDirection>('')
+  const [activeDirection, setActiveDirection] = useState<BoardDirection>('')
+  const [dealFilter, setDealFilter] = useState<'all' | 'open' | 'done'>('open')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [composer, setComposer] = useState<{ draft: Draft; parent: BoardItem | null } | null>(null)
+  const [composerBusy, setComposerBusy] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const itemsRef = useRef<BoardItem[]>([])
+  const composerRef = useRef<HTMLDivElement>(null)
 
-    useEffect(() => {
-      itemsRef.current = items
-    }, [items])
+  useEffect(() => {
+    itemsRef.current = items
+  }, [items])
 
-    useEffect(() => {
-      const element = surfaceRef.current
-      if (!element) return
-      const update = () => setSurfaceWidth(element.clientWidth || 800)
-      update()
-      if (typeof ResizeObserver === 'undefined') {
-        window.addEventListener('resize', update)
-        return () => window.removeEventListener('resize', update)
-      }
-      const observer = new ResizeObserver(update)
-      observer.observe(element)
-      return () => observer.disconnect()
-    }, [])
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      setItems(normalizeItems(await listBoardItems()))
+      setLoaded(true)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось загрузить Board.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
-    const cardWidth = Math.min(250, Math.max(120, surfaceWidth - 24))
-    const clampPosition = useCallback(
-      (position: BoardPosition): BoardPosition => ({
-        x: Math.max(12, Math.min(position.x, Math.max(12, surfaceWidth - cardWidth - 12))),
-        y: Math.max(12, position.y),
-      }),
-      [cardWidth, surfaceWidth],
-    )
-    const surfaceHeight = Math.max(
-      620,
-      ...items.map((item) => item.position.y + 250),
-      ...(createAt ? [createAt.y + 240] : []),
-    )
+  useEffect(() => {
+    if (active && !loaded && !loading) void load()
+  }, [active, loaded, loading, load])
 
-    const cancelSurfaceHold = useCallback(() => {
-      const hold = surfaceHoldRef.current
-      if (hold) {
-        window.clearTimeout(hold.timer)
-        surfaceHoldRef.current = null
-      }
-    }, [])
+  useEffect(() => {
+    if (!composer) return
+    composerRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [composer])
 
-    useEffect(() => cancelSurfaceHold, [cancelSurfaceHold])
+  const childIndex = useMemo(() => buildChildIndex(items), [items])
+  const directionMap = useMemo(() => resolveDirections(items), [items])
+  const roots = useMemo(() => rootItems(items), [items])
+  const dynamics = useMemo(() => buildDynamics(items), [items])
+  const review = useMemo(() => buildWeeklyReview(items), [items])
+  const skillMap = useMemo(() => buildSkillMap(items), [items])
+  const lineage = useMemo(() => buildLineage(items), [items])
+  const patterns = useMemo(() => buildPatterns(items), [items])
+  const nextStep = useMemo(() => buildNextStep(items), [items])
 
-    const load = useCallback(async () => {
-      setLoading(true)
-      setError('')
-      try {
-        const loadedItems = await listBoardItems()
-        setItems(loadedItems)
-        setLoaded(true)
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Не удалось загрузить доску.')
-      } finally {
-        setLoading(false)
-      }
-    }, [])
-
-    useEffect(() => {
-      if (active && !loaded && !loading) void load()
-    }, [active, loaded, loading, load])
-
-    useEffect(() => {
-      if (!createAt) return
-      const onDown = (event: PointerEvent) => {
-        if (!(event.target as HTMLElement).closest('.board-create-menu')) setCreateAt(null)
-      }
-      const onKey = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') setCreateAt(null)
-      }
-      document.addEventListener('pointerdown', onDown)
-      document.addEventListener('keydown', onKey)
-      return () => {
-        document.removeEventListener('pointerdown', onDown)
-        document.removeEventListener('keydown', onKey)
-      }
-    }, [createAt])
-
-    const patchMany = useCallback((updates: Array<{ id: string; patch: BoardItemPatch }>) => {
+  const patchMany = useCallback(
+    (updates: Array<{ id: string; patch: BoardItemPatch }>) => {
       const previous = itemsRef.current
       setItems((current) =>
         current.map((item) => {
@@ -628,380 +851,919 @@ export const BoardScreen = forwardRef<
           return update ? { ...item, ...update.patch } : item
         }),
       )
+      const touchedAt = new Date().toISOString()
+      setItems((current) =>
+        current.map((item) =>
+          updates.some((entry) => entry.id === item.id)
+            ? { ...item, updated_at: touchedAt }
+            : item,
+        ),
+      )
       void Promise.all(updates.map((entry) => updateBoardItem(entry.id, entry.patch))).catch(
         (cause: unknown) => {
           setItems(previous)
           setError(cause instanceof Error ? cause.message : 'Не удалось сохранить карточку.')
         },
       )
-    }, [])
+    },
+    [],
+  )
 
-    const patchItem = useCallback(
-      (id: string, patch: BoardItemPatch) => patchMany([{ id, patch }]),
-      [patchMany],
-    )
+  const patchItem = useCallback(
+    (id: string, patch: BoardItemPatch) => patchMany([{ id, patch }]),
+    [patchMany],
+  )
 
-    const childrenByParent = useMemo(() => {
-      const map = new Map<string, BoardItem[]>()
-      for (const item of items) {
-        if (!item.parent_id) continue
-        const list = map.get(item.parent_id) ?? []
-        list.push(item)
-        map.set(item.parent_id, list)
-      }
-      return map
-    }, [items])
-
-    const visibleItems = useMemo(() => {
-      const ids = new Set(items.map((item) => item.id))
-      const result: BoardItem[] = []
-      const walk = (item: BoardItem, depth: number) => {
-        result.push(item)
-        if (collapsed.has(item.id)) return
-        for (const child of childrenByParent.get(item.id) ?? []) walk(child, depth + 1)
-      }
-      for (const item of items) {
-        if (item.parent_id && ids.has(item.parent_id)) continue
-        walk(item, 0)
-      }
-      return result
-    }, [items, childrenByParent, collapsed])
-
-    const depthById = useMemo(() => {
-      const depths = new Map<string, number>()
-      const walk = (item: BoardItem, depth: number) => {
-        depths.set(item.id, depth)
-        for (const child of childrenByParent.get(item.id) ?? []) walk(child, depth + 1)
-      }
-      const ids = new Set(items.map((item) => item.id))
-      for (const item of items) {
-        if (item.parent_id && ids.has(item.parent_id)) continue
-        walk(item, 0)
-      }
-      return depths
-    }, [items, childrenByParent])
-
-    useImperativeHandle(ref, () => ({
-      async saveFromSelection(text, meta) {
-        if (!loaded) await load()
-        const clean = text.replace(/\s+/g, ' ').trim()
-        if (!clean) return
-        const index = itemsRef.current.length
-        const input: BoardItemInput = {
-          kind: 'thought',
-          title: clean.slice(0, 70),
-          note: '',
-          status: 'new',
-          source: meta.source,
-          source_section: meta.source_section.slice(0, 120),
-          quote: clean.slice(0, 2000),
-          parent_id: null,
-          position: clampPosition({
-            x: 32 + (index % 2) * Math.min(290, Math.max(24, surfaceWidth / 2)),
-            y: 32 + Math.floor(index / 2) * 168,
-          }),
-        }
-        try {
-          const created = await createBoardItem(input)
-          setItems((current) => [...current, created])
-          setEditingId(created.id)
-          setError('')
-          onSaved?.()
-        } catch (cause) {
-          setError(cause instanceof Error ? cause.message : 'Не удалось сохранить мысль.')
-        }
-      },
-    }))
-
-    const addCard = async (kind: BoardKind, position: BoardPosition, parentId: string | null = null) => {
-      const input: BoardItemInput = {
-        kind,
-        title: parentId ? 'Новый подпункт' : DEFAULT_TITLES[kind],
-        note: '',
-        status: 'new',
-        source: 'manual',
-        source_section: '',
-        quote: '',
-        parent_id: parentId,
-        counter_started_at: kind === 'counter' ? new Date().toISOString() : '',
-        position: clampPosition(
-          parentId
-            ? { x: position.x + 24, y: position.y + 112 }
-            : position,
-        ),
-      }
+  const create = useCallback(
+    async (input: BoardItemInput): Promise<BoardItem | null> => {
       try {
         const created = await createBoardItem(input)
-        setItems((current) => [...current, created])
-        setCreateAt(null)
-        setEditingId(created.id)
+        setItems((current) => [...current, normalizeItem(created)])
         setError('')
-        if (parentId) {
-          setCollapsed((current) => {
-            const next = new Set(current)
-            next.delete(parentId)
-            return next
-          })
-        }
+        return created
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Не удалось создать карточку.')
+        return null
       }
-    }
+    },
+    [],
+  )
 
-    const transformCard = async (item: BoardItem) => {
-      const input: BoardItemInput = {
-        kind: 'experiment',
-        title: `Проверить: ${item.title.slice(0, 42)}`,
-        note: 'Что хочу заметить?: ',
-        status: 'new',
-        source: item.source,
-        source_section: item.source_section,
-        quote: item.quote,
-        parent_id: item.parent_id ?? null,
-        position: clampPosition({
-          x: item.position.x + 30,
-          y: item.position.y + 174,
-        }),
-      }
-      try {
-        const created = await createBoardItem(input)
-        setItems((current) => [...current, created])
-        setEditingId(created.id)
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Не удалось создать эксперимент.')
-      }
-    }
+  const openComposer = (
+    kind: BoardKind,
+    parent: BoardItem | null = null,
+    direction: BoardDirection = '',
+  ) => {
+    setEditingId(null)
+    setComposer({
+      draft: draftFor(kind, parent, direction ? { direction } : {}),
+      parent,
+    })
+    setMenuOpen(false)
+  }
 
-    const removeCard = async (id: string) => {
-      const previous = itemsRef.current
-      setItems((current) =>
-        current
-          .filter((item) => item.id !== id)
-          .map((item) => (item.parent_id === id ? { ...item, parent_id: null } : item)),
-      )
-      if (editingId === id) setEditingId(null)
-      try {
-        await deleteBoardItem(id)
-      } catch (cause) {
-        setItems(previous)
-        setError(cause instanceof Error ? cause.message : 'Не удалось удалить карточку.')
-      }
+  const submitComposer = async (draft: Draft) => {
+    setComposerBusy(true)
+    const parent = composer?.parent ?? null
+    const input: BoardItemInput = {
+      kind: draft.kind,
+      title: draft.title.slice(0, 160),
+      note: draft.note,
+      status: 'new',
+      source: parent && parent.source !== 'manual' ? parent.source : 'manual',
+      source_section: parent?.source_section ?? '',
+      quote: '',
+      position: { x: 0, y: 0 },
+      parent_id: parent?.id ?? null,
+      counter_started_at: draft.kind === 'counter' ? new Date().toISOString() : '',
+      direction: draft.direction,
+      evidence: draft.evidence,
+      outcome: '',
+      due_on: draft.due_on,
+      checkins: [],
     }
+    const created = await create(input)
+    setComposerBusy(false)
+    if (created) setComposer(null)
+  }
 
-    const startDrag = (id: string, origin: BoardPosition) => {
-      dragRef.current = {
-        id,
-        origin,
-        positions: new Map(itemsRef.current.map((item) => [item.id, { ...item.position }])),
-      }
-    }
+  const createChild = (parent: BoardItem, kind: BoardKind) => {
+    const draft = draftFor(kind, parent, {
+      title:
+        kind === 'experiment'
+          ? `Проверить: ${parent.title.slice(0, 40)}`
+          : kind === 'task'
+            ? `Шаг к «${parent.title.slice(0, 32)}»`
+            : kind === 'habit'
+              ? `Практика: ${parent.title.slice(0, 40)}`
+              : kind === 'hypothesis'
+                ? `Гипотеза из «${parent.title.slice(0, 36)}»`
+                : 'Наблюдение',
+      evidence: kind === 'thought' ? 'experience' : kind === 'hypothesis' ? 'explore' : 'practice',
+    })
+    void create({
+      kind: draft.kind,
+      title: draft.title.slice(0, 160),
+      note: '',
+      status: 'new',
+      source: parent.source,
+      source_section: parent.source_section,
+      quote: '',
+      position: { x: 0, y: 0 },
+      parent_id: parent.id,
+      counter_started_at: '',
+      direction: draft.direction,
+      evidence: draft.evidence,
+      outcome: '',
+      due_on: '',
+      checkins: [],
+    })
+  }
 
-    const subtreeIds = (id: string) => {
-      const ids = new Set<string>([id])
-      let changed = true
-      while (changed) {
-        changed = false
-        for (const item of itemsRef.current) {
-          if (item.parent_id && ids.has(item.parent_id) && !ids.has(item.id)) {
-            ids.add(item.id)
-            changed = true
-          }
-        }
-      }
-      return ids
-    }
-
-    const dragTo = (id: string, position: BoardPosition) => {
-      const snapshot = dragRef.current
-      if (!snapshot || snapshot.id !== id) return
-      const dx = position.x - snapshot.origin.x
-      const dy = position.y - snapshot.origin.y
-      const ids = subtreeIds(id)
-      setItems((current) =>
-        current.map((item) => {
-          if (!ids.has(item.id)) return item
-          const origin = snapshot.positions.get(item.id)
-          return origin ? { ...item, position: { x: origin.x + dx, y: origin.y + dy } } : item
-        }),
-      )
-    }
-
-    const commitDrag = (id: string, position: BoardPosition) => {
-      const snapshot = dragRef.current
-      dragRef.current = null
-      if (!snapshot || snapshot.id !== id) return
-      const dx = position.x - snapshot.origin.x
-      const dy = position.y - snapshot.origin.y
-      const updates: Array<{ id: string; patch: BoardItemPatch }> = []
-      for (const itemId of subtreeIds(id)) {
-        const origin = snapshot.positions.get(itemId)
-        if (!origin) continue
-        updates.push({
-          id: itemId,
-          patch: { position: { x: origin.x + dx, y: origin.y + dy } },
-        })
-      }
-      if (updates.length) patchMany(updates)
-    }
-
-    const onSurfacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return
-      if ((event.target as HTMLElement).closest('.board-card, .board-create-menu')) return
-      cancelSurfaceHold()
+  const jumpToItem = useCallback(
+    (id: string) => {
+      const target = itemsRef.current.find((item) => item.id === id)
+      if (!target) return
       setEditingId(null)
-      const rect = surfaceRef.current?.getBoundingClientRect()
-      if (!rect) return
-      const x = Math.max(12, event.clientX - rect.left)
-      const y = Math.max(12, event.clientY - rect.top)
-      const timer = window.setTimeout(() => {
-        surfaceHoldRef.current = null
-        setCreateAt({ x, y })
-      }, SURFACE_HOLD_MS)
-      surfaceHoldRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, timer }
-    }
-
-    const onSurfacePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-      const hold = surfaceHoldRef.current
-      if (!hold || hold.pointerId !== event.pointerId) return
-      if (Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > SURFACE_HOLD_TOLERANCE_PX) {
-        cancelSurfaceHold()
+      setComposer(null)
+      setActiveDirection('')
+      // An experiment, observation or habit nested inside a hypothesis is only
+      // rendered on the hypotheses tab, so the jump follows its ancestry.
+      const ancestors = lineage.get(id) ?? []
+      const hasHypothesisAncestor = ancestors.some((entry) => entry.kind === 'hypothesis')
+      if (target.kind === 'hypothesis' || hasHypothesisAncestor) {
+        setView('hypotheses')
+      } else if (DEAL_KINDS.has(target.kind)) {
+        setDealFilter('all')
+        setDirectionFilter('')
+        setView('deals')
+      } else {
+        setView('picture')
       }
+      setFocusId(id)
+    },
+    [lineage],
+  )
+
+  useEffect(() => {
+    if (!focusId) return
+    const scrollTimer = window.setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(`[data-item-id="${focusId}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 90)
+    const clearTimer = window.setTimeout(() => setFocusId(null), 2200)
+    return () => {
+      window.clearTimeout(scrollTimer)
+      window.clearTimeout(clearTimer)
     }
+  }, [focusId, view])
 
-    const onSurfacePointerLeave = () => cancelSurfaceHold()
-
-    const openCreateMenu = () => {
-      setEditingId(null)
-      setCreateAt({ x: 48, y: 48 })
+  const runNextStep = (step: NextStep) => {
+    haptic('medium')
+    const action = step.action
+    if (action.type === 'composer') {
+      openComposer(action.kind)
+    } else if (action.type === 'child') {
+      const parent = itemsRef.current.find((item) => item.id === action.parentId)
+      if (parent) createChild(parent, action.kind)
+    } else if (action.type === 'outcome') {
+      jumpToItem(action.id)
+    } else if (action.type === 'view') {
+      setView(action.view)
     }
+  }
 
-    const menuWidth = surfaceWidth
-
-    return (
-      <section
-        className="board-screen"
-        id="kabinet-panel-board"
-        role="tabpanel"
-        aria-labelledby="kabinet-tab-board"
-        hidden={!active}
-      >
-        <div className="board-toolbar">
-          <div className="board-toolbar-copy">
-            <p className="board-intro">
-              Заметили закономерность — зафиксируйте. Хотите проверить — превратите в эксперимент.
-            </p>
-            {portraitLabel && onOpenPortrait && (
-              <button
-                type="button"
-                className="board-portrait-link"
-                onClick={onOpenPortrait}
-                aria-label={`Открыть портрет: ${portraitLabel}`}
-              >
-                <ScrollText size={14} aria-hidden="true" />
-                <span>Связано с портретом: {portraitLabel}</span>
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-          <button className="btn btn-outline" type="button" onClick={openCreateMenu}>
-            Добавить карточку
-          </button>
-        </div>
-
-        {notice && (
-          <p className="inline-alert is-success" role="status">
-            {notice}
-          </p>
-        )}
-        {error && (
-          <p className="inline-alert" role="alert">
-            {error}
-          </p>
-        )}
-
-        <div className="board-scroll">
-          <div
-            className="board-surface"
-            ref={surfaceRef}
-            style={{ height: surfaceHeight }}
-            onPointerDown={onSurfacePointerDown}
-            onPointerMove={onSurfacePointerMove}
-            onPointerUp={cancelSurfaceHold}
-            onPointerCancel={cancelSurfaceHold}
-            onPointerLeave={onSurfacePointerLeave}
-            onContextMenu={(event) => event.preventDefault()}
-            aria-label="Личная доска роста. Удерживайте, чтобы добавить карточку."
-          >
-            {loading && !loaded && <p className="board-empty">Загружаем доску…</p>}
-            {loaded && items.length === 0 && !createAt && (
-              <div className="board-empty">
-                <p>Пустое место — это начало.</p>
-                <small>
-                  Удерживайте где угодно, чтобы добавить наблюдение, дело, эксперимент или отсчёт
-                  времени. Выделите текст в портрете, чтобы сохранить его здесь.
-                </small>
-              </div>
-            )}
-            {visibleItems.map((item) => (
-              <BoardCard
-                key={item.id}
-                item={item}
-                renderPosition={clampPosition(item.position)}
-                childCount={childrenByParent.get(item.id)?.length ?? 0}
-                depth={depthById.get(item.id) ?? 0}
-                collapsed={collapsed.has(item.id)}
-                editing={editingId === item.id}
-                onEdit={setEditingId}
-                onDragStart={startDrag}
-                onMove={dragTo}
-                onCommitPosition={commitDrag}
-                onPatch={patchItem}
-                onDelete={(id) => void removeCard(id)}
-                onTransform={(entry) => void transformCard(entry)}
-                onNest={(entry) => void addCard('thought', entry.position, entry.id)}
-                onToggleCollapse={(id) =>
-                  setCollapsed((current) => {
-                    const next = new Set(current)
-                    if (next.has(id)) next.delete(id)
-                    else next.add(id)
-                    return next
-                  })
-                }
-                onOpenPortrait={onOpenPortrait}
-                portraitLabel={portraitLabel}
-              />
-            ))}
-            {createAt && (
-              <div
-                className="board-create-menu"
-                style={{
-                  left: Math.min(createAt.x, Math.max(12, menuWidth - 250)),
-                  top: Math.min(createAt.y, Math.max(12, surfaceHeight - 210)),
-                }}
-                onClick={(event) => event.stopPropagation()}
-                role="menu"
-                aria-label="Что добавить на доску"
-              >
-                {KINDS.map((kind) => {
-                  const Icon = kind.icon
-                  return (
-                    <button
-                      key={kind.id}
-                      type="button"
-                      role="menuitem"
-                      title={kind.hint}
-                      onClick={() => void addCard(kind.id, createAt)}
-                    >
-                      <Icon size={15} aria-hidden="true" />
-                      <span>{kind.label}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
+  const removeCard = async (id: string) => {
+    const previous = itemsRef.current
+    setItems((current) =>
+      current
+        .filter((item) => item.id !== id)
+        .map((item) => (item.parent_id === id ? { ...item, parent_id: null } : item)),
     )
-  },
-)
+    if (editingId === id) setEditingId(null)
+    try {
+      await deleteBoardItem(id)
+      setError('')
+    } catch (cause) {
+      setItems(previous)
+      setError(cause instanceof Error ? cause.message : 'Не удалось удалить карточку.')
+    }
+  }
+
+  useImperativeHandle(ref, () => ({
+    async saveFromSelection(text, meta, kind = 'thought') {
+      if (!loaded) await load()
+      const clean = text.replace(/\s+/g, ' ').trim()
+      if (!clean) return
+      const created = await create({
+        kind,
+        title: clean.slice(0, 70),
+        note: '',
+        status: 'new',
+        source: meta.source,
+        source_section: meta.source_section.slice(0, 120),
+        quote: clean.slice(0, 2000),
+        position: { x: 0, y: 0 },
+        parent_id: null,
+        counter_started_at: '',
+        direction: '',
+        evidence: 'explore',
+        outcome: '',
+        due_on: '',
+        checkins: [],
+      })
+      if (created) {
+        setView(kind === 'hypothesis' ? 'hypotheses' : 'picture')
+        setEditingId(created.id)
+        onSaved?.()
+      }
+    },
+  }))
+
+  const onTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const index = VIEWS.findIndex((entry) => entry.id === view)
+    let next: number | null = null
+    if (event.key === 'ArrowRight') next = (index + 1) % VIEWS.length
+    if (event.key === 'ArrowLeft') next = (index - 1 + VIEWS.length) % VIEWS.length
+    if (event.key === 'Home') next = 0
+    if (event.key === 'End') next = VIEWS.length - 1
+    if (next === null) return
+    event.preventDefault()
+    setView(VIEWS[next].id)
+    document.querySelector<HTMLButtonElement>(`[data-board-view="${VIEWS[next].id}"]`)?.focus()
+  }
+
+  const openPortrait = onOpenPortrait
+  const nodeProps = {
+    childIndex,
+    editingId,
+    directionMap,
+    lineage,
+    focusId,
+    onEdit: setEditingId,
+    onPatch: patchItem,
+    onDelete: (id: string) => void removeCard(id),
+    onCreateChild: createChild,
+    onJump: jumpToItem,
+    onOpenPortrait: openPortrait,
+    portraitLabel,
+  }
+
+  const renderItem = (item: BoardItem, depth = 0) => (
+    <NodeCard key={item.id} item={item} depth={depth} {...nodeProps} />
+  )
+
+  const composerForm = composer && (
+    <div className="bw-composer" ref={composerRef}>
+      <div className="bw-composer-head">
+        <h3>
+          {composer.parent ? `Добавить в «${composer.parent.title}»` : 'Новая запись'}
+        </h3>
+        <button
+          type="button"
+          className="bw-icon-btn"
+          aria-label="Закрыть форму"
+          onClick={() => setComposer(null)}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <ItemForm
+        initial={composer.draft}
+        busy={composerBusy}
+        submitLabel="Сохранить в Board"
+        onSubmit={(draft) => void submitComposer(draft)}
+        onCancel={() => setComposer(null)}
+      />
+    </div>
+  )
+
+  const pictureItems = roots.filter(
+    (item) => PICTURE_KINDS.has(item.kind) || item.kind === 'experiment',
+  )
+  const growthDirections = DIRECTIONS.filter(
+    (direction) =>
+      items.some(
+        (item) =>
+          directionMap.get(item.id) === direction.id &&
+          item.kind === 'hypothesis' &&
+          item.outcome === '',
+      ),
+  )
+  const confirmed = items.filter(
+    (item) =>
+      item.kind === 'hypothesis' &&
+      (item.outcome === 'confirmed' || item.outcome === 'partial'),
+  )
+
+  const directionItems = (direction: BoardDirection) =>
+    roots.filter((item) => directionMap.get(item.id) === direction)
+  const selectedDirectionItems = activeDirection ? directionItems(activeDirection) : []
+  const selectedHypotheses = selectedDirectionItems.filter(
+    (item) => item.kind === 'hypothesis',
+  )
+  const selectedDeals = dealRoots(items).filter(
+    (item) => directionMap.get(item.id) === activeDirection,
+  )
+  const selectedObservations = selectedDirectionItems.filter(
+    (item) => item.kind === 'thought' || item.kind === 'result',
+  )
+
+  const dealItems = dealRoots(items)
+    .filter(
+      (item) =>
+        (!directionFilter || directionMap.get(item.id) === directionFilter) &&
+        (dealFilter === 'all' ||
+          (dealFilter === 'done' ? item.status === 'done' : item.status !== 'done')),
+    )
+    .sort((left, right) => {
+      if (left.status === 'done' && right.status !== 'done') return 1
+      if (right.status === 'done' && left.status !== 'done') return -1
+      if (left.due_on && right.due_on) return left.due_on.localeCompare(right.due_on)
+      if (left.due_on) return -1
+      if (right.due_on) return 1
+      return right.created_at.localeCompare(left.created_at)
+    })
+
+  const maxBar = Math.max(1, ...dynamics.weeks.map((week) => week.entries))
+  const hasItems = items.length > 0
+
+  return (
+    <section
+      className="board-screen bw-screen"
+      id="kabinet-panel-board"
+      role="tabpanel"
+      aria-labelledby="kabinet-tab-board"
+      hidden={!active}
+    >
+      <div className="bw-head">
+        <p className="bw-intro">
+          Board собирает ваши наблюдения, гипотезы, дела и итоги в одну историю. Каждый следующий
+          шаг опирается на предыдущий: Explore даёт материал, практика проверяет его, картина
+          становится точнее.
+        </p>
+        <ol className="bw-loop" aria-label="Цикл Forma">
+          {LOOP.map((entry) => (
+            <li key={entry.step}>
+              <span className="bw-loop-step">{entry.step}</span>
+              <span className="bw-loop-label">{entry.label}</span>
+              <span className="bw-loop-note">{entry.note}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="bw-tabs-row">
+        <div
+          className="bw-tabs"
+          role="tablist"
+          aria-label="Разделы Board"
+          aria-orientation="horizontal"
+          onKeyDown={onTabKeyDown}
+        >
+          {VIEWS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              id={`board-view-tab-${entry.id}`}
+              data-board-view={entry.id}
+              aria-selected={view === entry.id}
+              aria-controls={`board-view-panel-${entry.id}`}
+              tabIndex={view === entry.id ? 0 : -1}
+              className={view === entry.id ? 'is-active' : ''}
+              onClick={() => setView(entry.id)}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        <div className="bw-add">
+          <button
+            type="button"
+            className="bw-btn is-primary"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            onClick={() => setMenuOpen((current) => !current)}
+          >
+            <Plus size={14} aria-hidden="true" /> Записать
+          </button>
+          {menuOpen && (
+            <div className="bw-add-menu" role="menu" aria-label="Что записать">
+              {KINDS.map((kind) => (
+                <button
+                  key={kind.id}
+                  type="button"
+                  role="menuitem"
+                  title={kind.hint}
+                  onClick={() => openComposer(kind.id)}
+                >
+                  <span aria-hidden="true">{kind.glyph}</span>
+                  {kind.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {notice && (
+        <p className="inline-alert is-success" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="inline-alert" role="alert">
+          {error}
+        </p>
+      )}
+      {loading && !loaded && <p className="bw-muted">Загружаем Board…</p>}
+      {composer && composerForm}
+
+      <div
+        className="bw-panel"
+        id={`board-view-panel-${view}`}
+        role="tabpanel"
+        aria-labelledby={`board-view-tab-${view}`}
+      >
+        {view === 'picture' && (
+          <>
+            <p className="bw-disclaimer">
+              Explore показывает интерпретацию, а не факт о вас. Фактом её делает только ваш опыт
+              и практика — поэтому у каждой записи виден источник.
+            </p>
+
+            <SkillMap
+              nodes={skillMap.nodes}
+              onOpen={(id) => {
+                setActiveDirection(id)
+                setView('directions')
+              }}
+            />
+
+            {hasItems && (
+              <section className="bw-next" aria-labelledby="bw-next-title">
+                <div className="bw-next-copy">
+                  <p className="bw-eyebrow">Следующий шаг</p>
+                  <h3 id="bw-next-title">{nextStep.title}</h3>
+                  <p>{nextStep.note}</p>
+                </div>
+                <button
+                  type="button"
+                  className="bw-btn is-primary"
+                  onClick={() => runNextStep(nextStep)}
+                >
+                  {nextStep.cta}
+                </button>
+              </section>
+            )}
+
+            {patterns.length > 0 && (
+              <section className="bw-section bw-patterns" aria-labelledby="bw-patterns-title">
+                <h3 id="bw-patterns-title">Закономерности</h3>
+                <p className="bw-section-note">
+                  То, что повторялось в ваших записях. Это наблюдения, а не диагноз, и их
+                  можно перепроверить.
+                </p>
+                <ul className="bw-pattern-list">
+                  {patterns.map((pattern) => (
+                    <li key={pattern.id} data-tone={pattern.tone}>
+                      <strong>{pattern.title}</strong>
+                      <span>{pattern.note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {!hasItems && (
+              <div className="bw-empty">
+                <h3>Начните с одного наблюдения</h3>
+                <p>
+                  Выделите текст в портрете или раскладе и сохраните его в Board. Затем превратите
+                  наблюдение в гипотезу и проверьте её в обычной жизни.
+                </p>
+                <div className="bw-empty-actions">
+                  <button
+                    type="button"
+                    className="bw-btn is-primary"
+                    onClick={() => openComposer('hypothesis')}
+                  >
+                    Сформулировать гипотезу
+                  </button>
+                  <button type="button" className="bw-btn" onClick={() => setView('directions')}>
+                    Посмотреть направления
+                  </button>
+                  {!portraitLabel && onOpenPortrait && (
+                    <button type="button" className="bw-btn" onClick={onOpenPortrait}>
+                      Собрать портрет
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {confirmed.length > 0 && (
+              <section className="bw-section">
+                <h3>Подтверждено практикой</h3>
+                <p className="bw-section-note">
+                  Это ваши собственные результаты, а не интерпретация. Полные карточки — ниже,
+                  у своего источника.
+                </p>
+                <ul className="bw-confirmed">
+                  {confirmed.map((item) => (
+                    <li key={item.id}>
+                      <span className="bw-glyph" aria-hidden="true">
+                        {KIND_GLYPHS[item.kind]}
+                      </span>
+                      <span className="bw-confirmed-title">{item.title}</span>
+                      <span
+                        className="bw-chip bw-chip--outcome"
+                        data-outcome={item.outcome}
+                      >
+                        {outcomeLabel(item.outcome)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <div className="bw-evidence-grid">
+              {EVIDENCE.map((source) => {
+                const scoped = pictureItems.filter((item) => item.evidence === source.id)
+                return (
+                  <section className="bw-evidence" key={source.id} data-evidence={source.id}>
+                    <header>
+                      <h3>{source.label}</h3>
+                      <span>{source.short}</span>
+                      <p>{source.note}</p>
+                    </header>
+                    {scoped.length ? (
+                      <div className="bw-list">{scoped.map((item) => renderItem(item))}</div>
+                    ) : (
+                      <p className="bw-muted">
+                        {source.id === 'connections'
+                          ? 'Здесь появятся наблюдения, которыми с вами поделились другие.'
+                          : 'Пока пусто.'}
+                      </p>
+                    )}
+                  </section>
+                )
+              })}
+            </div>
+
+            <section className="bw-section">
+              <h3>Зоны роста</h3>
+              <p className="bw-section-note">
+                Направления, где есть непроверенные гипотезы. Это не оценка, а приглашение к
+                действию.
+              </p>
+              {growthDirections.length ? (
+                <div className="bw-growth">
+                  {growthDirections.map((direction) => (
+                    <button
+                      key={direction.id}
+                      type="button"
+                      className="bw-growth-item"
+                      onClick={() => {
+                        setActiveDirection(direction.id)
+                        setView('directions')
+                      }}
+                    >
+                      <span>{direction.label}</span>
+                      <small>
+                        {items.filter(
+                          (item) =>
+                            directionMap.get(item.id) === direction.id &&
+                            item.kind === 'hypothesis' &&
+                            item.outcome === '',
+                        ).length}{' '}
+                        в проверке
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="bw-muted">Нет активных гипотез — картина пока спокойна.</p>
+              )}
+              {onOpenPortrait && (
+                <button type="button" className="bw-link" onClick={onOpenPortrait}>
+                  <ScrollText size={13} aria-hidden="true" /> Открыть полный портрет
+                  <ArrowUpRight size={13} aria-hidden="true" />
+                </button>
+              )}
+            </section>
+          </>
+        )}
+
+        {view === 'directions' && (
+          <>
+            {!activeDirection ? (
+              <>
+                <p className="bw-section-note">
+                  Семь направлений вместо категорий задач. У каждого — своя мини-доска.
+                </p>
+                <SkillMap
+                  nodes={skillMap.nodes}
+                  onOpen={(id) => setActiveDirection(id)}
+                />
+                {dynamics.unassigned > 0 && (
+                  <p className="bw-muted">
+                    Без направления: {dynamics.unassigned}. Откройте карточку и выберите
+                    направление, чтобы собрать её мини-доску.
+                  </p>
+                )}
+              </>
+            ) : (
+              <section className="bw-direction-detail">
+                <div className="bw-direction-detail-head">
+                  <button
+                    type="button"
+                    className="bw-back"
+                    onClick={() => setActiveDirection('')}
+                  >
+                    ← Все направления
+                  </button>
+                  <h3>{directionLabel(activeDirection)}</h3>
+                  <button
+                    type="button"
+                    className="bw-btn"
+                    onClick={() => openComposer('task', null, activeDirection)}
+                  >
+                    <Plus size={13} aria-hidden="true" /> Запись
+                  </button>
+                </div>
+                <div className="bw-columns">
+                  <section>
+                    <h4>Гипотезы</h4>
+                    {selectedHypotheses.length ? (
+                      selectedHypotheses.map((item) => renderItem(item))
+                    ) : (
+                      <p className="bw-muted">Нет гипотез в этом направлении.</p>
+                    )}
+                  </section>
+                  <section>
+                    <h4>Дела</h4>
+                    {selectedDeals.length ? (
+                      selectedDeals.map((item) => renderItem(item))
+                    ) : (
+                      <p className="bw-muted">Нет дел в этом направлении.</p>
+                    )}
+                  </section>
+                  <section>
+                    <h4>Наблюдения и итоги</h4>
+                    {selectedObservations.length ? (
+                      selectedObservations.map((item) => renderItem(item))
+                    ) : (
+                      <p className="bw-muted">Пока пусто.</p>
+                    )}
+                  </section>
+                </div>
+              </section>
+            )}
+          </>
+        )}
+
+        {view === 'hypotheses' && (
+          <>
+            <p className="bw-section-note">
+              Гипотеза связывает Explore с реальной жизнью: эксперимент, наблюдения и честный итог.
+              Вы можете не согласиться с любой формулировкой и переписать её.
+            </p>
+            <div className="bw-list">
+              {items
+                .filter((item) => item.kind === 'hypothesis')
+                .sort((left, right) => right.created_at.localeCompare(left.created_at))
+                .map((item) => renderItem(item))}
+            </div>
+            {!items.some((item) => item.kind === 'hypothesis') && (
+              <div className="bw-empty">
+                <p>Пока нет гипотез. Начните с той, которую хочется проверить.</p>
+                <button
+                  type="button"
+                  className="bw-btn is-primary"
+                  onClick={() => openComposer('hypothesis')}
+                >
+                  Создать гипотезу
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        {view === 'deals' && (
+          <>
+            <div className="bw-filters">
+              <label className="bw-field">
+                <span>Направление</span>
+                <select
+                  value={directionFilter}
+                  onChange={(event) =>
+                    setDirectionFilter(event.target.value as BoardDirection)
+                  }
+                >
+                  <option value="">Все направления</option>
+                  {DIRECTIONS.map((direction) => (
+                    <option key={direction.id} value={direction.id}>
+                      {direction.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="bw-segmented" role="group" aria-label="Фильтр по состоянию">
+                {(
+                  [
+                    ['open', 'В работе'],
+                    ['done', 'Готово'],
+                    ['all', 'Все'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={dealFilter === id ? 'is-active' : ''}
+                    aria-pressed={dealFilter === id}
+                    onClick={() => setDealFilter(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="bw-section-note">
+              Дела рождаются из гипотез: разбейте проверку на конкретные шаги, поставьте срок и
+              отметьте результат.
+            </p>
+            <div className="bw-list">
+              {dealItems.map((item) => renderItem(item))}
+            </div>
+            {dealItems.length === 0 && (
+              <div className="bw-empty">
+                <p>Здесь пока нет дел.</p>
+                <button
+                  type="button"
+                  className="bw-btn is-primary"
+                  onClick={() => openComposer('task', null, directionFilter)}
+                >
+                  Добавить дело
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        {view === 'dynamics' && (
+          <>
+            <div className="bw-stats">
+              <div className="bw-stat">
+                <strong>{review.tasksDone}</strong>
+                <span>задач выполнено</span>
+              </div>
+              <div className="bw-stat">
+                <strong>{review.observations}</strong>
+                <span>наблюдений</span>
+              </div>
+              <div className="bw-stat">
+                <strong>{review.hypothesesChecked}</strong>
+                <span>гипотез проверено</span>
+              </div>
+              <div className="bw-stat">
+                <strong>{review.checkins}</strong>
+                <span>отметок привычек</span>
+              </div>
+            </div>
+
+            <section className="bw-review" aria-labelledby="bw-review-title">
+              <header>
+                <p className="bw-eyebrow">Ваша неделя</p>
+                <h3 id="bw-review-title">Неделя {String(review.weekNumber).padStart(2, '0')}</h3>
+                <span>{review.range}</span>
+              </header>
+              <div className="bw-review-block">
+                <h4>Что удалось заметить</h4>
+                <p>{review.observation}</p>
+              </div>
+              <div className="bw-review-block">
+                <h4>Следующий шаг</h4>
+                <p>{review.nextStep}</p>
+              </div>
+              <small>
+                Собрано из ваших записей за неделю. Это наблюдение, а не диагноз и не оценка.
+              </small>
+            </section>
+
+            <section className="bw-section">
+              <h3>Активность по неделям</h3>
+              <div className="bw-bars" role="img" aria-label="Записи и отметки по неделям">
+                {dynamics.weeks.map((week) => (
+                  <div className="bw-bar" key={week.label}>
+                    <span
+                      className="bw-bar-fill"
+                      style={{ height: `${Math.round((week.entries / maxBar) * 100)}%` }}
+                      title={`${week.entries} записей, ${week.done} закрыто`}
+                    />
+                    <span className="bw-bar-label">{week.label}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="bw-muted">
+                Записи и отметки привычек по неделям. Данные копятся с{' '}
+                {dynamics.totals.since ? formatDay(dynamics.totals.since) : '—'}.
+              </p>
+            </section>
+
+            <div className="bw-columns">
+              <section>
+                <h4>Итоги гипотез</h4>
+                <ul className="bw-facts">
+                  <li>
+                    <span>Подтвердилось</span>
+                    <strong>{dynamics.outcomes.confirmed}</strong>
+                  </li>
+                  <li>
+                    <span>Частично</span>
+                    <strong>{dynamics.outcomes.partial}</strong>
+                  </li>
+                  <li>
+                    <span>Не подтвердилось</span>
+                    <strong>{dynamics.outcomes.rejected}</strong>
+                  </li>
+                  <li>
+                    <span>Ещё в проверке</span>
+                    <strong>{dynamics.outcomes.pending}</strong>
+                  </li>
+                </ul>
+              </section>
+              <section>
+                <h4>Направления</h4>
+                <ul className="bw-facts">
+                  {dynamics.directions.map((direction) => (
+                    <li key={direction.id}>
+                      <span>{direction.label}</span>
+                      <strong>{direction.items}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section>
+                <h4>Привычки</h4>
+                {dynamics.activeHabits.length ? (
+                  <ul className="bw-facts">
+                    {dynamics.activeHabits.map((habit) => (
+                      <li key={habit.id}>
+                        <span>{habit.title}</span>
+                        <strong>{habitStreak(habit.checkins)} дн.</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="bw-muted">Пока нет привычек с отметками за неделю.</p>
+                )}
+              </section>
+            </div>
+
+            <section className="bw-section" aria-labelledby="bw-cycles-title">
+              <h3 id="bw-cycles-title">Долгие циклы</h3>
+              <p className="bw-section-note">
+                Что уже накопилось за период. Проценты не выдумываются: только ваши записи
+                и даты.
+              </p>
+              <div className="bw-cycles">
+                {dynamics.horizons.map((horizon) => (
+                  <article
+                    key={horizon.days}
+                    className={`bw-cycle ${horizon.ready ? 'is-ready' : 'is-locked'}`}
+                  >
+                    <header>
+                      <strong>{horizon.label}</strong>
+                      <small>
+                        {horizon.ready ? 'период набран' : `ещё ${horizon.daysLeft} дн.`}
+                      </small>
+                    </header>
+                    {horizon.ready ? (
+                      <>
+                        <p className="bw-cycle-summary">{horizon.summary}</p>
+                        <dl className="bw-cycle-facts">
+                          <div>
+                            <dt>записей</dt>
+                            <dd>{horizon.items}</dd>
+                          </div>
+                          <div>
+                            <dt>закрыто</dt>
+                            <dd>{horizon.done}</dd>
+                          </div>
+                          <div>
+                            <dt>итогов</dt>
+                            <dd>{horizon.outcomes}</dd>
+                          </div>
+                          <div>
+                            <dt>отметок</dt>
+                            <dd>{horizon.checkins}</dd>
+                          </div>
+                        </dl>
+                      </>
+                    ) : (
+                      <p className="bw-cycle-locked">
+                        Откроется, когда накопится {horizon.days} дней истории. Сейчас —{' '}
+                        {dynamics.totals.horizonDays}{' '}
+                        {pluralRu(
+                          dynamics.totals.horizonDays,
+                          'день',
+                          'дня',
+                          'дней',
+                        )}
+                        .
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+    </section>
+  )
+})

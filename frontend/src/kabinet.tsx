@@ -49,7 +49,7 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 const SIDEBAR_ITEMS = [
-  { id: 'board', label: 'Доска', title: 'Моя доска', lede: 'Заметки из разбора, дела, планы и эксперименты — в одном месте.', icon: LayoutGrid },
+  { id: 'board', label: 'Board', title: 'Моя система', lede: 'Наблюдения, гипотезы, дела и динамика — одна история вашего развития.', icon: LayoutGrid },
   { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
   { id: 'explore', label: 'Исследовать', title: 'Исследовать себя', lede: 'Дополнительный язык самоисследования — бесплатно, без оплаты и регистрации портрета.', icon: Compass },
   { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
@@ -133,7 +133,7 @@ export function Kabinet({
     [latest],
   )
   const [activeSidebar, setActiveSidebar] = useState<'board' | 'portrait' | 'explore' | 'profile' | 'security' | 'settings'>(
-    initialSection === 'board' ? 'portrait' : initialSection,
+    initialSection,
   )
   const revealBoardAfterLoad = useRef(initialSection === 'board')
   const syncedInitialSection = useRef(false)
@@ -202,9 +202,9 @@ export function Kabinet({
       } else {
         setLatest(null)
         setLatestId(null)
-        // The board is revealed only after the first portrait exists.
+        // Board works without a portrait: observations and deals can be added
+        // by hand, so the empty state invites the portrait instead of forcing it.
         revealBoardAfterLoad.current = false
-        setActiveSidebar((current) => (current === 'board' ? 'portrait' : current))
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось открыть кабинет.')
@@ -408,14 +408,12 @@ export function Kabinet({
   const renderBoardSection = () => (
     <BoardScreen
       ref={boardRef}
-      active={activeSidebar === 'board' && Boolean(latestId)}
+      active={activeSidebar === 'board'}
       notice={boardNotice}
-      portraitLabel={
-        latest?.subject?.name || latest?.numerology?.primary_writing || 'Личный профиль'
-      }
+      portraitLabel={latest?.subject?.name || latest?.numerology?.primary_writing || ''}
       onOpenPortrait={() => setActiveSidebar('portrait')}
       onSaved={() => {
-        setBoardNotice('Мысль сохранена на доску.')
+        setBoardNotice('Запись сохранена в Board.')
         setActiveSidebar('board')
       }}
     />
@@ -1076,7 +1074,7 @@ export function Kabinet({
       <div className="kabinet-layout">
         <aside className="kabinet-sidebar" aria-label="Навигация кабинета">
           <div className="kabinet-sidebar-list" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">
-            {SIDEBAR_ITEMS.filter((item) => item.id !== 'board' || Boolean(latestId)).map((item) => {
+            {SIDEBAR_ITEMS.map((item) => {
               const Icon = item.icon
               const isActive = activeSidebar === item.id
               return (
@@ -1119,8 +1117,8 @@ export function Kabinet({
           {renderSecuritySection()}
           {renderSettingsSection()}
           <SelectionMenu
-            onSave={async (text, meta) => {
-              await boardRef.current?.saveFromSelection(text, meta)
+            onSave={async (text, meta, kind) => {
+              await boardRef.current?.saveFromSelection(text, meta, kind)
             }}
           />
         </div>

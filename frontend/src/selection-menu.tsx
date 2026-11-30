@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookmarkPlus, Check, Copy } from 'lucide-react'
-import type { BoardSelectionMeta, BoardSource } from './types'
+import { BookmarkPlus, Check, Copy, FlaskConical } from 'lucide-react'
+import type { BoardKind, BoardSelectionMeta, BoardSource } from './types'
 
 type SelectionState = BoardSelectionMeta & {
   text: string
@@ -13,7 +13,7 @@ const SOURCES: BoardSource[] = ['portrait', 'ai', 'tarot']
 export function SelectionMenu({
   onSave,
 }: {
-  onSave: (text: string, meta: BoardSelectionMeta) => Promise<void>
+  onSave: (text: string, meta: BoardSelectionMeta, kind: BoardKind) => Promise<void>
 }) {
   const [selection, setSelection] = useState<SelectionState | null>(null)
   const [copied, setCopied] = useState(false)
@@ -96,14 +96,18 @@ export function SelectionMenu({
 
   if (!selection) return null
 
-  const save = async () => {
+  const save = async (kind: BoardKind) => {
     const current = selection
     setSelection(null)
     window.getSelection()?.removeAllRanges()
-    await saveRef.current(current.text, {
-      source: current.source,
-      source_section: current.source_section,
-    })
+    await saveRef.current(
+      current.text,
+      {
+        source: current.source,
+        source_section: current.source_section,
+      },
+      kind,
+    )
   }
 
   const copy = async () => {
@@ -136,8 +140,16 @@ export function SelectionMenu({
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <button type="button" role="menuitem" className="is-primary" onClick={() => void save()}>
-        <BookmarkPlus size={15} aria-hidden="true" /> Сохранить на доску
+      <button
+        type="button"
+        role="menuitem"
+        className="is-primary"
+        onClick={() => void save('thought')}
+      >
+        <BookmarkPlus size={15} aria-hidden="true" /> В наблюдения
+      </button>
+      <button type="button" role="menuitem" onClick={() => void save('hypothesis')}>
+        <FlaskConical size={15} aria-hidden="true" /> В гипотезы
       </button>
       <button type="button" role="menuitem" onClick={() => void copy()}>
         {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}

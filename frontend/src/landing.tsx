@@ -12,7 +12,6 @@ import type { PortraitPlan, SessionUser } from './types'
 import { isValidEmail, normalizeEmail } from './validation'
 import { useTextReveal } from './text-reveal'
 import { ShutterHero } from './shutter-hero'
-import { TextRollSection, type TextRollLine } from './text-roll'
 
 const SYSTEMS = [
   {
@@ -38,90 +37,58 @@ const SYSTEMS = [
   },
 ] as const
 
-const APPROACHES = [
+const LINEAGE = [
   {
-    id: 'profile',
-    title: 'Личный профиль',
-    copy: 'Индивидуальный портрет, который помогает исследовать особенности характера, привычные модели поведения, способы принятия решений и взаимодействия с миром.',
+    id: 'card',
+    label: 'Карточка Explore',
+    copy: 'Тема, которая откликнулась, сохраняется как наблюдение — вместе с источником: портретом, системой или прошлой карточкой.',
   },
   {
-    id: 'numerology',
-    title: 'Числовой профиль',
-    copy: 'Числовые последовательности, дата рождения и персональные числовые модели. Возможность взглянуть на привычные характеристики через символические интерпретации.',
+    id: 'hypothesis',
+    label: 'Гипотеза',
+    copy: 'Предположение своими словами: «похоже, мне нужно…». Его не нужно принимать на веру — с ним можно пожить.',
   },
   {
-    id: 'astro',
-    title: 'Карта рождения',
-    copy: 'Исследование положения небесных тел в момент рождения как отдельной системы символических координат. Дополнительные темы для размышления о себе.',
+    id: 'experiment',
+    label: 'Эксперимент',
+    copy: 'Небольшая проверка на срок: что сделать, как заметить результат и когда вернуться к выводу.',
   },
   {
-    id: 'design',
-    title: 'Индивидуальная механика',
-    copy: 'Исследование восприятия, принятия решений, взаимодействия и распределения личного ресурса через структурированную систему характеристик.',
+    id: 'task',
+    label: 'Задача',
+    copy: 'Одно конкретное действие, которое следует из проверки, — с датой и понятным завершением.',
+  },
+  {
+    id: 'habit',
+    label: 'Привычка',
+    copy: 'То, что остаётся после эксперимента: регулярный ритуал, который поддерживает выбранный ритм.',
   },
 ] as const
 
-const INSIDE_LINES: TextRollLine[] = [
+const BOARD_POINTS = [
   {
-    id: 'intro',
-    label: 'Познакомься с собой с новой стороны',
-    content: (
-      <>
-        <p className="eyebrow">Три языка об одном человеке</p>
-        <h2 id="inside-title">
-          Познакомься с собой
-          <br />
-          с новой стороны
-        </h2>
-        <p className="text-roll__lead">
-          У каждого человека есть собственный способ воспринимать мир, принимать решения,
-          взаимодействовать с окружающими и двигаться вперёд. Forma объединяет разные подходы
-          к исследованию личности, чтобы привычные вещи стало видно под новым углом. Здесь можно
-          сопоставлять наблюдения и постепенно формировать собственную систему ориентиров.
-        </p>
-      </>
-    ),
+    id: 'next',
+    title: 'Следующий шаг',
+    copy: 'Правило, а не гадание: доска смотрит на сроки, отметки и незакрытые гипотезы и предлагает одно действие — с объяснением, почему именно оно.',
   },
-  ...SYSTEMS.map((item, index) => ({
-    id: item.id,
-    label: `${item.title}. ${item.kicker}`,
-    content: (
-      <>
-        <span className="text-roll__index">0{index + 1}</span>
-        <h3>{item.title}</h3>
-        <p>{item.copy}</p>
-        <span className="text-roll__kicker">{item.kicker}</span>
-      </>
-    ),
-  })),
-]
+  {
+    id: 'patterns',
+    title: 'Закономерности',
+    copy: 'Точные наблюдения по вашим записям: что повторяется, где гипотезы подтверждаются, а где нет. Без процентов и оценок.',
+  },
+  {
+    id: 'cycles',
+    title: 'Долгие циклы',
+    copy: '30, 90, 180 и 365 дней. Цикл открывается, когда период действительно набран, и показывает, что изменилось за это время.',
+  },
+  {
+    id: 'history',
+    title: 'История',
+    copy: 'Каждая карточка помнит, из чего выросла. Можно вернуться к источнику, сравнить формулировки и увидеть путь целиком.',
+  },
+] as const
 
-const APPROACHES_LINES: TextRollLine[] = [
-  {
-    id: 'intro',
-    label: 'Исследуй разные стороны себя',
-    content: (
-      <>
-        <h2 id="approaches-title">Исследуй разные стороны себя</h2>
-        <p className="text-roll__lead">
-          Несколько способов посмотреть на личность. Каждый открывает свою перспективу, а вместе
-          они формируют более объёмную картину.
-        </p>
-      </>
-    ),
-  },
-  ...APPROACHES.map((item, index) => ({
-    id: item.id,
-    label: item.title,
-    content: (
-      <>
-        <span className="text-roll__index">0{index + 1}</span>
-        <h3>{item.title}</h3>
-        <p>{item.copy}</p>
-      </>
-    ),
-  })),
-]
+
 
 const QUOTES = [
   {
@@ -431,18 +398,129 @@ export function Landing({
     <main className="landing" ref={landingRef}>
       <ShutterHero />
 
-      <TextRollSection
-        id="inside"
-        label="Познакомься с собой с новой стороны"
-        className="text-roll--inside"
-        lines={INSIDE_LINES}
-      />
-      <TextRollSection
-        id="approaches"
-        label="Исследуй разные стороны себя"
-        className="text-roll--approaches"
-        lines={APPROACHES_LINES}
-      />
+      <section className="section section-inside" id="inside" aria-labelledby="inside-title">
+        <div className="section-head" data-reveal>
+          <p className="eyebrow">Что внутри</p>
+          <h2 id="inside-title">Три языка об одном человеке</h2>
+          <p>
+            Числовой профиль, карта рождения и индивидуальная механика описывают разные слои
+            одного опыта. Мы не выбираем, какая система «правильная»: вы читаете интерпретации
+            и проверяете, что из этого откликается именно вам.
+          </p>
+        </div>
+        <div className="feature-grid feature-grid--three" data-reveal>
+          {SYSTEMS.map((item, index) => (
+            <article className="feature-card system-card" key={item.id}>
+              <span className="method-index">0{index + 1} · {item.kicker}</span>
+              <h3>{item.title}</h3>
+              <p>{item.copy}</p>
+              <p className="system-card__note">{item.note}</p>
+            </article>
+          ))}
+        </div>
+        <p className="section-footnote" data-reveal>
+          Все три системы — символические точки зрения, а не диагноз и не прогноз.
+        </p>
+      </section>
+
+      <section className="section section-sample" aria-labelledby="sample-title">
+        <div className="section-head" data-reveal>
+          <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
+          <p>
+            Интерпретация — это гипотеза, а не ярлык. С ней можно пожить, понаблюдать
+            и проверить на своём опыте. Шесть фрагментов ниже — примеры таких гипотез
+            из разных систем.
+          </p>
+        </div>
+        <div className="sample-stage" data-reveal>
+          <QuoteRotator quotes={QUOTES} />
+        </div>
+      </section>
+
+      <section className="section section-lineage" id="lineage" aria-labelledby="lineage-title">
+        <div className="section-head" data-reveal>
+          <p className="eyebrow">Как связаны карточки</p>
+          <h2 id="lineage-title">Каждый объект знает, откуда он появился</h2>
+          <p>
+            Портрет — не финальный документ, а начало пути. Наблюдение вырастает
+            в гипотезу, гипотеза — в эксперимент, а он — в задачу или привычку.
+            Связь сохраняется: у карточки всегда видно, из чего она выросла.
+          </p>
+        </div>
+        <ol className="lineage-flow" data-reveal>
+          {LINEAGE.map((step, index) => (
+            <li className="lineage-step" key={step.id}>
+              <span className="lineage-step__index">0{index + 1}</span>
+              <h3>{step.label}</h3>
+              <p>{step.copy}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="lineage-example" data-reveal>
+          <p className="eyebrow">Пример цепочки</p>
+          <p className="lineage-example__path">
+            Портрет → «Вам нужен свой ритм» → эксперимент «3 дня без спешки» →
+            задача «Заблокировать утро» → привычка «10 минут тишины»
+          </p>
+          <p className="lineage-example__note">
+            Откройте любую карточку — увидите хлебные крошки и сможете вернуться
+            к источнику. Ничего не появляется «из воздуха».
+          </p>
+        </div>
+      </section>
+
+      <section className="section section-board" id="board" aria-labelledby="board-title">
+        <div className="section-head" data-reveal>
+          <p className="eyebrow">Рабочее пространство</p>
+          <h2 id="board-title">Доска, которая замечает закономерности</h2>
+          <p>
+            Главный экран Forma — не отчёт о личности, а живая доска. Здесь
+            наблюдения, гипотезы, эксперименты, задачи и привычки лежат рядом
+            и постепенно складываются в картину.
+          </p>
+        </div>
+        <div className="feature-grid" data-reveal>
+          {BOARD_POINTS.map((item, index) => (
+            <article className="feature-card" key={item.id}>
+              <span className="method-index">0{index + 1}</span>
+              <h3>{item.title}</h3>
+              <p>{item.copy}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="section section-next" id="connections" aria-labelledby="next-title">
+        <div className="section-head" data-reveal>
+          <p className="eyebrow">Что дальше</p>
+          <h2 id="next-title">Следующие направления</h2>
+          <p>
+            Два направления ещё в разработке. Мы показываем их как планы,
+            а не как работающие разделы: в сервисе появится то, что действительно
+            готово.
+          </p>
+        </div>
+        <div className="next-grid" data-reveal>
+          <article className="next-card">
+            <span className="section-tag">Forma Connections · скоро</span>
+            <h3>Понимать себя — значит лучше понимать других</h3>
+            <p>
+              Сопоставлять профили, замечать возможные источники недопонимания
+              и находить общий язык. Не для того, чтобы определить, кто кому
+              подходит, а чтобы лучше понимать друг друга.
+            </p>
+          </article>
+          <article className="next-card" id="wave">
+            <span className="section-tag">Forma Wave · скоро</span>
+            <h3>Найди собственный ритм</h3>
+            <p>
+              Потоки для разных состояний: спокойная концентрация, долгая работа,
+              отдых и движение. Музыка как атмосфера — и полностью необязательная
+              часть сервиса.
+            </p>
+          </article>
+        </div>
+      </section>
 
       <aside className="hero-start" id="create" aria-labelledby="start-title">
         <div className="hero-start-intro">
@@ -460,150 +538,6 @@ export function Landing({
         </div>
         <StartForm user={user} onStarted={onStarted} onLogin={onLogin} />
       </aside>
-
-      <section className="section section-sample" aria-labelledby="sample-title">
-        <div className="section-head" data-reveal>
-          <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
-          <p>
-            Шесть фрагментов из разных подходов — от чисел до ворот. Каждый не объясняет вас, а
-            предлагает повод сопоставить интерпретацию со своим опытом.
-          </p>
-        </div>
-        <div className="sample-stage" data-reveal>
-          <QuoteRotator quotes={QUOTES} />
-        </div>
-      </section>
-
-      <section className="section section-practice" id="practice" aria-labelledby="practice-title">
-        <div className="section-head" data-reveal>
-          <h2 id="practice-title">Понимание становится ценнее, когда его можно применить</h2>
-          <p>
-            Одного знакомства с собой недостаточно. Важно замечать, как наблюдения проявляются в
-            обычной жизни, и связывать их с реальными задачами, планами и небольшими изменениями.
-          </p>
-        </div>
-        <div className="feature-grid feature-grid--four" data-reveal>
-          <article className="feature-card">
-            <span className="method-index">01</span>
-            <h3>Наблюдай</h3>
-            <p>Замечайте повторяющиеся ситуации, реакции и привычки.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">02</span>
-            <h3>Осмысляй</h3>
-            <p>Возвращайтесь к наблюдениям, сопоставляйте их и находите собственные выводы.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">03</span>
-            <h3>Планируй</h3>
-            <p>Превращайте идеи в конкретные задачи и небольшие шаги.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">04</span>
-            <h3>Отслеживай</h3>
-            <p>Замечайте изменения и возвращайтесь к тому, что действительно важно.</p>
-          </article>
-        </div>
-      </section>
-
-      <section className="section section-connections" id="connections" aria-labelledby="connections-title">
-        <div className="section-head" data-reveal>
-          <span className="section-tag">Forma Connections · скоро</span>
-          <h2 id="connections-title">Понимать себя — значит лучше понимать других</h2>
-          <p>
-            Каждый человек смотрит на мир по-своему. Forma Connections помогает исследовать эти
-            различия и находить общие точки: сопоставлять профили, замечать возможные источники
-            недопонимания и открывать новые способы общения. Не для того, чтобы определить, кто
-            кому подходит, а чтобы лучше понимать друг друга.
-          </p>
-        </div>
-        <div className="connections-note" data-reveal>
-          <span>Больше понимания. Меньше предположений.</span>
-          <p>
-            Создайте собственный круг, пригласите близких и делитесь только теми открытиями,
-            которыми хочется поделиться. Личный профиль по умолчанию остаётся приватным.
-          </p>
-        </div>
-      </section>
-
-      <section className="section section-board" id="board" aria-labelledby="board-title">
-        <div className="section-head" data-reveal>
-          <h2 id="board-title">Твоё пространство. Твой ритм.</h2>
-          <p>
-            Собирайте наблюдения, сохраняйте важные мысли, создавайте планы и отмечайте
-            достижения. Никакой необходимости становиться кем-то другим — достаточно лучше
-            понимать себя. Forma постепенно становится пространством, в котором отражается ваш
-            путь, интересы и изменения.
-          </p>
-        </div>
-        <div className="feature-grid feature-grid--four" data-reveal>
-          <article className="feature-card">
-            <span className="method-index">01</span>
-            <h3>Исследование</h3>
-            <p>Получите новую точку зрения и проверьте её на собственном опыте.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">02</span>
-            <h3>Наблюдение</h3>
-            <p>Сохраните то, что откликнулось, как карточку на доске.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">03</span>
-            <h3>Осмысление</h3>
-            <p>Вернитесь через неделю и сравните интерпретацию с реальностью.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">04</span>
-            <h3>Действие</h3>
-            <p>Превратите вывод в задачу, привычку или маленький эксперимент.</p>
-          </article>
-        </div>
-      </section>
-
-      <section className="section section-wave" id="wave" aria-labelledby="wave-title">
-        <div className="section-head" data-reveal>
-          <span className="section-tag">Forma Wave · скоро</span>
-          <h2 id="wave-title">Найди собственный ритм</h2>
-          <p>
-            Музыка помогает менять атмосферу, переключать внимание и создавать подходящее
-            настроение. В Forma появятся потоки для разных состояний и занятий: от спокойного
-            Ambient до глубокого Techno. Выбирайте звучание для концентрации, отдыха, работы или
-            свободного времени.
-          </p>
-        </div>
-        <div className="feature-grid feature-grid--three" data-reveal>
-          <article className="feature-card">
-            <span className="method-index">01</span>
-            <h3>Focus</h3>
-            <p>Ambient и минимализм для спокойной концентрации.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">02</span>
-            <h3>Deep Flow</h3>
-            <p>Deep techno и deep house для долгой работы.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">03</span>
-            <h3>Slow Down</h3>
-            <p>Downtempo и chillout, когда нужно замедлиться.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">04</span>
-            <h3>Motion</h3>
-            <p>Melodic techno и electronica для движения.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">05</span>
-            <h3>Night</h3>
-            <p>Hypnotic и dub techno для ночного времени.</p>
-          </article>
-          <article className="feature-card">
-            <span className="method-index">06</span>
-            <h3>Open Space</h3>
-            <p>Атмосферная и экспериментальная музыка для свободного времени.</p>
-          </article>
-        </div>
-      </section>
 
       <section className="section section-plans" id="plans" aria-labelledby="plans-title">
         <div className="section-head" data-reveal>

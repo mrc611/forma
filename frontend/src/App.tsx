@@ -9,6 +9,7 @@ import { Landing } from './landing'
 import { useSmoothScroll } from './smooth-scroll'
 import { Payment } from './payment'
 import { PortraitView } from './portrait-screen'
+import { PwaBanner } from './pwa-ui'
 import { Staff } from './staff'
 import { TarotTool } from './tarot-tool'
 import {
@@ -914,6 +915,8 @@ export default function App() {
           {activationNotice}
         </p>
       )}
+
+      {!focused && <PwaBanner />}
 
       {!focused && user && user.email_verified === false && (
         <div className="activation-banner" role="status">

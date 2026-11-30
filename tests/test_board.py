@@ -63,6 +63,34 @@ class BoardStoreTests(unittest.TestCase):
         self.assertEqual(updated.payload["status"], "done")
         self.assertEqual(updated.payload["position"], {"x": 400, "y": 220})
 
+    def test_growth_fields_are_stored_and_merged(self) -> None:
+        item = self.store.create(
+            "user-a",
+            {
+                **ITEM,
+                "kind": "hypothesis",
+                "direction": "self",
+                "evidence": "explore",
+                "outcome": "partial",
+                "due_on": "2026-12-05",
+                "checkins": ["2026-11-29", "2026-11-28"],
+            },
+        )
+        raw = self.path.read_bytes()
+        self.assertNotIn(b"2026-12-05", raw)
+        restored = self.store.get("user-a", item.id)
+        assert restored is not None
+        self.assertEqual(restored.payload["direction"], "self")
+        self.assertEqual(restored.payload["evidence"], "explore")
+        self.assertEqual(restored.payload["outcome"], "partial")
+        self.assertEqual(restored.payload["due_on"], "2026-12-05")
+        self.assertEqual(restored.payload["checkins"], ["2026-11-29", "2026-11-28"])
+
+        updated = self.store.update("user-a", item.id, {"outcome": "confirmed"})
+        assert updated is not None
+        self.assertEqual(updated.payload["outcome"], "confirmed")
+        self.assertEqual(updated.payload["direction"], "self")
+
     def test_other_accounts_cannot_read_update_or_delete(self) -> None:
         item = self.store.create("user-a", ITEM)
         self.assertIsNone(self.store.get("user-b", item.id))
@@ -200,6 +228,69 @@ class BoardApiTests(unittest.TestCase):
                     json={**ITEM, "kind": "counter", "counter_started_at": "not-a-date"},
                 )
                 self.assertEqual(bad_counter.status_code, 422)
+
+        asyncio.run(flow())
+
+    def test_growth_card_fields_round_trip(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice) as client:
+                created = await client.post(
+                    "/me/board",
+                    json={
+                        **ITEM,
+                        "kind": "hypothesis",
+                        "title": "Самостоятельность в решениях",
+                        "direction": "self",
+                        "evidence": "explore",
+                        "outcome": "partial",
+                        "due_on": "2026-12-05",
+                        "checkins": ["2026-11-29", "2026-11-28", "2026-11-29"],
+                    },
+                )
+                self.assertEqual(created.status_code, 201, created.text)
+                item = created.json()["item"]
+                self.assertEqual(item["kind"], "hypothesis")
+                self.assertEqual(item["direction"], "self")
+                self.assertEqual(item["evidence"], "explore")
+                self.assertEqual(item["outcome"], "partial")
+                self.assertEqual(item["due_on"], "2026-12-05")
+                self.assertEqual(item["checkins"], ["2026-11-28", "2026-11-29"])
+
+                patched = await client.patch(
+                    f"/me/board/{item['id']}",
+                    json={"outcome": "confirmed", "checkins": ["2026-11-29"]},
+                )
+                self.assertEqual(patched.status_code, 200, patched.text)
+                self.assertEqual(patched.json()["item"]["outcome"], "confirmed")
+                self.assertEqual(patched.json()["item"]["checkins"], ["2026-11-29"])
+
+                listed = await client.get("/me/board")
+                self.assertEqual(listed.json()["items"][0]["direction"], "self")
+                export = await client.get("/me/export")
+                self.assertEqual(export.json()["board"][0]["evidence"], "explore")
+
+                habit = await client.post(
+                    "/me/board",
+                    json={**ITEM, "kind": "habit", "title": "15 минут письма"},
+                )
+                self.assertEqual(habit.status_code, 201, habit.text)
+                self.assertEqual(habit.json()["item"]["evidence"], "experience")
+
+        asyncio.run(flow())
+
+    def test_growth_card_fields_are_validated(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice) as client:
+                for invalid in (
+                    {"direction": "money"},
+                    {"evidence": "rumour"},
+                    {"outcome": "maybe"},
+                    {"due_on": "5 декабря"},
+                    {"checkins": ["2026-11-29", "29.11.2026"]},
+                    {"checkins": ["2026-11-29"] * 401},
+                ):
+                    response = await client.post("/me/board", json={**ITEM, **invalid})
+                    self.assertEqual(response.status_code, 422, (invalid, response.text))
 
         asyncio.run(flow())
 

@@ -413,8 +413,21 @@ export type BoardKind =
   | 'list'
   | 'result'
   | 'counter'
+  | 'hypothesis'
+  | 'habit'
 export type BoardStatus = 'new' | 'in_progress' | 'done'
 export type BoardSource = 'portrait' | 'ai' | 'tarot' | 'manual'
+export type BoardDirection =
+  | ''
+  | 'self'
+  | 'energy'
+  | 'relationships'
+  | 'career'
+  | 'creativity'
+  | 'habits'
+  | 'emotions'
+export type BoardEvidence = 'explore' | 'experience' | 'practice' | 'connections'
+export type BoardOutcome = '' | 'confirmed' | 'partial' | 'rejected' | 'unknown'
 
 export type BoardPosition = {
   x: number
@@ -432,6 +445,11 @@ export type BoardItemInput = {
   position: BoardPosition
   parent_id?: string | null
   counter_started_at?: string | null
+  direction: BoardDirection
+  evidence: BoardEvidence
+  outcome: BoardOutcome
+  due_on: string
+  checkins: string[]
 }
 
 export type BoardItemPatch = Partial<BoardItemInput>
