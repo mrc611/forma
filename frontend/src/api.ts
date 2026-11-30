@@ -8,6 +8,7 @@ import type {
   BoardItemPatch,
   Chart,
   ChartResult,
+  LifecycleSuggestions,
   Passkey,
   Place,
   PortraitResult,
@@ -323,6 +324,17 @@ export async function fetchAiSummary(portraitId: string): Promise<AiSummary> {
   if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as { summary: AiSummary }
   return payload.summary
+}
+
+export async function suggestLifecycleSteps(text: string): Promise<LifecycleSuggestions> {
+  const response = await fetch('/api/me/suggestions', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  if (!response.ok) throw await readError(response)
+  return response.json() as Promise<LifecycleSuggestions>
 }
 
 export async function fetchTarotReading(context: TarotContext): Promise<TarotReading> {

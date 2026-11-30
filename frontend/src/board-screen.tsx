@@ -201,9 +201,19 @@ function ItemForm({
           value={draft.note}
           rows={3}
           maxLength={2000}
-          placeholder={kind?.hint}
+          placeholder={
+            draft.kind === 'hypothesis'
+              ? 'Когда …, возможно, …. Как проверим: …'
+              : kind?.hint
+          }
           onChange={(event) => update({ note: event.target.value })}
         />
+        {draft.kind === 'hypothesis' && (
+          <span className="bw-field-hint">
+            Условие → предполагаемая связь → проверка. Вместо «я недисциплинированный»:
+            «Когда срок не назначен, возвращаться к задаче может быть труднее».
+          </span>
+        )}
       </label>
       {(draft.kind === 'task' || draft.kind === 'plan' || draft.kind === 'habit') && (
         <label className="bw-field bw-field--narrow">

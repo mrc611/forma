@@ -6,9 +6,11 @@ import { FooterTitle } from './footer-title'
 import { FooterSpider } from './footer-spider'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
+import { LANDING_ORIGIN, crossHostEnabled, isAppHost, isLandingHost, redirectToApp, redirectToLanding } from './hosts'
 import { useSmoothScroll } from './smooth-scroll'
 import { Payment } from './payment'
 import { PortraitView } from './portrait-screen'
+import { isStandalone } from './pwa'
 import { PwaBanner } from './pwa-ui'
 import { Staff } from './staff'
 import { TarotTool } from './tarot-tool'
@@ -155,6 +157,14 @@ function clearDraftStorage() {
 export default function App() {
   useSmoothScroll()
   const route = useRoute()
+  const appHost = isAppHost()
+  const landingHost = isLandingHost()
+  // Установленное PWA закреплено за доменом установки: там кабинет
+  // показывается на месте, а не уводит в другое приложение.
+  const installed = isStandalone()
+  const crossHost = crossHostEnabled() && !installed
+  const appShell = appHost || (installed && landingHost)
+  const cameFromLanding = useRef(document.referrer.startsWith(LANDING_ORIGIN)).current
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionChecked, setSessionChecked] = useState(false)
   const [sessionKnown, setSessionKnown] = useState(false)
@@ -267,6 +277,22 @@ export default function App() {
       cancelled = true
     }
   }, [authPending])
+
+  // Лендинг живёт только для гостя: авторизованного человека сразу
+  // отправляем в кабинет, а кабинет без сессии — обратно на лендинг.
+  useEffect(() => {
+    if (!crossHost || !sessionChecked || authPending) return
+    if (appHost && !user) {
+      // Если человека только что вернуло с лендинга, а сессии нет, cookie
+      // не расшарена: остаёмся в кабинете со входом вместо петли переходов.
+      if (!cameFromLanding) redirectToLanding()
+      return
+    }
+    if (landingHost && user) {
+      const plan = readSelectedPlan()
+      redirectToApp(plan && plan !== 'free' ? `/?plan=${plan}` : '/')
+    }
+  }, [appHost, authPending, cameFromLanding, crossHost, landingHost, sessionChecked, user])
 
   useEffect(() => {
     if (!activationToken) return
@@ -466,6 +492,12 @@ export default function App() {
       setRefreshKey((key) => key + 1)
       showActivationFallback(session)
       const plan = readSelectedPlan()
+      // С лендинга человек уходит в кабинет сразу после входа: тариф
+      // передаём адресом, сессия уже общая для 611.su и app.611.su.
+      if (crossHost && landingHost) {
+        redirectToApp(plan && plan !== 'free' ? `/?plan=${plan}` : '/')
+        return
+      }
       if (plan && plan !== 'free' && session.entitlement !== 'extended') {
         const order = storePlanIntent(plan)
         setPendingOrder(order)
@@ -481,7 +513,7 @@ export default function App() {
       if (target === 'payment' && !pendingOrder) target = 'kabinet'
       navigate(target, { replace: true })
     },
-    [pendingOrder, result, showActivationFallback],
+    [crossHost, landingHost, pendingOrder, result, showActivationFallback],
   )
 
   const signOut = useCallback(async () => {
@@ -532,9 +564,25 @@ export default function App() {
     navigate('vhod')
   }, [])
 
+  /** Заказ нового разбора — раздел кабинета, а не тарифы на лендинге. */
+  const goOrder = useCallback(() => {
+    setCabinetSection('portrait')
+    navigate('kabinet')
+    window.setTimeout(() => {
+      document.getElementById('order-progress')?.scrollIntoView({
+        behavior: scrollBehavior(),
+        block: 'start',
+      })
+    }, 180)
+  }, [])
+
   const startNew = useCallback(() => {
     if (!user) {
       openRegister()
+      return
+    }
+    if (appShell) {
+      goOrder()
       return
     }
     navigate('kabinet')
@@ -544,7 +592,7 @@ export default function App() {
         block: 'start',
       })
     }, 180)
-  }, [openRegister, user])
+  }, [appShell, goOrder, openRegister, user])
 
   const startWithPlan = useCallback((session: SessionUser, plan: PortraitPlan) => {
     const privileged = session.entitlement === 'extended'
@@ -646,11 +694,63 @@ export default function App() {
   }, [])
 
   const openPlans = useCallback(() => {
+    if (appShell) {
+      goOrder()
+      return
+    }
     navigate('')
     window.setTimeout(() => {
       document.getElementById('plans')?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
     }, 140)
-  }, [navigate])
+  }, [appShell, goOrder, navigate])
+
+  const kabinetPage = user ? (
+    <Kabinet
+      refreshKey={refreshKey}
+      user={user}
+      initialSection={cabinetSection}
+      draft={draft}
+      onDraftClear={clearDraft}
+      onCreated={markCreated}
+      onOpen={openSaved}
+      onCheckout={handleCheckout}
+      onUserChange={setUser}
+      onOpenTarot={goTarot}
+      onDeleted={() => {
+        setUser(null)
+        setPendingOrder(null)
+        clearPortraitSession()
+        clearDraft()
+        clearPendingOrder()
+        clearSelectedPlan()
+        navigate('', { replace: true })
+      }}
+    />
+  ) : (
+    <main className="kabinet kabinet-guest">
+      <p className="eyebrow">Личный кабинет</p>
+      <h1>Сначала аккаунт</h1>
+      <p className="kabinet-lede">
+        Даже бесплатный расчёт доступен только после регистрации. Аккаунт сохранит
+        данные рождения и готовый портрет, его можно открыть с любого устройства.
+      </p>
+      {sessionChecked ? (
+        <div className="guest-actions">
+          <button className="btn btn-primary btn-lg" type="button" onClick={openRegister}>
+            Создать аккаунт <ArrowRight size={18} aria-hidden="true" />
+          </button>
+          <button className="link-button" type="button" onClick={() => openLogin()}>
+            <LogIn size={15} aria-hidden="true" /> Уже есть аккаунт
+          </button>
+        </div>
+      ) : (
+        <p className="kabinet-state">Проверяем сессию…</p>
+      )}
+      <p className="kabinet-foot-muted">
+        <FileText size={14} aria-hidden="true" /> Форма заказа откроется в кабинете после входа.
+      </p>
+    </main>
+  )
 
   let page
   if (viewRoute === 'portraits' && result) {
@@ -701,53 +801,7 @@ export default function App() {
       </main>
     )
   } else if (viewRoute === 'kabinet') {
-    page = user ? (
-      <Kabinet
-        refreshKey={refreshKey}
-        user={user}
-        initialSection={cabinetSection}
-        draft={draft}
-        onDraftClear={clearDraft}
-        onCreated={markCreated}
-        onOpen={openSaved}
-        onCheckout={handleCheckout}
-        onUserChange={setUser}
-        onOpenTarot={goTarot}
-        onDeleted={() => {
-          setUser(null)
-          setPendingOrder(null)
-          clearPortraitSession()
-          clearDraft()
-          clearPendingOrder()
-          clearSelectedPlan()
-          navigate('', { replace: true })
-        }}
-      />
-    ) : (
-      <main className="kabinet kabinet-guest">
-        <p className="eyebrow">Личный кабинет</p>
-        <h1>Сначала аккаунт</h1>
-        <p className="kabinet-lede">
-          Даже бесплатный расчёт доступен только после регистрации. Аккаунт сохранит
-          данные рождения и готовый портрет, его можно открыть с любого устройства.
-        </p>
-        {sessionChecked ? (
-          <div className="guest-actions">
-            <button className="btn btn-primary btn-lg" type="button" onClick={openRegister}>
-              Создать аккаунт <ArrowRight size={18} aria-hidden="true" />
-            </button>
-            <button className="link-button" type="button" onClick={() => openLogin()}>
-              <LogIn size={15} aria-hidden="true" /> Уже есть аккаунт
-            </button>
-          </div>
-        ) : (
-          <p className="kabinet-state">Проверяем сессию…</p>
-        )}
-        <p className="kabinet-foot-muted">
-          <FileText size={14} aria-hidden="true" /> Форма заказа откроется в кабинете после входа.
-        </p>
-      </main>
-    )
+    page = kabinetPage
   } else if (viewRoute === 'payment') {
     page = pendingOrder ? (
       <Payment
@@ -755,6 +809,8 @@ export default function App() {
         user={user}
         onBack={handlePaymentBack}
       />
+    ) : appShell ? (
+      kabinetPage
     ) : (
       <Landing
         user={user}
@@ -763,6 +819,9 @@ export default function App() {
         onLogin={openLogin}
       />
     )
+  } else if (appShell) {
+    // Кабинет не показывает лендинг: любой путь без своего экрана — рабочий.
+    page = kabinetPage
   } else {
     page = (
       <Landing
@@ -858,11 +917,16 @@ export default function App() {
       <a className="skip-link" href="#main-content">Перейти к содержимому</a>
       {!immersive && (
         <header className={'topbar' + (focused ? ' is-compact' : '')}>
-          <button className="brand" type="button" onClick={() => navigate('')} aria-label="Forma — на главную">
+          <button
+            className="brand"
+            type="button"
+            onClick={() => (appShell ? goCabinet() : navigate(''))}
+            aria-label={appShell ? 'Forma — в кабинет' : 'Forma — на главную'}
+          >
             <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
             <span className="brand-name">Forma</span>
           </button>
-          {!focused && (
+          {!focused && !appShell && (
             <nav className="topnav" aria-label="Основная навигация">
               <button
                 type="button"
@@ -900,7 +964,7 @@ export default function App() {
           )}
           <div className="topbar-actions">
             {accountControl}
-            {!focused && (
+            {!focused && !appShell && (
               <button className="topbar-cta" type="button" onClick={startNew}>
                 Собрать портрет <ArrowRight size={15} aria-hidden="true" />
               </button>
@@ -938,7 +1002,7 @@ export default function App() {
         {page}
       </div>
 
-      {!focused ? (
+      {!focused && !appShell ? (
         <footer className="footer">
           <FooterSpider />
           <div className="footer-inner">
@@ -999,7 +1063,7 @@ export default function App() {
         </footer>
       ) : null}
 
-      {!focused && viewRoute !== 'home' ? (
+      {!focused && !appShell && viewRoute !== 'home' ? (
         <nav className="tabbar" aria-label="Разделы">
           <button
             type="button"

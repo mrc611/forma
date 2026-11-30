@@ -141,6 +141,25 @@ class AuthApiTests(unittest.TestCase):
 
         asyncio.run(flow())
 
+    def test_session_cookie_can_span_the_app_subdomain(self) -> None:
+        """Один cookie на 611.su и app.611.su, чтобы вход не терялся при переходе."""
+        async def flow() -> None:
+            with mock.patch.dict(os.environ, {"HD_COOKIE_DOMAIN": ".611.su"}):
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=self.app), base_url="http://test"
+                ) as client:
+                    login = await client.post(
+                        "/auth/login",
+                        json={"email": "markazhusin@gmail.com", "password": "Tpmndf123"},
+                    )
+                    self.assertEqual(login.status_code, 200, login.text)
+                    self.assertIn("Domain=.611.su", login.headers["set-cookie"])
+                    logout = await client.post("/auth/logout")
+                    self.assertEqual(logout.status_code, 200, logout.text)
+                    self.assertIn("Domain=.611.su", logout.headers["set-cookie"])
+
+        asyncio.run(flow())
+
     def test_register_creates_an_account_and_session(self) -> None:
         async def flow() -> None:
             async with httpx.AsyncClient(

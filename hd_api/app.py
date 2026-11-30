@@ -391,6 +391,14 @@ class AiSummaryRequest(BaseModel):
     portrait_id: str = Field(min_length=1, max_length=128)
 
 
+class ThoughtRequest(BaseModel):
+    """Одна запись в рабочем пространстве: мысль, наблюдение, цель, ситуация."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=3, max_length=2000)
+
+
 class TarotReadingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -518,6 +526,7 @@ def create_app() -> FastAPI:
         "/auth/email/login": (5, 60.0),
         "/auth": (60, 60.0),
         "/me": (120, 60.0),
+        "/me/suggestions": (6, 60.0),
         "/staff": (60, 60.0),
     }
 
@@ -641,6 +650,13 @@ def create_app() -> FastAPI:
             value = 30
         return max(1, min(value, 90))
 
+    def _cookie_domain() -> str | None:
+        """Один домен cookie для 611.su и app.611.su; в dev остаётся host-only."""
+        value = os.getenv("HD_COOKIE_DOMAIN", "").strip()
+        if not value or "/" in value or ":" in value:
+            return None
+        return value
+
     def _set_session_cookie(response: Response, token: str) -> None:
         response.set_cookie(
             key="forma_session",
@@ -650,6 +666,7 @@ def create_app() -> FastAPI:
             secure=production,
             samesite="lax",
             path="/",
+            domain=_cookie_domain(),
         )
 
     @app.post("/auth/register", status_code=201)
@@ -1035,6 +1052,7 @@ def create_app() -> FastAPI:
         response.delete_cookie(
             key="forma_session",
             path="/",
+            domain=_cookie_domain(),
             secure=production,
             httponly=True,
             samesite="lax",
@@ -1303,7 +1321,12 @@ def create_app() -> FastAPI:
     @app.post("/portraits/ai-summary")
     def ai_summary(body: AiSummaryRequest, request: Request) -> dict[str, object]:
         """One shared conclusion, built only from a portrait saved for this account."""
-        from .ai import fetch_ai_summary, summary_key, valid_stored_summary
+        from .ai import (
+            cached_summary_for,
+            fetch_ai_summary,
+            summary_key,
+            valid_stored_summary,
+        )
 
         user = _current_user(request)
         if _effective_plan(request) == "free":
@@ -1320,6 +1343,17 @@ def create_app() -> FastAPI:
         reused = valid_stored_summary(context, stored)
         if reused is not None:
             return {"summary": reused}
+        # Модель уже писала вывод для этих же данных: берём его без нового
+        # запроса, даже если строка портрета была перезаписана без вывода.
+        cached = cached_summary_for(context)
+        if cached is not None:
+            try:
+                stored["ai_summary"] = cached
+                stored["ai_summary_key"] = summary_key(context)
+                library.replace(user.id, body.portrait_id, stored)
+            except Exception:
+                logger.exception("Could not persist cached AI summary")
+            return {"summary": cached}
         try:
             summary = fetch_ai_summary(context)
         except Exception:
@@ -1829,8 +1863,19 @@ def create_app() -> FastAPI:
         payload = _library().get(user.id, portrait_id)
         if payload is None:
             raise HTTPException(status_code=404, detail="Портрет не найден.")
+        plan = _effective_plan(request)
+        # Старые записи могли потерять общий вывод при пересчёте: подложим
+        # готовый текст, чтобы открытие портрета не запускало модель заново.
+        if plan != "free" and not payload.get("ai_summary"):
+            from .ai import cached_summary_for
+
+            portrait = payload.get("portrait")
+            if isinstance(portrait, dict):
+                summary = cached_summary_for(portrait)
+                if summary is not None:
+                    payload = {**payload, "ai_summary": summary}
         return JSONResponse(
-            _with_plan(payload, _effective_plan(request)),
+            _with_plan(payload, plan),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -1848,11 +1893,11 @@ def create_app() -> FastAPI:
         # подложим готовый текст из файлового кэша, чтобы PDF совпадал с
         # кабинетом и не делал новый запрос к модели при скачивании.
         if plan != "free" and not document_payload.get("ai_summary"):
-            from .ai import cached_ai_summary
+            from .ai import cached_ai_summary, cached_summary_for
 
             portrait = document_payload.get("portrait")
             if isinstance(portrait, dict):
-                summary = cached_ai_summary(portrait)
+                summary = cached_ai_summary(portrait) or cached_summary_for(portrait)
                 if summary is not None:
                     document_payload["ai_summary"] = summary
         try:
@@ -1874,6 +1919,22 @@ def create_app() -> FastAPI:
         if not _library().delete(user.id, portrait_id):
             raise HTTPException(status_code=404, detail="Портрет не найден.")
         return Response(status_code=204)
+
+    @app.post("/me/suggestions")
+    def suggest_steps(body: ThoughtRequest, request: Request) -> dict[str, object]:
+        """Шаги под записью в рабочем пространстве: ответ, а не диалог."""
+        from .suggest import build_suggestions
+
+        user = _current_user(request)
+        library = _library()
+        portrait: dict[str, object] | None = None
+        # Портрет уже сохранён с учётом тарифа: бесплатный аккаунт не отдаёт
+        # платные разделы ни в интерфейс, ни в контекст предложений.
+        summaries = library.list(user.id)
+        if summaries:
+            portrait = library.get(user.id, summaries[0].id)
+        items = [item.as_dict() for item in _board().list(user.id)]
+        return build_suggestions(body.text, portrait, items)
 
     @app.get("/me/board")
     def list_board(request: Request) -> dict[str, object]:
@@ -1958,6 +2019,7 @@ def create_app() -> FastAPI:
         response.delete_cookie(
             key="forma_session",
             path="/",
+            domain=_cookie_domain(),
             secure=production,
             httponly=True,
             samesite="lax",

@@ -206,6 +206,35 @@ function systemsOf(items: { system?: string }[]): string[] {
 
 const aiSummaryCache = new Map<string, AiSummary>()
 
+// Вывод сохраняется и в браузере: повторное открытие портрета не должно
+// запускать модель заново, даже если запись на сервере потеряла текст.
+const AI_SUMMARY_STORE = 'forma.ai-summaries.v1'
+
+type StoredAiSummary = { key: string; summary?: AiSummary; failed?: boolean }
+
+function readAiSummaryStore(): Record<string, StoredAiSummary> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(AI_SUMMARY_STORE) ?? 'null')
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, StoredAiSummary>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeAiSummaryEntry(portraitId: string, entry: StoredAiSummary) {
+  try {
+    const store = readAiSummaryStore()
+    store[portraitId] = entry
+    const ids = Object.keys(store).slice(-3)
+    localStorage.setItem(
+      AI_SUMMARY_STORE,
+      JSON.stringify(Object.fromEntries(ids.map((id) => [id, store[id]]))),
+    )
+  } catch {
+    // Приватный режим или переполненное хранилище не должны ломать экран.
+  }
+}
+
 function aiCacheKey(portrait: PortraitResult['portrait']): string {
   return JSON.stringify([
     portrait.calc_version,
@@ -833,15 +862,28 @@ export function PortraitDocument({
       setAiState({ key: aiKey, summary: cached, status: 'ready' })
       return
     }
+    const stored = readAiSummaryStore()[portraitId]
+    if (stored?.key === aiKey) {
+      if (stored.summary) {
+        aiSummaryCache.set(aiKey, stored.summary)
+        setAiState({ key: aiKey, summary: stored.summary, status: 'ready' })
+      } else if (stored.failed && aiRetry === 0) {
+        // Уже пробовали и не получилось: повторно модель не зовём, ждём кнопку.
+        setAiState({ key: aiKey, summary: null, status: 'error' })
+      }
+      if (stored.summary || (stored.failed && aiRetry === 0)) return
+    }
     setAiState({ key: aiKey, summary: null, status: 'loading' })
     const request = { id: attemptId, promise: fetchAiSummary(portraitId) }
     aiAttemptRef.current = request
     request.promise
       .then((summary) => {
         aiSummaryCache.set(aiKey, summary)
+        writeAiSummaryEntry(portraitId, { key: aiKey, summary })
         setAiState({ key: aiKey, summary, status: 'ready' })
       })
       .catch(() => {
+        writeAiSummaryEntry(portraitId, { key: aiKey, failed: true })
         if (aiAttemptRef.current === request) {
           setAiState({ key: aiKey, summary: null, status: 'error' })
         }

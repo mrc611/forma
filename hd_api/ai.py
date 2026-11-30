@@ -232,10 +232,12 @@ def _cached(digest: str, valid: Callable[[Any], bool] | None = None) -> dict[str
 
 
 def _store(digest: str, payload: dict[str, Any]) -> None:
+    _store_file(_cache_dir() / f"{digest}.json", payload)
+
+
+def _store_file(target: Path, payload: dict[str, Any]) -> None:
     try:
-        directory = _cache_dir()
-        directory.mkdir(parents=True, exist_ok=True)
-        target = directory / f"{digest}.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_suffix(f".{os.getpid()}.tmp")
         temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         temporary.replace(target)
@@ -394,6 +396,48 @@ def valid_stored_summary(
     return summary
 
 
+def cached_summary_for(portrait: dict[str, Any]) -> dict[str, Any] | None:
+    """A conclusion already written for this exact portrait data.
+
+    The portrait row is the first place to look. This file cache keeps the
+    conclusion available even when the row was rewritten without it, so
+    opening a portrait never starts a new provider request. The key does not
+    include provider or model: switching them does not invalidate the text.
+    """
+    try:
+        target = _cache_dir() / f"summary-{summary_key(portrait)}.json"
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return payload if _valid(payload) else None
+
+
+def remember_summary(portrait: dict[str, Any], summary: dict[str, Any]) -> None:
+    """Keep one generated conclusion next to the portrait fingerprint."""
+    try:
+        target = _cache_dir() / f"summary-{summary_key(portrait)}.json"
+    except RuntimeError:
+        return
+    _store_file(target, summary)
+
+
+def call_provider_json(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    max_tokens: int,
+    temperature: float,
+) -> Any:
+    """One provider request that returns parsed JSON; raises when unconfigured."""
+    return _call_provider(
+        provider_config(),
+        system_prompt,
+        user_prompt,
+        max_tokens=max_tokens,
+        temperature=temperature,
+    )
+
+
 def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
     """Make exactly one LLM call and return a validated, cacheable summary."""
     config = provider_config()
@@ -402,6 +446,10 @@ def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
     cached = _cached(digest)
     if cached is not None:
         return cached
+    reused = cached_summary_for(portrait)
+    if reused is not None:
+        _store(digest, reused)
+        return reused
 
     raw = _call_provider(
         config,
@@ -414,6 +462,7 @@ def fetch_ai_summary(portrait: dict[str, Any]) -> dict[str, Any]:
     if normalized is None:
         raise RuntimeError("AI summary response is invalid")
     _store(digest, normalized)
+    remember_summary(portrait, normalized)
     return normalized
 
 

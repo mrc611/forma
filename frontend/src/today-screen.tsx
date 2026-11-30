@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { ArrowRight, BookOpen, CalendarDays, CircleDot, Plus, Sparkles } from 'lucide-react'
-import { createBoardItem, listBoardItems, updateBoardItem } from './api'
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  CircleDot,
+  CornerDownLeft,
+  LoaderCircle,
+  Plus,
+  Sparkles,
+  X,
+} from 'lucide-react'
+import { createBoardItem, listBoardItems, suggestLifecycleSteps, updateBoardItem } from './api'
 import {
   buildChildIndex,
   buildWeeklyReview,
@@ -20,6 +30,7 @@ import type {
   BoardItemInput,
   BoardItemPatch,
   BoardOutcome,
+  LifecycleSuggestion,
 } from './types'
 
 const REACTIONS: Array<{ id: BoardCheckinReaction; label: string; note: string }> = [
@@ -27,6 +38,13 @@ const REACTIONS: Array<{ id: BoardCheckinReaction; label: string; note: string }
   { id: 'different', label: 'Не похоже', note: 'В жизни было иначе' },
   { id: 'unknown', label: 'Не знаю', note: 'Пока не могу сказать' },
 ]
+
+const SUGGESTION_LABELS: Record<LifecycleSuggestion['type'], string> = {
+  hypothesis: 'Гипотеза',
+  experiment: 'Эксперимент',
+  observation: 'Наблюдение',
+  link: 'Связь с историей',
+}
 
 function padNumber(value: number): string {
   return String(value).padStart(3, '0')
@@ -64,6 +82,11 @@ export function TodayScreen({
   const [experimentTitle, setExperimentTitle] = useState('')
   const [experimentDue, setExperimentDue] = useState('')
   const [noteDraft, setNoteDraft] = useState('')
+  const [thought, setThought] = useState('')
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestions, setSuggestions] = useState<LifecycleSuggestion[]>([])
+  const [suggestNote, setSuggestNote] = useState('')
+  const [createdCard, setCreatedCard] = useState<{ id: string; title: string } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -223,6 +246,113 @@ export function TodayScreen({
     }
   }
 
+  const newCard = (
+    values: Pick<BoardItemInput, 'kind' | 'title' | 'note' | 'direction' | 'evidence' | 'source' | 'source_section' | 'quote'>,
+  ): BoardItemInput => ({
+    status: 'new',
+    position: { x: 0, y: 0 },
+    parent_id: null,
+    counter_started_at: '',
+    outcome: '',
+    outcome_at: '',
+    due_on: '',
+    checkins: [],
+    checkin_log: [],
+    ...values,
+  })
+
+  const requestSuggestions = async () => {
+    const text = thought.trim()
+    if (text.length < 3 || suggesting) return
+    setSuggesting(true)
+    setCreatedCard(null)
+    setSuggestNote('')
+    setError('')
+    try {
+      const result = await suggestLifecycleSteps(text)
+      setSuggestions(result.suggestions)
+      if (result.suggestions.length === 0) {
+        setSuggestNote('Пока не за что зацепиться — добавьте чуть больше контекста.')
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось собрать шаги.')
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  const askForma = (event: FormEvent) => {
+    event.preventDefault()
+    void requestSuggestions()
+  }
+
+  const saveThought = async () => {
+    const text = thought.trim()
+    if (text.length < 3 || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const firstLine = text.split(/[.!?\n]/)[0].trim()
+      const created = await createBoardItem(
+        newCard({
+          kind: 'thought',
+          title: (firstLine || text).slice(0, 80),
+          note: text.slice(0, 2000),
+          direction: '',
+          evidence: 'experience',
+          source: 'manual',
+          source_section: 'Личная запись',
+          quote: text.slice(0, 2000),
+        }),
+      )
+      setItems((current) => [...current, created])
+      setThought('')
+      setSuggestions([])
+      setSuggestNote('Запись сохранена в истории.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось сохранить запись.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const createFromSuggestion = async (suggestion: LifecycleSuggestion) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const text = thought.trim()
+      const isObservation = suggestion.type === 'observation'
+      const hypothesisKind = suggestion.type === 'experiment' ? 'experiment' : 'hypothesis'
+      const note = isObservation
+        ? text.slice(0, 2000)
+        : [suggestion.hypothesis, suggestion.experiment ? `Как проверить: ${suggestion.experiment}` : '']
+            .filter(Boolean)
+            .join('\n\n')
+            .slice(0, 2000)
+      const created = await createBoardItem(
+        newCard({
+          kind: isObservation ? 'thought' : hypothesisKind,
+          title: (suggestion.title || text.split(/[.!?\n]/)[0] || text).slice(0, 160),
+          note,
+          direction: suggestion.direction,
+          evidence: suggestion.type === 'hypothesis' ? 'explore' : 'practice',
+          source: 'explore',
+          source_section: suggestion.basis.slice(0, 120),
+          quote: text.slice(0, 2000),
+        }),
+      )
+      setItems((current) => [...current, created])
+      setCreatedCard({ id: created.id, title: created.title })
+      setSuggestions((current) => current.filter((entry) => entry.id !== suggestion.id))
+      setSuggestNote('Карточка создана — она уже в «Сегодня» и на Board.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Не удалось создать карточку.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const dateLabel = new Intl.DateTimeFormat('ru-RU', {
     weekday: 'long',
     day: 'numeric',
@@ -242,6 +372,141 @@ export function TodayScreen({
         <h1>Сегодня</h1>
         <p className="today-date">{dateLabel}</p>
       </div>
+
+      <section className="today-capture" aria-labelledby="today-capture-title">
+        <form onSubmit={askForma}>
+          <label className="today-capture-label" id="today-capture-title" htmlFor="today-thought">
+            Что сейчас у вас на уме?
+          </label>
+          <p className="today-capture-hint">
+            Мысль, наблюдение, цель или ситуация. Forma не ведёт диалог — она предложит
+            несколько шагов с опорой на ваш портрет и историю карточек.
+          </p>
+          <textarea
+            id="today-thought"
+            className="today-capture-field"
+            value={thought}
+            rows={2}
+            maxLength={2000}
+            placeholder="Например: понимаю, что берусь за несколько проектов и ни один не довожу до конца."
+            onChange={(event) => setThought(event.target.value)}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                event.preventDefault()
+                void requestSuggestions()
+              }
+            }}
+          />
+          <div className="today-capture-actions">
+            <button
+              className="btn btn-primary"
+              type="submit"
+              disabled={suggesting || busy || thought.trim().length < 3}
+            >
+              {suggesting ? (
+                <LoaderCircle className="spin" size={16} aria-hidden="true" />
+              ) : (
+                <Sparkles size={16} aria-hidden="true" />
+              )}
+              {suggesting ? 'Собираем шаги…' : 'Предложить шаги'}
+            </button>
+            <button
+              className="btn btn-quiet"
+              type="button"
+              disabled={busy || thought.trim().length < 3}
+              onClick={() => void saveThought()}
+            >
+              Сохранить наблюдением
+            </button>
+            {suggestNote && <span className="today-capture-note">{suggestNote}</span>}
+          </div>
+        </form>
+
+        {suggestions.length > 0 && (
+          <div className="today-suggestions" aria-live="polite">
+            <div className="today-suggestions-head">
+              <p className="eyebrow">Варианты для проверки</p>
+              <button
+                className="today-suggestions-close"
+                type="button"
+                aria-label="Убрать варианты"
+                onClick={() => setSuggestions([])}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+            <ul className="today-suggestion-list">
+              {suggestions.map((suggestion) => (
+                <li className="today-suggestion" key={suggestion.id}>
+                  <span className="today-suggestion-type">
+                    {SUGGESTION_LABELS[suggestion.type]}
+                  </span>
+                  <h3>{suggestion.title}</h3>
+                  {suggestion.hypothesis && (
+                    <p className="today-suggestion-hypothesis">{suggestion.hypothesis}</p>
+                  )}
+                  {suggestion.experiment && (
+                    <p className="today-suggestion-experiment">
+                      <span>Как проверить.</span> {suggestion.experiment}
+                    </p>
+                  )}
+                  {suggestion.basis && (
+                    <p className="today-suggestion-basis">{suggestion.basis}</p>
+                  )}
+                  <div className="today-suggestion-actions">
+                    {suggestion.type === 'link' && suggestion.card_id ? (
+                      <button
+                        className="btn btn-outline"
+                        type="button"
+                        onClick={() => onOpenBoard(suggestion.card_id)}
+                      >
+                        Открыть карточку <ArrowRight size={15} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <button
+                        className="btn btn-outline"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void createFromSuggestion(suggestion)}
+                      >
+                        <Plus size={15} aria-hidden="true" /> Создать карточку
+                      </button>
+                    )}
+                    <button
+                      className="btn btn-quiet"
+                      type="button"
+                      onClick={() =>
+                        setSuggestions((current) =>
+                          current.filter((entry) => entry.id !== suggestion.id),
+                        )
+                      }
+                    >
+                      Не сейчас
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="today-suggestions-foot">
+              <CornerDownLeft size={13} aria-hidden="true" />
+              {createdCard
+                ? 'Карточка создана: откройте Board, чтобы дополнить её.'
+                : 'Варианты — это предложения, а не выводы о вас.'}
+            </p>
+          </div>
+        )}
+
+        {createdCard && suggestions.length === 0 && (
+          <div className="today-created">
+            <p>
+              Карточка «{createdCard.title}» создана.
+            </p>
+            <button className="btn btn-quiet" type="button" onClick={() => onOpenBoard(createdCard.id)}>
+              Открыть на Board <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </section>
 
       {error && (
         <p className="inline-alert" role="alert">

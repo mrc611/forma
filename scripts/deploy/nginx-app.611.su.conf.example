@@ -1,0 +1,66 @@
+# app.611.su — кабинет Forma.
+#
+# Web root тот же, что у 611.su: SPA один, хост решает, что показать.
+# Положить рядом с конфигом 611.su, слинковать в sites-enabled, затем
+#   nginx -t && systemctl reload nginx
+# и выпустить сертификат:
+#   certbot --nginx -d app.611.su
+# (или wildcard *.611.su, если DNS-01 уже настроен).
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name app.611.su;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/fastuser/data/www/611.su;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name app.611.su;
+
+    ssl_certificate     /etc/letsencrypt/live/app.611.su/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/app.611.su/privkey.pem;
+
+    root /var/www/fastuser/data/www/611.su;
+    index index.html;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    # API, вход и health-check — тот же процесс, что обслуживает 611.su.
+    # Host пробрасывается как есть: app.611.su должен быть в HD_ALLOWED_HOSTS.
+    location ~ ^/(api|auth)/ {
+        proxy_pass http://127.0.0.1:8001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+
+    location = /healthz {
+        proxy_pass http://127.0.0.1:8001;
+        proxy_set_header Host $host;
+    }
+
+    # History API без хеша: глубокие ссылки кабинета открываются напрямую.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ~* \.(?:js|css|woff2?|png|jpg|jpeg|svg|webp|ico|json|webmanifest)$ {
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800";
+        try_files $uri =404;
+    }
+}

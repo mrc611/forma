@@ -462,6 +462,25 @@ export type BoardItemInput = {
 
 export type BoardItemPatch = Partial<BoardItemInput>
 
+export type LifecycleSuggestionType = 'hypothesis' | 'experiment' | 'observation' | 'link'
+
+export type LifecycleSuggestion = {
+  id: string
+  type: LifecycleSuggestionType
+  title: string
+  hypothesis: string
+  experiment: string
+  basis: string
+  direction: BoardDirection
+  card_id: string
+  card_title: string
+}
+
+export type LifecycleSuggestions = {
+  engine: 'ai' | 'rules'
+  suggestions: LifecycleSuggestion[]
+}
+
 export type BoardItem = BoardItemInput & {
   id: string
   created_at: string

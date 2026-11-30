@@ -201,6 +201,7 @@ chart = calculate_chart(birth, ephemeris)
 | `HD_AUTH_DB_PATH` | файл аккаунтов и сессий (`./data/auth.sqlite3`) |
 | `HD_SESSION_DAYS` | срок cookie-сессии, 1–90 дней |
 | `HD_PUBLIC_ORIGIN` | публичный origin фронтенда для OAuth-callback и ссылок-приглашений |
+| `HD_COOKIE_DOMAIN` | домен cookie-сессии, в production `.611.su`, чтобы вход был общим для лендинга и `app.611.su`; пусто — cookie только для своего хоста |
 | `HD_STAFF_IDENTIFIERS` | email/телефон суперпользователей с доступом к `/staff`; по умолчанию `markazhusin@gmail.com` |
 | `HD_SMTP_HOST` / `HD_SMTP_PORT` / `HD_SMTP_USER` / `HD_SMTP_PASSWORD` / `HD_SMTP_FROM` | SMTP для писем активации и приглашений Free Unlimited; отправитель по умолчанию `noreply@611.su`, порт `587` (STARTTLS). Без `HD_SMTP_HOST` ссылка выдаётся вручную |
 | `HD_SMTP_ENV_FILE` | путь к файлу с теми же `HD_SMTP_*` на случай, когда systemd env недоступен; по умолчанию `/var/www/fastuser/data/forma/private/smtp.env` |
@@ -286,9 +287,38 @@ PDF собирается на сервере ReportLab с локальным Dej
 Фронтенд: History API без хеша — `/`, `/portraits`, `/kabinet`, `/vhod`, `/payment`;
 старые ссылки `#/result` и `/result` канонически переводятся на `/portraits`. Nginx должен
 отдавать `index.html` на любой неизвестный путь, чтобы глубокие ссылки открывались напрямую.
+
 Экран портрета показывает схемы натальной карты и bodygraph как SVG, а раздел «Как посчитано»
 есть в каждой системе. На мобильном — нижняя панель разделов, шторка
 входа со свайпом вниз и горизонтальные разделы результата со scroll-snap.
+
+## Кабинет на app.611.su
+
+Кабинет живёт на `app.611.su`, лендинг — на `611.su`. Бандл один, режим выбирает хост
+(`frontend/src/hosts.ts`). Авторизованного человека лендинг сразу отправляет в кабинет, а
+выбранный тариф переезжает в адресе `?plan=` — хранилище браузера у доменов своё. Кабинет без
+сессии уводит на лендинг; внутри кабинета лендинговых ссылок нет: верхнее меню, футер и
+CTA «Собрать портрет» скрыты, заказ нового разбора открывает раздел «Портрет», а бренд
+ведёт в «Сегодня». Установленное PWA остаётся на своём домене и показывает кабинет на
+месте; новая установка с `app.611.su` сразу открывает кабинет.
+
+Сессия общая для домена: с `HD_COOKIE_DOMAIN=.611.su` cookie ставится сразу на `611.su` и
+`app.611.su`. Без переменной cookie остаётся host-only: вход придётся повторять на каждом
+хосте, а SPA не зацикливает переходы — оставляет форму входа в кабинете. Локально
+(`localhost`, `app.localhost`) переходы между доменами выключены.
+
+Серверная часть вне репозитория, по шагам:
+
+1. DNS: `A`-запись `app` → IP сервера (или `CNAME` на `611.su`).
+2. vhost `app.611.su` с тем же web root `/var/www/fastuser/data/www/611.su`, `try_files … /index.html`
+   и проксированием `/api`, `/auth`, `/healthz` на `127.0.0.1:8001` с `Host $host`.
+   Пример — `scripts/deploy/nginx-app.611.su.conf.example`.
+3. TLS для `app.611.su`: `certbot --nginx -d app.611.su` или wildcard `*.611.su`.
+4. В окружении `forma-api.service`: `HD_COOKIE_DOMAIN=.611.su` и
+   `HD_ALLOWED_HOSTS=611.su,www.611.su,app.611.su`, затем `systemctl restart forma-api`.
+
+`HD_PUBLIC_ORIGIN` остаётся `https://611.su`: OAuth-callback Яндекса и ссылки активации
+приходят на лендинг, а оттуда SPA уже уводит в кабинет.
 
 ## Автодеплой
 
