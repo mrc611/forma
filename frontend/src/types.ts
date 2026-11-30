@@ -416,7 +416,7 @@ export type BoardKind =
   | 'hypothesis'
   | 'habit'
 export type BoardStatus = 'new' | 'in_progress' | 'done'
-export type BoardSource = 'portrait' | 'ai' | 'tarot' | 'manual'
+export type BoardSource = 'portrait' | 'ai' | 'tarot' | 'explore' | 'manual'
 export type BoardDirection =
   | ''
   | 'self'
@@ -454,6 +454,7 @@ export type BoardItemInput = {
   direction: BoardDirection
   evidence: BoardEvidence
   outcome: BoardOutcome
+  outcome_at: string
   due_on: string
   checkins: string[]
   checkin_log: BoardCheckin[]

@@ -5,8 +5,10 @@ import {
   buildChildIndex,
   buildWeeklyReview,
   cardStateLabel,
+  conclusionPatch,
   formatDay,
   normalizeItems,
+  openLifecycleCard,
   OUTCOMES,
   outcomeLabel,
   todayISO,
@@ -36,19 +38,6 @@ function addDays(iso: string, days: number): string {
   return todayISO(date)
 }
 
-function activeCard(items: BoardItem[]): BoardItem | null {
-  const open = items
-    .filter((item) => item.outcome === '' && item.status !== 'done')
-    .filter((item) => item.kind !== 'result' && item.kind !== 'counter')
-    .sort((left, right) => {
-      if (left.due_on && right.due_on) return left.due_on.localeCompare(right.due_on)
-      if (left.due_on) return -1
-      if (right.due_on) return 1
-      return right.updated_at.localeCompare(left.updated_at)
-    })
-  return open[0] ?? null
-}
-
 export function TodayScreen({
   active,
   refreshKey = 0,
@@ -56,6 +45,7 @@ export function TodayScreen({
   onOpenBoard,
   onOpenPicture,
   onOpenPortrait,
+  onCreateHypothesis,
 }: {
   active: boolean
   refreshKey?: number
@@ -63,6 +53,7 @@ export function TodayScreen({
   onOpenBoard: (id?: string) => void
   onOpenPicture: () => void
   onOpenPortrait: () => void
+  onCreateHypothesis: () => void
 }) {
   const [items, setItems] = useState<BoardItem[]>([])
   const [loaded, setLoaded] = useState(false)
@@ -72,6 +63,7 @@ export function TodayScreen({
   const [experimentOpen, setExperimentOpen] = useState(false)
   const [experimentTitle, setExperimentTitle] = useState('')
   const [experimentDue, setExperimentDue] = useState('')
+  const [noteDraft, setNoteDraft] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -97,7 +89,22 @@ export function TodayScreen({
   const childIndex = useMemo(() => buildChildIndex(items), [items])
   const review = useMemo(() => buildWeeklyReview(items), [items])
   const today = todayISO()
-  const card = useMemo(() => activeCard(items), [items])
+  const card = useMemo(() => openLifecycleCard(items), [items])
+  const experiments = card
+    ? (childIndex.get(card.id) ?? []).filter((item) => item.kind === 'experiment')
+    : []
+  const experiment = experiments[0] ?? null
+  // Marks belong to the experiment step when it exists, so the whole chain
+  // keeps one place where practice is recorded.
+  const checkinCard = experiment ?? card
+  const todayCheckin = checkinCard?.checkin_log.find((entry) => entry.date === today) ?? null
+  const history = checkinCard
+    ? [...checkinCard.checkin_log].sort((left, right) => right.date.localeCompare(left.date))
+    : []
+
+  useEffect(() => {
+    setNoteDraft(todayCheckin?.note ?? '')
+  }, [todayCheckin?.date, todayCheckin?.note])
 
   useEffect(() => {
     if (!card) return
@@ -112,19 +119,19 @@ export function TodayScreen({
     return padNumber(ordered.findIndex((item) => item.id === card.id) + 1)
   }, [items, card])
 
-  const patchCard = useCallback(
-    async (id: string, patch: BoardItemPatch) => {
+  const patchCards = useCallback(
+    async (updates: Array<{ id: string; patch: BoardItemPatch }>) => {
       setBusy(true)
       const previous = items
+      const touchedAt = new Date().toISOString()
       setItems((current) =>
-        current.map((item) =>
-          item.id === id
-            ? { ...item, ...patch, updated_at: new Date().toISOString() }
-            : item,
-        ),
+        current.map((item) => {
+          const update = updates.find((entry) => entry.id === item.id)
+          return update ? { ...item, ...update.patch, updated_at: touchedAt } : item
+        }),
       )
       try {
-        await updateBoardItem(id, patch)
+        await Promise.all(updates.map((update) => updateBoardItem(update.id, update.patch)))
         setError('')
       } catch (cause) {
         setItems(previous)
@@ -137,19 +144,38 @@ export function TodayScreen({
   )
 
   const react = (reaction: BoardCheckinReaction) => {
-    if (!card || busy) return
+    if (!checkinCard || busy) return
     haptic('light')
-    const log = card.checkin_log.filter((entry) => entry.date !== today)
-    log.push({ date: today, reaction, note: '' })
+    const log = checkinCard.checkin_log.filter((entry) => entry.date !== today)
+    log.push({ date: today, reaction, note: todayCheckin?.note ?? '' })
     log.sort((left, right) => left.date.localeCompare(right.date))
-    const checkins = Array.from(new Set([...card.checkins, today])).sort()
-    void patchCard(card.id, { checkin_log: log, checkins })
+    const checkins = Array.from(new Set([...checkinCard.checkins, today])).sort()
+    void patchCards([{ id: checkinCard.id, patch: { checkin_log: log, checkins } }])
+  }
+
+  const saveNote = () => {
+    if (!checkinCard || !todayCheckin || busy) return
+    const note = noteDraft.trim().slice(0, 400)
+    if (note === todayCheckin.note) return
+    const log = checkinCard.checkin_log.map((entry) =>
+      entry.date === today ? { ...entry, note } : entry,
+    )
+    void patchCards([{ id: checkinCard.id, patch: { checkin_log: log } }])
   }
 
   const conclude = (outcome: BoardOutcome) => {
     if (!card || busy) return
     haptic('medium')
-    void patchCard(card.id, { outcome, status: outcome ? 'done' : 'in_progress' })
+    const updates: Array<{ id: string; patch: BoardItemPatch }> = [
+      { id: card.id, patch: conclusionPatch(outcome) },
+    ]
+    if (experiment) {
+      updates.push({
+        id: experiment.id,
+        patch: { status: outcome ? 'done' : 'in_progress' },
+      })
+    }
+    void patchCards(updates)
   }
 
   const addExperiment = async (event: FormEvent) => {
@@ -173,6 +199,7 @@ export function TodayScreen({
         direction: card.direction,
         evidence: 'practice',
         outcome: '',
+        outcome_at: '',
         due_on: experimentDue,
         checkins: [],
         checkin_log: [],
@@ -195,11 +222,6 @@ export function TodayScreen({
       setBusy(false)
     }
   }
-
-  const experiments = card ? (childIndex.get(card.id) ?? []).filter((item) => item.kind === 'experiment') : []
-  const experiment = experiments[0] ?? null
-  const todayCheckin = card?.checkin_log.find((entry) => entry.date === today) ?? null
-  const history = card ? [...card.checkin_log].sort((a, b) => b.date.localeCompare(a.date)) : []
 
   const dateLabel = new Intl.DateTimeFormat('ru-RU', {
     weekday: 'long',
@@ -258,7 +280,7 @@ export function TodayScreen({
             {portraitLabel ? ` Портрет «${portraitLabel}» уже готов — возьмите из него одну тему.` : ''}
           </p>
           <div className="today-empty-actions">
-            <button className="btn btn-primary" type="button" onClick={() => onOpenBoard()}>
+            <button className="btn btn-primary" type="button" onClick={onCreateHypothesis}>
               Создать гипотезу <ArrowRight size={16} aria-hidden="true" />
             </button>
             {!portraitLabel && (
@@ -294,7 +316,9 @@ export function TodayScreen({
               <p>
                 {card.kind === 'hypothesis'
                   ? 'Возможное наблюдение, которое можно подтвердить или опровергнуть собственным опытом.'
-                  : 'Наблюдение, с которого начинается проверка. При желании переформулируйте его в гипотезу на Board.'}
+                  : card.kind === 'experiment' || card.kind === 'habit'
+                    ? 'Практическая проверка: что вы делаете и что замечаете по ходу.'
+                    : 'Наблюдение, с которого начинается проверка. При желании переформулируйте его в гипотезу на Board.'}
               </p>
             </section>
 
@@ -308,6 +332,7 @@ export function TodayScreen({
                     {experiment.checkin_log.length
                       ? ` · ${experiment.checkin_log.length} отм.`
                       : ' · отметок пока нет'}
+                    {experiment.status === 'done' ? ' · шаг завершён' : ''}
                   </p>
                 </div>
               ) : experimentOpen ? (
@@ -374,9 +399,29 @@ export function TodayScreen({
                 ))}
               </div>
               {todayCheckin && (
-                <p className="today-checkin-note">
-                  Отмечено сегодня: {REACTIONS.find((entry) => entry.id === todayCheckin.reaction)?.label.toLowerCase()}.
-                </p>
+                <>
+                  <p className="today-checkin-note">
+                    Отмечено сегодня: {REACTIONS.find((entry) => entry.id === todayCheckin.reaction)?.label.toLowerCase()}.
+                  </p>
+                  <label className="field-group today-note-field">
+                    <span className="field-label">Заметка к отметке</span>
+                    <span className="input-wrap">
+                      <input
+                        value={noteDraft}
+                        maxLength={400}
+                        placeholder="Что именно заметили"
+                        onChange={(event) => setNoteDraft(event.target.value)}
+                        onBlur={saveNote}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            saveNote()
+                          }
+                        }}
+                      />
+                    </span>
+                  </label>
+                </>
               )}
             </section>
 

@@ -670,6 +670,7 @@ export function TarotTool({
         direction: '',
         evidence: 'explore',
         outcome: '',
+        outcome_at: '',
         due_on: '',
         checkins: [],
         checkin_log: [],

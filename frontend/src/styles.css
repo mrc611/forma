@@ -5560,6 +5560,10 @@ body.picker-open {
 }
 
 @media (max-width: 1199px) {
+  .app-shell:has(.kabinet) .tabbar {
+    display: none;
+  }
+
   .kabinet-sidebar {
     position: fixed;
     top: auto;
@@ -5578,70 +5582,6 @@ body.picker-open {
     order: 0;
   }
 
-  .kabinet {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom));
-  }
-
-  .kabinet-sidebar-list {
-    grid-template-columns: repeat(8, 1fr);
-    gap: 4px;
-  }
-
-  .kabinet-sidebar-item {
-    justify-content: center;
-    padding: 10px 8px;
-    font-size: 13px;
-  }
-
-  .kabinet-sidebar-label {
-    display: none;
-  }
-}
-
-@media (max-width: 899px) {
-  .app-shell:has(.kabinet) .tabbar {
-    display: none;
-  }
-
-  .kabinet-sidebar {
-    position: fixed;
-    top: auto;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: auto;
-    z-index: 40;
-    margin: 0;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    background: var(--paper-raised);
-    border-top: var(--border);
-    box-shadow: 0 -6px 18px rgba(1, 50, 48, 0.08);
-  }
-
-  .kabinet {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom));
-  }
-
-  .kabinet-sidebar-list {
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    gap: 4px;
-  }
-  
-  .kabinet-sidebar-item {
-    justify-content: center;
-    padding: 10px 8px;
-    font-size: 13px;
-  }
-  
-  .kabinet-sidebar-label {
-    display: none;
-  }
-  
-  .kabinet-sidebar-icon {
-    width: 20px;
-    height: 20px;
-  }
 }
 
 .kabinet-sidebar-list {
@@ -5704,6 +5644,48 @@ body.picker-open {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.kabinet-sidebar-label--short {
+  display: none;
+}
+
+@media (max-width: 1199px) {
+  .kabinet-sidebar-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 2px;
+    border: none;
+    background: transparent;
+  }
+
+  .kabinet-sidebar-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 6px 4px;
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .kabinet-sidebar-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .kabinet-sidebar-label {
+    display: none;
+  }
+
+  .kabinet-sidebar-label--short {
+    display: block;
+    flex: none;
+    width: 100%;
+    font-size: 10.5px;
+    line-height: 1.15;
+    text-align: center;
+  }
 }
 
 .kabinet-section {
@@ -8453,8 +8435,10 @@ body.picker-open {
 
 /* ---------- Cabinet, one form ---------- */
 
-.kabinet {
-  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 36px);
+@media (max-width: 1199px) {
+  .kabinet {
+    padding-bottom: calc(124px + env(safe-area-inset-bottom));
+  }
 }
 
 .kabinet-head {
@@ -11990,6 +11974,26 @@ body.picker-open {
 .explore-source .btn-primary {
   background: var(--paper);
   color: var(--pine);
+}
+
+.explore-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.explore-source .btn-outline {
+  border-color: color-mix(in srgb, var(--paper) 45%, transparent);
+  color: var(--paper);
+}
+
+.today-note-field {
+  margin-top: 12px;
+}
+
+.bw-step-note {
+  margin: 8px 0 0;
+  font-size: 12.5px;
 }
 
 .bw-state-filter {

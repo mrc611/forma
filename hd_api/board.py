@@ -34,6 +34,7 @@ EDITABLE_FIELDS = frozenset(
         "direction",
         "evidence",
         "outcome",
+        "outcome_at",
         "due_on",
         "checkins",
         "checkin_log",

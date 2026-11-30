@@ -5,6 +5,7 @@ import {
   buildDynamics,
   buildPatterns,
   cardStateLabel,
+  checkinCount,
   formatDay,
   normalizeItems,
   outcomeLabel,
@@ -58,11 +59,17 @@ export function PictureScreen({
     () =>
       items
         .filter((item) => item.outcome !== '')
-        .sort((left, right) => right.updated_at.localeCompare(left.updated_at)),
+        .sort((left, right) =>
+          (right.outcome_at || right.updated_at).localeCompare(
+            left.outcome_at || left.updated_at,
+          ),
+        ),
     [items],
   )
-  const observations = items.filter((item) => item.kind === 'thought').length
-  const checkinTotal = items.reduce((total, item) => total + item.checkin_log.length, 0)
+  const observations = items.filter(
+    (item) => item.kind === 'thought' || item.checkin_log.length > 0,
+  ).length
+  const checkinTotal = items.reduce((total, item) => total + checkinCount(item), 0)
   const activeDirections = dynamics.directions.filter((direction) => direction.items > 0)
 
   return (
@@ -138,7 +145,9 @@ export function PictureScreen({
                     {outcomeLabel(item.outcome)}
                   </span>
                   <span className="picture-state">{cardStateLabel(item)}</span>
-                  <time dateTime={item.updated_at}>{formatDay(item.updated_at)}</time>
+                  <time dateTime={item.outcome_at || item.updated_at}>
+                    {formatDay(item.outcome_at || item.updated_at)}
+                  </time>
                 </div>
                 <strong>{item.title}</strong>
                 {(item.note || item.quote) && <p>{item.note || item.quote}</p>}

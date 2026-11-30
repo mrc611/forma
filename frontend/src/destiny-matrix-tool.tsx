@@ -120,7 +120,13 @@ export function DestinyMatrixTool({ initialDate = '' }: { initialDate?: string }
       </details>
 
       {reading && (
-        <div className="destiny-result" key={reading.date} aria-live="polite">
+        <div
+          className="destiny-result"
+          key={reading.date}
+          aria-live="polite"
+          data-board-source="explore"
+          data-board-section="Матрица судьбы"
+        >
           <p className="destiny-result-lead">
             Три аркана как три вопроса к себе. Посмотрите, какой из них откликается сейчас, а какой — нет.
           </p>

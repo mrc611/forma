@@ -20,6 +20,7 @@ import {
   buildWeeklyReview,
   CARD_STATES,
   cardState,
+  conclusionPatch,
   DEAL_KINDS,
   dealRoots,
   DIRECTIONS,
@@ -50,6 +51,7 @@ import type {
   BoardItemInput,
   BoardItemPatch,
   BoardKind,
+  BoardOutcome,
   BoardSelectionMeta,
 } from './types'
 
@@ -508,6 +510,17 @@ function NodeCard({
   const isDone = item.status === 'done'
   const linkedToPortrait = item.source === 'portrait' || item.source === 'ai'
 
+  // One conclusion closes the card itself and its experiment step, so the
+  // hypothesis never stays "in work" with a finished experiment inside.
+  const applyOutcome = (next: BoardOutcome) => {
+    haptic(item.outcome === next ? 'light' : 'medium')
+    const patch = conclusionPatch(next)
+    onPatch(item.id, patch)
+    for (const child of children) {
+      if (child.kind === 'experiment') onPatch(child.id, { status: patch.status })
+    }
+  }
+
   const nested = (entry: BoardItem) => (
     <NodeCard
       key={entry.id}
@@ -710,19 +723,31 @@ function NodeCard({
                   data-outcome={outcome.id}
                   className={item.outcome === outcome.id ? 'is-active' : ''}
                   aria-pressed={item.outcome === outcome.id}
-                  onClick={() => {
-                    haptic(item.outcome === outcome.id ? 'light' : 'medium')
-                    onPatch(item.id, {
-                      outcome: item.outcome === outcome.id ? '' : outcome.id,
-                    })
-                  }}
+                  onClick={() => applyOutcome(item.outcome === outcome.id ? '' : outcome.id)}
                 >
                   {outcome.label}
                 </button>
               ))}
             </div>
+            {item.outcome && (
+              <button
+                type="button"
+                className="bw-link"
+                onClick={() => applyOutcome('')}
+              >
+                Вернуть в работу
+              </button>
+            )}
           </div>
         </section>
+      )}
+
+      {item.kind === 'experiment' && (
+        <p className="bw-muted bw-step-note">
+          {item.status === 'done'
+            ? 'Шаг завершён вместе с выводом.'
+            : 'Шаг закроется вместе с выводом гипотезы.'}
+        </p>
       )}
 
       {item.kind === 'experiment' && (
@@ -778,6 +803,7 @@ function NodeCard({
 export interface BoardScreenHandle {
   saveFromSelection(text: string, meta: BoardSelectionMeta, kind?: BoardKind): Promise<void>
   focusCard(id: string): void
+  startNew(kind: BoardKind): void
 }
 
 export const BoardScreen = forwardRef<
@@ -918,6 +944,7 @@ export const BoardScreen = forwardRef<
       direction: draft.direction,
       evidence: draft.evidence,
       outcome: '',
+      outcome_at: '',
       due_on: draft.due_on,
       checkins: [],
       checkin_log: [],
@@ -955,6 +982,7 @@ export const BoardScreen = forwardRef<
       direction: draft.direction,
       evidence: draft.evidence,
       outcome: '',
+      outcome_at: '',
       due_on: '',
       checkins: [],
       checkin_log: [],
@@ -1021,6 +1049,11 @@ export const BoardScreen = forwardRef<
     focusCard(id: string) {
       jumpToItem(id)
     },
+    startNew(kind: BoardKind) {
+      setView('all')
+      setActiveDirection('')
+      openComposer(kind)
+    },
     async saveFromSelection(text, meta, kind = 'thought') {
       if (!loaded) await load()
       const clean = text.replace(/\s+/g, ' ').trim()
@@ -1039,9 +1072,10 @@ export const BoardScreen = forwardRef<
         direction: '',
         evidence: 'explore',
         outcome: '',
+        outcome_at: '',
         due_on: '',
         checkins: [],
-      checkin_log: [],
+        checkin_log: [],
       })
       if (created) {
         setView(kind === 'hypothesis' ? 'hypotheses' : 'all')

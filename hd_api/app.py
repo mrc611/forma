@@ -191,6 +191,23 @@ def _normalize_counter_start(value: object) -> object:
     return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
+def _normalize_outcome_at(value: object) -> object:
+    """Timestamp of the personal conclusion, canonical UTC ISO."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("outcome_at must be an ISO 8601 timestamp")
+    if not value:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("outcome_at must be an ISO 8601 timestamp") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
 def _normalize_due_on(value: object) -> object:
     """Keep the self-imposed deadline as a plain calendar date."""
     if value is None:
@@ -272,7 +289,7 @@ class BoardItemRequest(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     note: str = Field(default="", max_length=2000)
     status: Literal["new", "in_progress", "done"] = "new"
-    source: Literal["portrait", "ai", "tarot", "manual"] = "manual"
+    source: Literal["portrait", "ai", "tarot", "explore", "manual"] = "manual"
     source_section: str = Field(default="", max_length=120)
     quote: str = Field(default="", max_length=2000)
     position: BoardPosition
@@ -281,6 +298,7 @@ class BoardItemRequest(BaseModel):
     direction: BoardDirection = ""
     evidence: BoardEvidence = "experience"
     outcome: BoardOutcome = ""
+    outcome_at: str = Field(default="", max_length=64)
     due_on: str = Field(default="", max_length=10)
     checkins: list[str] = Field(default_factory=list, max_length=400)
     checkin_log: list[BoardCheckin] = Field(default_factory=list, max_length=400)
@@ -300,6 +318,11 @@ class BoardItemRequest(BaseModel):
     def parse_checkins(cls, value: object) -> object:
         return _normalize_checkins(value)
 
+    @field_validator("outcome_at", mode="before")
+    @classmethod
+    def parse_outcome_at(cls, value: object) -> object:
+        return _normalize_outcome_at(value)
+
     @field_validator("checkin_log", mode="before")
     @classmethod
     def parse_checkin_log(cls, value: object) -> object:
@@ -313,7 +336,7 @@ class BoardItemPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=160)
     note: str | None = Field(default=None, max_length=2000)
     status: Literal["new", "in_progress", "done"] | None = None
-    source: Literal["portrait", "ai", "tarot", "manual"] | None = None
+    source: Literal["portrait", "ai", "tarot", "explore", "manual"] | None = None
     source_section: str | None = Field(default=None, max_length=120)
     quote: str | None = Field(default=None, max_length=2000)
     position: BoardPosition | None = None
@@ -322,6 +345,7 @@ class BoardItemPatch(BaseModel):
     direction: BoardDirection | None = None
     evidence: BoardEvidence | None = None
     outcome: BoardOutcome | None = None
+    outcome_at: str | None = Field(default=None, max_length=64)
     due_on: str | None = Field(default=None, max_length=10)
     checkins: list[str] | None = Field(default=None, max_length=400)
     checkin_log: list[BoardCheckin] | None = Field(default=None, max_length=400)
@@ -340,6 +364,11 @@ class BoardItemPatch(BaseModel):
     @classmethod
     def parse_checkins(cls, value: object) -> object:
         return _normalize_checkins(value)
+
+    @field_validator("outcome_at", mode="before")
+    @classmethod
+    def parse_outcome_at(cls, value: object) -> object:
+        return _normalize_outcome_at(value)
 
     @field_validator("checkin_log", mode="before")
     @classmethod

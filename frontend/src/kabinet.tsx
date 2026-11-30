@@ -51,14 +51,14 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 const SIDEBAR_ITEMS = [
-  { id: 'today', label: 'Сегодня', title: 'Сегодня', lede: 'Одна актуальная карточка и ближайшее действие.', icon: Sun },
-  { id: 'picture', label: 'Моя картина', title: 'Моя картина', lede: 'Накопленные наблюдения, выводы и личные закономерности.', icon: BookOpen },
-  { id: 'explore', label: 'Explore', title: 'Explore', lede: 'Портрет и дополнительные языки исследования — источник первых гипотез.', icon: Compass },
-  { id: 'board', label: 'Board', title: 'Все карточки', lede: 'Состояния, направления, фильтры и собственные исследования.', icon: LayoutGrid },
-  { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
-  { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
-  { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Пароль и ключи доступа: управляйте способами входа в аккаунт.', icon: KeyRound },
-  { id: 'settings', label: 'Настройки', title: 'Настройки', lede: 'Настройки уведомлений, темы, языка и экспорта данных.', icon: Settings },
+  { id: 'today', label: 'Сегодня', short: 'Сегодня', title: 'Сегодня', lede: 'Одна актуальная карточка и ближайшее действие.', icon: Sun },
+  { id: 'picture', label: 'Моя картина', short: 'Картина', title: 'Моя картина', lede: 'Накопленные наблюдения, выводы и личные закономерности.', icon: BookOpen },
+  { id: 'explore', label: 'Explore', short: 'Explore', title: 'Explore', lede: 'Портрет и дополнительные языки исследования — источник первых гипотез.', icon: Compass },
+  { id: 'board', label: 'Board', short: 'Board', title: 'Все карточки', lede: 'Состояния, направления, фильтры и собственные исследования.', icon: LayoutGrid },
+  { id: 'portrait', label: 'Портрет', short: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
+  { id: 'profile', label: 'Личные данные', short: 'Данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
+  { id: 'security', label: 'Безопасность', short: 'Ключи', title: 'Безопасность', lede: 'Пароль и ключи доступа: управляйте способами входа в аккаунт.', icon: KeyRound },
+  { id: 'settings', label: 'Настройки', short: 'Настройки', title: 'Настройки', lede: 'Экспорт данных и управление аккаунтом.', icon: Settings },
 ] as const
 
 export function Kabinet({
@@ -435,6 +435,10 @@ export function Kabinet({
       }}
       onOpenPicture={() => setActiveSidebar('picture')}
       onOpenPortrait={() => setActiveSidebar('portrait')}
+      onCreateHypothesis={() => {
+        setActiveSidebar('board')
+        window.setTimeout(() => boardRef.current?.startNew('hypothesis'), 80)
+      }}
     />
   )
 
@@ -544,11 +548,10 @@ export function Kabinet({
               )}
             </div>
           </div>
-          <PortraitDocument
+                      <PortraitDocument
             result={latest}
             portraitId={latestId}
             embedded
-            summaryOnly
             onUpgrade={startUpgrade}
             onChangePrimary={(primary) => void changePrimary(latest, primary)}
           />
@@ -611,13 +614,25 @@ export function Kabinet({
             или возьмите одну тему и сформулируйте гипотезу.
           </p>
         </div>
-        <button
-          className="btn btn-primary"
-          type="button"
-          onClick={() => setActiveSidebar('portrait')}
-        >
-          {latest ? 'Открыть портрет' : 'Собрать портрет'} <ArrowRight size={16} aria-hidden="true" />
-        </button>
+        <div className="explore-source-actions">
+          <button
+            className="btn btn-outline"
+            type="button"
+            onClick={() => {
+              setActiveSidebar('board')
+              window.setTimeout(() => boardRef.current?.startNew('hypothesis'), 80)
+            }}
+          >
+            Сформулировать гипотезу
+          </button>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => setActiveSidebar('portrait')}
+          >
+            {latest ? 'Открыть портрет' : 'Собрать портрет'} <ArrowRight size={16} aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <div className="section-head">
         <p>
@@ -1073,10 +1088,6 @@ export function Kabinet({
 
   const renderSettingsSection = () => (
     <section className="kabinet-section" id="kabinet-panel-settings" role="tabpanel" aria-labelledby="kabinet-tab-settings" hidden={activeSidebar !== 'settings'}>
-      <div className="empty-card">
-        <p>Раздел в разработке. Здесь будут настройки уведомлений, темы и языка.</p>
-      </div>
-
       <div className="settings-actions">
         <div className="settings-action">
           <div>
@@ -1142,6 +1153,9 @@ export function Kabinet({
                 >
                   <Icon className="kabinet-sidebar-icon" aria-hidden="true" size={22} />
                   <span className="kabinet-sidebar-label">{item.label}</span>
+                  <span className="kabinet-sidebar-label kabinet-sidebar-label--short">
+                    {item.short}
+                  </span>
                 </button>
               )
             })}

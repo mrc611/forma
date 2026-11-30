@@ -2,6 +2,7 @@ import type {
   BoardDirection,
   BoardEvidence,
   BoardItem,
+  BoardItemPatch,
   BoardKind,
   BoardOutcome,
 } from './types'
@@ -118,6 +119,7 @@ export function normalizeItem(item: BoardItem): BoardItem {
     direction: item.direction ?? '',
     evidence: item.evidence ?? legacyEvidence(item),
     outcome: item.outcome ?? '',
+    outcome_at: item.outcome_at ?? '',
     due_on: item.due_on ?? '',
     checkins: Array.isArray(item.checkins) ? item.checkins : [],
     checkin_log: Array.isArray(item.checkin_log) ? item.checkin_log : [],
@@ -157,6 +159,41 @@ export function cardState(item: BoardItem): CardState {
 
 export function cardStateLabel(item: BoardItem): string {
   return CARD_STATES.find((state) => state.id === cardState(item))?.label ?? 'Карточка'
+}
+
+/** One conclusion closes the card and its experiment step everywhere. */
+export function conclusionPatch(outcome: BoardOutcome): BoardItemPatch {
+  return {
+    outcome,
+    outcome_at: outcome ? new Date().toISOString() : '',
+    status: outcome ? 'done' : 'in_progress',
+  }
+}
+
+/** Notes and habit marks are both marks of practice. */
+export function checkinCount(item: BoardItem): number {
+  return item.checkin_log.length + item.checkins.length
+}
+
+/**
+ * The card of the day is a root card. An experiment nested into a hypothesis
+ * is a step of that card and never replaces it on «Сегодня».
+ */
+export function openLifecycleCard(items: BoardItem[]): BoardItem | null {
+  const open = items
+    .filter((item) => !item.parent_id)
+    .filter((item) => item.outcome === '' && item.status !== 'done')
+    .filter((item) => item.kind !== 'result' && item.kind !== 'counter')
+    .sort((left, right) => {
+      const leftStep = left.kind === 'experiment' || left.kind === 'habit' ? 1 : 0
+      const rightStep = right.kind === 'experiment' || right.kind === 'habit' ? 1 : 0
+      if (leftStep !== rightStep) return leftStep - rightStep
+      if (left.due_on && right.due_on) return left.due_on.localeCompare(right.due_on)
+      if (left.due_on) return -1
+      if (right.due_on) return 1
+      return right.updated_at.localeCompare(left.updated_at)
+    })
+  return open[0] ?? null
 }
 
 export function normalizeItems(items: BoardItem[]): BoardItem[] {
@@ -324,7 +361,7 @@ export function buildWeeklyReview(items: BoardItem[], now = new Date()): WeeklyR
   const confirmed = checked.filter((item) => item.outcome === 'confirmed')
   const partial = checked.filter((item) => item.outcome === 'partial')
   const rejected = checked.filter((item) => item.outcome === 'rejected')
-  const checkins = items
+  const habitCheckins = items
     .filter((item) => item.kind === 'habit')
     .reduce(
       (total, item) =>
@@ -335,6 +372,14 @@ export function buildWeeklyReview(items: BoardItem[], now = new Date()): WeeklyR
         }).length,
       0,
     )
+  const cardCheckins = items.reduce(
+    (total, item) =>
+      total +
+      item.checkin_log.filter((entry) => withinWeek(`${entry.date}T12:00:00`, start, end))
+        .length,
+    0,
+  )
+  const checkins = habitCheckins + cardCheckins
 
   const hasData =
     doneDeals.length + observations.length + checked.length + checkins > 0
@@ -372,6 +417,13 @@ export function buildWeeklyReview(items: BoardItem[], now = new Date()): WeeklyR
       'записи',
       'записей',
     )}.`
+  } else if (cardCheckins) {
+    observation = `Вы отметили ${cardCheckins} ${pluralRu(
+      cardCheckins,
+      'день',
+      'дня',
+      'дней',
+    )} — из этих отметок и складывается картина.`
   } else if (checkins) {
     observation = `Привычка отмечена ${checkins} ${pluralRu(
       checkins,
@@ -908,7 +960,11 @@ export function buildNextStep(items: BoardItem[], now = new Date()): NextStep {
   }
 
   const bareHypothesis = items.find(
-    (item) => item.kind === 'hypothesis' && !childCount.get(item.id),
+    (item) =>
+      item.kind === 'hypothesis' &&
+      item.outcome === '' &&
+      item.status !== 'done' &&
+      !childCount.get(item.id),
   )
   if (bareHypothesis) {
     return {
@@ -921,7 +977,10 @@ export function buildNextStep(items: BoardItem[], now = new Date()): NextStep {
   }
 
   const pendingOutcome = items
-    .filter((item) => item.kind === 'hypothesis' && item.outcome === '')
+    .filter(
+      (item) =>
+        item.kind === 'hypothesis' && item.outcome === '' && item.status !== 'done',
+    )
     .sort((left, right) => left.updated_at.localeCompare(right.updated_at))[0]
   if (pendingOutcome && daysSince(pendingOutcome.updated_at, now) >= 7) {
     const days = daysSince(pendingOutcome.updated_at, now)

@@ -8,7 +8,7 @@ type SelectionState = BoardSelectionMeta & {
   top: number
 }
 
-const SOURCES: BoardSource[] = ['portrait', 'ai', 'tarot']
+const SOURCES: BoardSource[] = ['portrait', 'ai', 'tarot', 'explore']
 
 export function SelectionMenu({
   onSave,
