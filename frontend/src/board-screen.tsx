@@ -16,10 +16,10 @@ import {
   buildChildIndex,
   buildDynamics,
   buildLineage,
-  buildNextStep,
-  buildPatterns,
   buildSkillMap,
   buildWeeklyReview,
+  CARD_STATES,
+  cardState,
   DEAL_KINDS,
   dealRoots,
   DIRECTIONS,
@@ -36,14 +36,13 @@ import {
   normalizeItems,
   OUTCOMES,
   outcomeLabel,
-  PICTURE_KINDS,
+  type CardState,
   type SkillNode,
   pluralRu,
   resolveDirections,
   rootItems,
   todayISO,
 } from './board-model'
-import type { NextStep } from './board-model'
 import type {
   BoardDirection,
   BoardEvidence,
@@ -55,21 +54,21 @@ import type {
 } from './types'
 
 const VIEWS = [
-  { id: 'picture', label: 'Моя картина' },
-  { id: 'directions', label: 'Направления' },
+  { id: 'all', label: 'Все карточки' },
   { id: 'hypotheses', label: 'Гипотезы' },
   { id: 'deals', label: 'Дела' },
-  { id: 'dynamics', label: 'Моя динамика' },
+  { id: 'directions', label: 'Направления' },
+  { id: 'dynamics', label: 'Динамика' },
 ] as const
 
 type ViewId = (typeof VIEWS)[number]['id']
 
 const LOOP = [
-  { step: '01', label: 'Explore', note: 'исходная модель' },
-  { step: '02', label: 'Board', note: 'наблюдения и гипотезы' },
-  { step: '03', label: 'Action', note: 'эксперименты в жизни' },
-  { step: '04', label: 'Connections', note: 'обратная связь' },
-  { step: '05', label: 'Growth', note: 'обновлённая картина' },
+  { step: '01', label: 'Explore', note: 'портрет и первые гипотезы' },
+  { step: '02', label: 'Сегодня', note: 'одна карточка' },
+  { step: '03', label: 'Карточка', note: 'эксперимент и отметки' },
+  { step: '04', label: 'Вывод', note: 'собственное заключение' },
+  { step: '05', label: 'Моя картина', note: 'накопленный опыт' },
 ]
 
 const DEFAULT_TITLES: Record<BoardKind, string> = {
@@ -778,6 +777,7 @@ function NodeCard({
 
 export interface BoardScreenHandle {
   saveFromSelection(text: string, meta: BoardSelectionMeta, kind?: BoardKind): Promise<void>
+  focusCard(id: string): void
 }
 
 export const BoardScreen = forwardRef<
@@ -794,7 +794,8 @@ export const BoardScreen = forwardRef<
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [view, setView] = useState<ViewId>('picture')
+  const [view, setView] = useState<ViewId>('all')
+  const [stateFilter, setStateFilter] = useState<CardState | ''>('')
   const [directionFilter, setDirectionFilter] = useState<BoardDirection>('')
   const [activeDirection, setActiveDirection] = useState<BoardDirection>('')
   const [dealFilter, setDealFilter] = useState<'all' | 'open' | 'done'>('open')
@@ -839,8 +840,6 @@ export const BoardScreen = forwardRef<
   const review = useMemo(() => buildWeeklyReview(items), [items])
   const skillMap = useMemo(() => buildSkillMap(items), [items])
   const lineage = useMemo(() => buildLineage(items), [items])
-  const patterns = useMemo(() => buildPatterns(items), [items])
-  const nextStep = useMemo(() => buildNextStep(items), [items])
 
   const patchMany = useCallback(
     (updates: Array<{ id: string; patch: BoardItemPatch }>) => {
@@ -921,6 +920,7 @@ export const BoardScreen = forwardRef<
       outcome: '',
       due_on: draft.due_on,
       checkins: [],
+      checkin_log: [],
     }
     const created = await create(input)
     setComposerBusy(false)
@@ -957,6 +957,7 @@ export const BoardScreen = forwardRef<
       outcome: '',
       due_on: '',
       checkins: [],
+      checkin_log: [],
     })
   }
 
@@ -978,7 +979,7 @@ export const BoardScreen = forwardRef<
         setDirectionFilter('')
         setView('deals')
       } else {
-        setView('picture')
+        setView('all')
       }
       setFocusId(id)
     },
@@ -999,21 +1000,6 @@ export const BoardScreen = forwardRef<
     }
   }, [focusId, view])
 
-  const runNextStep = (step: NextStep) => {
-    haptic('medium')
-    const action = step.action
-    if (action.type === 'composer') {
-      openComposer(action.kind)
-    } else if (action.type === 'child') {
-      const parent = itemsRef.current.find((item) => item.id === action.parentId)
-      if (parent) createChild(parent, action.kind)
-    } else if (action.type === 'outcome') {
-      jumpToItem(action.id)
-    } else if (action.type === 'view') {
-      setView(action.view)
-    }
-  }
-
   const removeCard = async (id: string) => {
     const previous = itemsRef.current
     setItems((current) =>
@@ -1032,6 +1018,9 @@ export const BoardScreen = forwardRef<
   }
 
   useImperativeHandle(ref, () => ({
+    focusCard(id: string) {
+      jumpToItem(id)
+    },
     async saveFromSelection(text, meta, kind = 'thought') {
       if (!loaded) await load()
       const clean = text.replace(/\s+/g, ' ').trim()
@@ -1052,9 +1041,10 @@ export const BoardScreen = forwardRef<
         outcome: '',
         due_on: '',
         checkins: [],
+      checkin_log: [],
       })
       if (created) {
-        setView(kind === 'hypothesis' ? 'hypotheses' : 'picture')
+        setView(kind === 'hypothesis' ? 'hypotheses' : 'all')
         setEditingId(created.id)
         onSaved?.()
       }
@@ -1119,23 +1109,13 @@ export const BoardScreen = forwardRef<
     </div>
   )
 
-  const pictureItems = roots.filter(
-    (item) => PICTURE_KINDS.has(item.kind) || item.kind === 'experiment',
-  )
-  const growthDirections = DIRECTIONS.filter(
-    (direction) =>
-      items.some(
-        (item) =>
-          directionMap.get(item.id) === direction.id &&
-          item.kind === 'hypothesis' &&
-          item.outcome === '',
-      ),
-  )
-  const confirmed = items.filter(
-    (item) =>
-      item.kind === 'hypothesis' &&
-      (item.outcome === 'confirmed' || item.outcome === 'partial'),
-  )
+  const stateCounts = CARD_STATES.map((state) => ({
+    ...state,
+    count: items.filter((item) => cardState(item) === state.id).length,
+  }))
+  const stateItems = roots
+    .filter((item) => !stateFilter || cardState(item) === stateFilter)
+    .sort((left, right) => right.updated_at.localeCompare(left.updated_at))
 
   const directionItems = (direction: BoardDirection) =>
     roots.filter((item) => directionMap.get(item.id) === direction)
@@ -1167,7 +1147,6 @@ export const BoardScreen = forwardRef<
     })
 
   const maxBar = Math.max(1, ...dynamics.weeks.map((week) => week.entries))
-  const hasItems = items.length > 0
 
   return (
     <section
@@ -1179,9 +1158,9 @@ export const BoardScreen = forwardRef<
     >
       <div className="bw-head">
         <p className="bw-intro">
-          Board собирает ваши наблюдения, гипотезы, дела и итоги в одну историю. Каждый следующий
-          шаг опирается на предыдущий: Explore даёт материал, практика проверяет его, картина
-          становится точнее.
+          Board — рабочая доска жизненного цикла. Одна карточка проходит путь от гипотезы
+          до вывода: меняется её состояние, но не создаются четыре разных объекта. Источник,
+          отметки и собственное заключение всегда остаются рядом.
         </p>
         <ol className="bw-loop" aria-label="Цикл Forma">
           {LOOP.map((entry) => (
@@ -1267,174 +1246,52 @@ export const BoardScreen = forwardRef<
         role="tabpanel"
         aria-labelledby={`board-view-tab-${view}`}
       >
-        {view === 'picture' && (
+        {view === 'all' && (
           <>
-            <p className="bw-disclaimer">
-              Explore показывает интерпретацию, а не факт о вас. Фактом её делает только ваш опыт
-              и практика — поэтому у каждой записи виден источник.
+            <p className="bw-section-note">
+              Одна карточка проходит весь цикл: гипотеза → эксперимент → отметки → вывод.
+              Состояние меняется, карточка остаётся одна.
             </p>
-
-            <SkillMap
-              nodes={skillMap.nodes}
-              onOpen={(id) => {
-                setActiveDirection(id)
-                setView('directions')
-              }}
-            />
-
-            {hasItems && (
-              <section className="bw-next" aria-labelledby="bw-next-title">
-                <div className="bw-next-copy">
-                  <p className="bw-eyebrow">Следующий шаг</p>
-                  <h3 id="bw-next-title">{nextStep.title}</h3>
-                  <p>{nextStep.note}</p>
-                </div>
+            <div className="bw-state-filter" role="group" aria-label="Фильтр по состоянию">
+              <button
+                type="button"
+                className={stateFilter === '' ? 'is-active' : ''}
+                aria-pressed={stateFilter === ''}
+                onClick={() => setStateFilter('')}
+              >
+                Все <span>{items.length}</span>
+              </button>
+              {stateCounts.map((state) => (
+                <button
+                  key={state.id}
+                  type="button"
+                  className={stateFilter === state.id ? 'is-active' : ''}
+                  aria-pressed={stateFilter === state.id}
+                  onClick={() => setStateFilter(state.id)}
+                >
+                  {state.label} <span>{state.count}</span>
+                </button>
+              ))}
+            </div>
+            <div className="bw-list">
+              {stateItems.map((item) => renderItem(item))}
+            </div>
+            {stateItems.length === 0 && (
+              <div className="bw-empty">
+                <p>
+                  {items.length
+                    ? 'В этом состоянии пока нет карточек.'
+                    : 'Пока нет ни одной карточки. Начните с гипотезы или наблюдения.'}
+                </p>
                 <button
                   type="button"
                   className="bw-btn is-primary"
-                  onClick={() => runNextStep(nextStep)}
+                  onClick={() => openComposer('hypothesis')}
                 >
-                  {nextStep.cta}
+                  Сформулировать гипотезу
                 </button>
-              </section>
-            )}
-
-            {patterns.length > 0 && (
-              <section className="bw-section bw-patterns" aria-labelledby="bw-patterns-title">
-                <h3 id="bw-patterns-title">Закономерности</h3>
-                <p className="bw-section-note">
-                  То, что повторялось в ваших записях. Это наблюдения, а не диагноз, и их
-                  можно перепроверить.
-                </p>
-                <ul className="bw-pattern-list">
-                  {patterns.map((pattern) => (
-                    <li key={pattern.id} data-tone={pattern.tone}>
-                      <strong>{pattern.title}</strong>
-                      <span>{pattern.note}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {!hasItems && (
-              <div className="bw-empty">
-                <h3>Начните с одного наблюдения</h3>
-                <p>
-                  Выделите текст в портрете или раскладе и сохраните его в Board. Затем превратите
-                  наблюдение в гипотезу и проверьте её в обычной жизни.
-                </p>
-                <div className="bw-empty-actions">
-                  <button
-                    type="button"
-                    className="bw-btn is-primary"
-                    onClick={() => openComposer('hypothesis')}
-                  >
-                    Сформулировать гипотезу
-                  </button>
-                  <button type="button" className="bw-btn" onClick={() => setView('directions')}>
-                    Посмотреть направления
-                  </button>
-                  {!portraitLabel && onOpenPortrait && (
-                    <button type="button" className="bw-btn" onClick={onOpenPortrait}>
-                      Собрать портрет
-                    </button>
-                  )}
-                </div>
               </div>
             )}
-
-            {confirmed.length > 0 && (
-              <section className="bw-section">
-                <h3>Подтверждено практикой</h3>
-                <p className="bw-section-note">
-                  Это ваши собственные результаты, а не интерпретация. Полные карточки — ниже,
-                  у своего источника.
-                </p>
-                <ul className="bw-confirmed">
-                  {confirmed.map((item) => (
-                    <li key={item.id}>
-                      <span className="bw-glyph" aria-hidden="true">
-                        {KIND_GLYPHS[item.kind]}
-                      </span>
-                      <span className="bw-confirmed-title">{item.title}</span>
-                      <span
-                        className="bw-chip bw-chip--outcome"
-                        data-outcome={item.outcome}
-                      >
-                        {outcomeLabel(item.outcome)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <div className="bw-evidence-grid">
-              {EVIDENCE.map((source) => {
-                const scoped = pictureItems.filter((item) => item.evidence === source.id)
-                return (
-                  <section className="bw-evidence" key={source.id} data-evidence={source.id}>
-                    <header>
-                      <h3>{source.label}</h3>
-                      <span>{source.short}</span>
-                      <p>{source.note}</p>
-                    </header>
-                    {scoped.length ? (
-                      <div className="bw-list">{scoped.map((item) => renderItem(item))}</div>
-                    ) : (
-                      <p className="bw-muted">
-                        {source.id === 'connections'
-                          ? 'Здесь появятся наблюдения, которыми с вами поделились другие.'
-                          : 'Пока пусто.'}
-                      </p>
-                    )}
-                  </section>
-                )
-              })}
-            </div>
-
-            <section className="bw-section">
-              <h3>Зоны роста</h3>
-              <p className="bw-section-note">
-                Направления, где есть непроверенные гипотезы. Это не оценка, а приглашение к
-                действию.
-              </p>
-              {growthDirections.length ? (
-                <div className="bw-growth">
-                  {growthDirections.map((direction) => (
-                    <button
-                      key={direction.id}
-                      type="button"
-                      className="bw-growth-item"
-                      onClick={() => {
-                        setActiveDirection(direction.id)
-                        setView('directions')
-                      }}
-                    >
-                      <span>{direction.label}</span>
-                      <small>
-                        {items.filter(
-                          (item) =>
-                            directionMap.get(item.id) === direction.id &&
-                            item.kind === 'hypothesis' &&
-                            item.outcome === '',
-                        ).length}{' '}
-                        в проверке
-                      </small>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="bw-muted">Нет активных гипотез — картина пока спокойна.</p>
-              )}
-              {onOpenPortrait && (
-                <button type="button" className="bw-link" onClick={onOpenPortrait}>
-                  <ScrollText size={13} aria-hidden="true" /> Открыть полный портрет
-                  <ArrowUpRight size={13} aria-hidden="true" />
-                </button>
-              )}
-            </section>
           </>
         )}
 

@@ -1,16 +1,10 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { ApiError, register } from './api'
 import { QuoteRotator } from './quote-rotator'
 import { PLANS } from './plans'
 import type { PortraitPlan, SessionUser } from './types'
 import { isValidEmail, normalizeEmail } from './validation'
-import { useTextReveal } from './text-reveal'
 import { ShutterHero } from './shutter-hero'
 
 const SYSTEMS = [
@@ -349,32 +343,6 @@ function StartForm({
   )
 }
 
-function useReveal(rootRef: { current: HTMLElement | null }) {
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    if (!('IntersectionObserver' in window)) return
-    const items = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'))
-    if (!items.length) return
-    root.classList.add('reveal-ready')
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue
-          entry.target.classList.add('is-revealed')
-          observer.unobserve(entry.target)
-        }
-      },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 },
-    )
-    for (const item of items) observer.observe(item)
-    return () => {
-      observer.disconnect()
-      root.classList.remove('reveal-ready')
-    }
-  }, [rootRef])
-}
-
 export function Landing({
   user,
   onStart,
@@ -387,9 +355,6 @@ export function Landing({
   onLogin: (plan?: PortraitPlan) => void
 }) {
   const landingRef = useRef<HTMLElement>(null)
-
-  useReveal(landingRef)
-  useTextReveal(landingRef)
 
   const start = () => onStart()
   const startLabel = user ? 'Продолжить в кабинете' : 'Создать аккаунт'

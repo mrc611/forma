@@ -120,7 +120,43 @@ export function normalizeItem(item: BoardItem): BoardItem {
     outcome: item.outcome ?? '',
     due_on: item.due_on ?? '',
     checkins: Array.isArray(item.checkins) ? item.checkins : [],
+    checkin_log: Array.isArray(item.checkin_log) ? item.checkin_log : [],
   }
+}
+
+export type CardState =
+  | 'draft'
+  | 'hypothesis'
+  | 'experiment'
+  | 'observation'
+  | 'result'
+  | 'picture'
+  | 'archive'
+
+export const CARD_STATES: Array<{ id: CardState; label: string }> = [
+  { id: 'draft', label: 'Черновик' },
+  { id: 'hypothesis', label: 'Гипотеза' },
+  { id: 'experiment', label: 'Эксперимент' },
+  { id: 'observation', label: 'Наблюдение' },
+  { id: 'result', label: 'Итог' },
+  { id: 'picture', label: 'В «Моей картине»' },
+  { id: 'archive', label: 'Архив' },
+]
+
+export function cardState(item: BoardItem): CardState {
+  if (item.outcome && item.status === 'done') return 'picture'
+  if (item.outcome || item.kind === 'result') return 'result'
+  if (item.status === 'done') return 'archive'
+  if (item.kind === 'experiment' || item.kind === 'habit' || item.status === 'in_progress') {
+    return 'experiment'
+  }
+  if (item.checkin_log.length > 0 || item.kind === 'thought') return 'observation'
+  if (item.kind === 'hypothesis') return 'hypothesis'
+  return 'draft'
+}
+
+export function cardStateLabel(item: BoardItem): string {
+  return CARD_STATES.find((state) => state.id === cardState(item))?.label ?? 'Карточка'
 }
 
 export function normalizeItems(items: BoardItem[]): BoardItem[] {

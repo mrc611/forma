@@ -164,7 +164,9 @@ export default function App() {
   const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(() => readPendingOrder())
   const [refreshKey, setRefreshKey] = useState(0)
   const [authIntent, setAuthIntent] = useState<AuthIntent>('login')
-  const [cabinetSection, setCabinetSection] = useState<'board' | 'portrait' | 'explore'>('board')
+  const [cabinetSection, setCabinetSection] = useState<
+    'today' | 'picture' | 'board' | 'portrait' | 'explore'
+  >('today')
   const [accountOpen, setAccountOpen] = useState(false)
   const [activeSection, setActiveSection] = useState('')
   const accountWrapRef = useRef<HTMLDivElement>(null)
@@ -612,7 +614,7 @@ export default function App() {
 
   const goCabinet = useCallback(() => {
     setAccountOpen(false)
-    setCabinetSection('board')
+    setCabinetSection('today')
     navigate('kabinet')
   }, [])
 

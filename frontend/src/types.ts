@@ -428,6 +428,12 @@ export type BoardDirection =
   | 'emotions'
 export type BoardEvidence = 'explore' | 'experience' | 'practice' | 'connections'
 export type BoardOutcome = '' | 'confirmed' | 'partial' | 'rejected' | 'unknown'
+export type BoardCheckinReaction = 'similar' | 'different' | 'unknown'
+export type BoardCheckin = {
+  date: string
+  reaction: BoardCheckinReaction
+  note: string
+}
 
 export type BoardPosition = {
   x: number
@@ -450,6 +456,7 @@ export type BoardItemInput = {
   outcome: BoardOutcome
   due_on: string
   checkins: string[]
+  checkin_log: BoardCheckin[]
 }
 
 export type BoardItemPatch = Partial<BoardItemInput>

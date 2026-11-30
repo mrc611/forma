@@ -36,6 +36,7 @@ EDITABLE_FIELDS = frozenset(
         "outcome",
         "due_on",
         "checkins",
+        "checkin_log",
     }
 )
 

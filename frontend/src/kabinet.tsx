@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, ArrowUpRight, Check, Compass, Download, Fingerprint, KeyRound, LayoutGrid, LoaderCircle, ScrollText, Settings, ShieldCheck, Trash2, User } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, Check, Compass, Download, Fingerprint, KeyRound, LayoutGrid, LoaderCircle, ScrollText, Settings, ShieldCheck, Sun, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -20,7 +20,9 @@ import {
 } from './api'
 import { createPasskey as createPasskeyCredential, supportsPasskeys } from './passkeys'
 import { BoardScreen, type BoardScreenHandle } from './board-screen'
+import { PictureScreen } from './picture-screen'
 import { PortraitDocument } from './portrait-screen'
+import { TodayScreen } from './today-screen'
 import { SelectionMenu } from './selection-menu'
 import { DestinyMatrixTool } from './destiny-matrix-tool'
 import { OrderFlow } from './order-flow'
@@ -49,9 +51,11 @@ function saveBlob(blob: Blob, filename: string) {
 }
 
 const SIDEBAR_ITEMS = [
-  { id: 'board', label: 'Board', title: 'Моя система', lede: 'Наблюдения, гипотезы, дела и динамика — одна история вашего развития.', icon: LayoutGrid },
+  { id: 'today', label: 'Сегодня', title: 'Сегодня', lede: 'Одна актуальная карточка и ближайшее действие.', icon: Sun },
+  { id: 'picture', label: 'Моя картина', title: 'Моя картина', lede: 'Накопленные наблюдения, выводы и личные закономерности.', icon: BookOpen },
+  { id: 'explore', label: 'Explore', title: 'Explore', lede: 'Портрет и дополнительные языки исследования — источник первых гипотез.', icon: Compass },
+  { id: 'board', label: 'Board', title: 'Все карточки', lede: 'Состояния, направления, фильтры и собственные исследования.', icon: LayoutGrid },
   { id: 'portrait', label: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
-  { id: 'explore', label: 'Исследовать', title: 'Исследовать себя', lede: 'Дополнительный язык самоисследования — бесплатно, без оплаты и регистрации портрета.', icon: Compass },
   { id: 'profile', label: 'Личные данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
   { id: 'security', label: 'Безопасность', title: 'Безопасность', lede: 'Пароль и ключи доступа: управляйте способами входа в аккаунт.', icon: KeyRound },
   { id: 'settings', label: 'Настройки', title: 'Настройки', lede: 'Настройки уведомлений, темы, языка и экспорта данных.', icon: Settings },
@@ -60,7 +64,7 @@ const SIDEBAR_ITEMS = [
 export function Kabinet({
   refreshKey,
   user,
-  initialSection = 'board',
+  initialSection = 'today',
   draft,
   onDraftClear,
   onCreated,
@@ -72,7 +76,7 @@ export function Kabinet({
 }: {
   refreshKey: number
   user: SessionUser | null
-  initialSection?: 'board' | 'portrait' | 'explore'
+  initialSection?: 'today' | 'picture' | 'board' | 'portrait' | 'explore'
   draft: PortraitDraft | null
   onDraftClear: () => void
   onCreated: (result: PortraitResult, id?: string) => void
@@ -132,10 +136,10 @@ export function Kabinet({
         : null,
     [latest],
   )
-  const [activeSidebar, setActiveSidebar] = useState<'board' | 'portrait' | 'explore' | 'profile' | 'security' | 'settings'>(
-    initialSection,
-  )
-  const revealBoardAfterLoad = useRef(initialSection === 'board')
+  const [activeSidebar, setActiveSidebar] = useState<
+    'today' | 'picture' | 'board' | 'portrait' | 'explore' | 'profile' | 'security' | 'settings'
+  >(initialSection)
+  const revealBoardAfterLoad = useRef(initialSection === 'board' || initialSection === 'today')
   const syncedInitialSection = useRef(false)
   const [exploreTool, setExploreTool] = useState<'matrix' | 'tarot'>('matrix')
   useEffect(() => {
@@ -192,7 +196,6 @@ export function Kabinet({
           setLatest(result)
           setLatestId(portraits[0].id)
           if (revealBoardAfterLoad.current) {
-            setActiveSidebar('board')
             revealBoardAfterLoad.current = false
           }
         } catch {
@@ -419,6 +422,33 @@ export function Kabinet({
     />
   )
 
+  const renderTodaySection = () => (
+    <TodayScreen
+      active={activeSidebar === 'today'}
+      refreshKey={refreshKey}
+      portraitLabel={latest?.subject?.name || latest?.numerology?.primary_writing || ''}
+      onOpenBoard={(id) => {
+        setActiveSidebar('board')
+        if (id) {
+          window.setTimeout(() => boardRef.current?.focusCard(id), 80)
+        }
+      }}
+      onOpenPicture={() => setActiveSidebar('picture')}
+      onOpenPortrait={() => setActiveSidebar('portrait')}
+    />
+  )
+
+  const renderPictureSection = () => (
+    <PictureScreen
+      active={activeSidebar === 'picture'}
+      refreshKey={refreshKey}
+      portraitLabel={latest?.subject?.name || latest?.numerology?.primary_writing || ''}
+      onOpenBoard={() => setActiveSidebar('board')}
+      onOpenPortrait={() => setActiveSidebar('portrait')}
+      onOpenExplore={() => setActiveSidebar('explore')}
+    />
+  )
+
   const renderPortraitSection = () => {
     const unlimitedAccount = user?.entitlement === 'extended'
     const showOrderFlow =
@@ -571,6 +601,24 @@ export function Kabinet({
 
   const renderExploreSection = () => (
     <section className="kabinet-section kabinet-explore" id="kabinet-panel-explore" role="tabpanel" aria-labelledby="kabinet-tab-explore" hidden={activeSidebar !== 'explore'}>
+      <div className="explore-source">
+        <div>
+          <p className="eyebrow">Источник гипотез</p>
+          <h2>{latest ? `Портрет «${latest.subject?.name || latest.numerology.primary_writing}»` : 'Сначала — первичная картина'}</h2>
+          <p>
+            Explore не передаёт в Board отдельный результат: он создаёт карточку сразу
+            в общем формате. Выделите фрагмент портрета, чтобы сохранить наблюдение,
+            или возьмите одну тему и сформулируйте гипотезу.
+          </p>
+        </div>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={() => setActiveSidebar('portrait')}
+        >
+          {latest ? 'Открыть портрет' : 'Собрать портрет'} <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </div>
       <div className="section-head">
         <p>
           Матрица судьбы читает дату как жизненные темы. Таро работает с вопросом и выпавшими
@@ -1101,7 +1149,7 @@ export function Kabinet({
         </aside>
 
         <div className="kabinet-main">
-          {activeSidebar !== 'portrait' && (
+          {activeSidebar !== 'portrait' && activeSidebar !== 'today' && activeSidebar !== 'picture' && (
             <header className="kabinet-head">
               <h1>{activeItem.title}</h1>
               <p className="kabinet-lede">
@@ -1110,6 +1158,8 @@ export function Kabinet({
             </header>
           )}
 
+          {renderTodaySection()}
+          {renderPictureSection()}
           {renderBoardSection()}
           {renderPortraitSection()}
           {renderExploreSection()}

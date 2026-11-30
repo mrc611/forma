@@ -672,6 +672,7 @@ export function TarotTool({
         outcome: '',
         due_on: '',
         checkins: [],
+        checkin_log: [],
       })
       setNotice('Фрагмент сохранён в Board.')
     } catch (cause) {

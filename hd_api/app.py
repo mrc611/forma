@@ -205,6 +205,32 @@ def _normalize_due_on(value: object) -> object:
         raise ValueError("due_on must use an ISO 8601 date, e.g. 2026-12-05") from exc
 
 
+def _normalize_checkin_log(value: object) -> object:
+    """One observation per day: date, reaction and an optional note."""
+    if value is None:
+        return None
+    if not isinstance(value, list):
+        raise ValueError("checkin_log must be a list of observations")
+    if len(value) > 400:
+        raise ValueError("checkin_log accepts at most 400 observations")
+    merged: dict[str, dict[str, str]] = {}
+    for entry in value:
+        if not isinstance(entry, dict):
+            raise ValueError("checkin_log must be a list of observations")
+        try:
+            day = date.fromisoformat(str(entry.get("date", ""))).isoformat()
+        except ValueError as exc:
+            raise ValueError("checkin_log dates must use ISO 8601") from exc
+        reaction = entry.get("reaction") or "unknown"
+        if reaction not in {"similar", "different", "unknown"}:
+            raise ValueError("checkin_log reaction must be similar, different or unknown")
+        note = entry.get("note") or ""
+        if not isinstance(note, str) or len(note) > 400:
+            raise ValueError("checkin_log note accepts at most 400 characters")
+        merged[day] = {"date": day, "reaction": str(reaction), "note": note}
+    return [merged[key] for key in sorted(merged)]
+
+
 def _normalize_checkins(value: object) -> object:
     """Habit check-ins are unique calendar days, sorted, never duplicates."""
     if value is None:
@@ -222,6 +248,14 @@ def _normalize_checkins(value: object) -> object:
         except ValueError as exc:
             raise ValueError("checkins must be a list of ISO 8601 dates") from exc
     return sorted(days)
+
+
+class BoardCheckin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    date: str = Field(min_length=10, max_length=10)
+    reaction: Literal["similar", "different", "unknown"] = "unknown"
+    note: str = Field(default="", max_length=400)
 
 
 class BoardPosition(BaseModel):
@@ -249,6 +283,7 @@ class BoardItemRequest(BaseModel):
     outcome: BoardOutcome = ""
     due_on: str = Field(default="", max_length=10)
     checkins: list[str] = Field(default_factory=list, max_length=400)
+    checkin_log: list[BoardCheckin] = Field(default_factory=list, max_length=400)
 
     @field_validator("counter_started_at", mode="before")
     @classmethod
@@ -264,6 +299,11 @@ class BoardItemRequest(BaseModel):
     @classmethod
     def parse_checkins(cls, value: object) -> object:
         return _normalize_checkins(value)
+
+    @field_validator("checkin_log", mode="before")
+    @classmethod
+    def parse_checkin_log(cls, value: object) -> object:
+        return _normalize_checkin_log(value)
 
 
 class BoardItemPatch(BaseModel):
@@ -284,6 +324,7 @@ class BoardItemPatch(BaseModel):
     outcome: BoardOutcome | None = None
     due_on: str | None = Field(default=None, max_length=10)
     checkins: list[str] | None = Field(default=None, max_length=400)
+    checkin_log: list[BoardCheckin] | None = Field(default=None, max_length=400)
 
     @field_validator("counter_started_at", mode="before")
     @classmethod
@@ -299,6 +340,11 @@ class BoardItemPatch(BaseModel):
     @classmethod
     def parse_checkins(cls, value: object) -> object:
         return _normalize_checkins(value)
+
+    @field_validator("checkin_log", mode="before")
+    @classmethod
+    def parse_checkin_log(cls, value: object) -> object:
+        return _normalize_checkin_log(value)
 
 
 class StaffActionRequest(BaseModel):
