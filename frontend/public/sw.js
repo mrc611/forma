@@ -8,14 +8,13 @@
  * updates without reinstalling. Bump VERSION when the shell contract changes.
  */
 
-const VERSION = 'forma-2026-11-30-3'
+const VERSION = 'forma-2026-11-30-4'
 const SHELL_CACHE = `forma-shell-${VERSION}`
 const ASSET_CACHE = `forma-assets-${VERSION}`
 const ASSET_LIMIT = 120
 
 const SHELL_URLS = [
   '/',
-  '/icons/manifest.json',
   '/favicon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -24,7 +23,7 @@ const SHELL_URLS = [
 ]
 
 const NETWORK_ONLY = [/^\/api\//, /^\/auth\//, /^\/healthz$/, /^\/sw\.js$/]
-const ASSET_RE = /\.(?:js|mjs|css|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|otf|mp3|ogg|json|webmanifest)$/i
+const ASSET_RE = /\.(?:js|mjs|css|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|otf|mp3|ogg)$/i
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

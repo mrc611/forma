@@ -500,6 +500,60 @@ def create_app() -> FastAPI:
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest() -> JSONResponse:
+        """PWA manifest served by the API with a manifest MIME type.
+
+        Production nginx publishes only known static asset types, so a manifest
+        file in the web root never reached the browser.
+        """
+        return JSONResponse(
+            {
+                "id": "/",
+                "name": "Forma — портрет и система развития",
+                "short_name": "Forma",
+                "description": (
+                    "Портрет по нумерологии, натальной карте и Human Design, "
+                    "личные гипотезы, практики и динамика."
+                ),
+                "lang": "ru",
+                "dir": "ltr",
+                "start_url": "/",
+                "scope": "/",
+                "display": "standalone",
+                "display_override": ["standalone", "minimal-ui"],
+                "background_color": "#f3ebdd",
+                "theme_color": "#f3ebdd",
+                "categories": ["lifestyle", "health", "productivity"],
+                "icons": [
+                    {
+                        "src": "/icons/icon-192.png",
+                        "sizes": "192x192",
+                        "type": "image/png",
+                        "purpose": "any",
+                    },
+                    {
+                        "src": "/icons/icon-512.png",
+                        "sizes": "512x512",
+                        "type": "image/png",
+                        "purpose": "any",
+                    },
+                    {
+                        "src": "/icons/maskable-512.png",
+                        "sizes": "512x512",
+                        "type": "image/png",
+                        "purpose": "maskable",
+                    },
+                ],
+                "shortcuts": [
+                    {"name": "Моя картина", "short_name": "Картина", "url": "/kabinet"},
+                    {"name": "Таро", "short_name": "Таро", "url": "/tarot"},
+                ],
+            },
+            media_type="application/manifest+json",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
     def _store():
         from .auth import get_auth_store
 
