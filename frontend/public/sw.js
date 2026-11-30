@@ -8,14 +8,14 @@
  * updates without reinstalling. Bump VERSION when the shell contract changes.
  */
 
-const VERSION = 'forma-2026-11-30-2'
+const VERSION = 'forma-2026-11-30-3'
 const SHELL_CACHE = `forma-shell-${VERSION}`
 const ASSET_CACHE = `forma-assets-${VERSION}`
 const ASSET_LIMIT = 120
 
 const SHELL_URLS = [
   '/',
-  '/manifest.json',
+  '/icons/manifest.json',
   '/favicon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
