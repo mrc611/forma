@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, Sparkles, UserRound } from 'lucide-react'
-import { activateEmail, ApiError, exchangeOAuthCode, fetchSession, logout, resendActivation, verifyEmailLogin } from './api'
+import { activateEmail, ApiError, exchangeOAuthCode, fetchExamplePortrait, fetchSession, logout, resendActivation, verifyEmailLogin } from './api'
 import { AuthSheet } from './auth'
 import { FooterTitle } from './footer-title'
 import { FooterSpider } from './footer-spider'
@@ -31,7 +31,7 @@ const SAVED_KEY = 'forma.portrait.saved.v2'
 const DRAFT_KEY = 'forma.request.v2'
 const LEGACY_DRAFT_KEY = 'forma.request.v1'
 
-type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'tarot' | 'payment' | 'staff'
+type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'tarot' | 'payment' | 'staff' | 'example'
 type AuthIntent = 'login' | 'register'
 
 type OAuthCallback =
@@ -169,6 +169,10 @@ export default function App() {
   const [sessionChecked, setSessionChecked] = useState(false)
   const [sessionKnown, setSessionKnown] = useState(false)
   const [result, setResult] = useState<PortraitResult | null>(() => readStored<PortraitResult>(PORTRAIT_KEY))
+  const [example, setExample] = useState<{ result: PortraitResult | null; error: string | null }>({
+    result: null,
+    error: null,
+  })
   const [savedId, setSavedId] = useState<string | null>(() => readStored<string>(SAVED_KEY))
   const [draft, setDraft] = useState<PortraitDraft | null>(() => readDraft())
   const [pendingOrder, setPendingOrder] = useState<PendingOrder | null>(() => readPendingOrder())
@@ -411,6 +415,25 @@ export default function App() {
   useEffect(() => {
     if (route.name === 'vhod') return
     baseRoute.current = route.name
+  }, [route.name])
+
+  useEffect(() => {
+    if (route.name !== 'example') return
+    let cancelled = false
+    fetchExamplePortrait()
+      .then((next) => {
+        if (!cancelled) setExample({ result: next, error: null })
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return
+        setExample({
+          result: null,
+          error: cause instanceof Error ? cause.message : 'Не удалось открыть пример портрета.',
+        })
+      })
+    return () => {
+      cancelled = true
+    }
   }, [route.name])
 
   useEffect(() => {
@@ -753,7 +776,25 @@ export default function App() {
   )
 
   let page
-  if (viewRoute === 'portraits' && result) {
+  if (viewRoute === 'example') {
+    page = example.result ? (
+      <PortraitView
+        result={example.result}
+        user={null}
+        savedId={null}
+        onSaved={() => {}}
+        onBack={() => navigate('')}
+        onCabinet={() => navigate('')}
+        onNeedLogin={openLogin}
+        onUpgrade={() => navigate('')}
+        onExplore={() => navigate('')}
+      />
+    ) : (
+      <main className="result portrait-screen">
+        <p className="kabinet-state">{example.error ?? 'Открываем пример портрета…'}</p>
+      </main>
+    )
+  } else if (viewRoute === 'portraits' && result) {
     page = (
       <PortraitView
         result={result}
@@ -834,7 +875,8 @@ export default function App() {
   }
 
   const immersive = viewRoute === 'tarot'
-  const focused = immersive || viewRoute === 'portraits' || viewRoute === 'payment'
+  const focused =
+    immersive || viewRoute === 'portraits' || viewRoute === 'payment' || viewRoute === 'example'
   const navActive = viewRoute === 'home' ? activeSection : cabinetSection
   const accountName = user ? (result?.subject?.name || user.email.split('@')[0]) : ''
 

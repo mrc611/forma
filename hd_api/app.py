@@ -527,6 +527,7 @@ def create_app() -> FastAPI:
         "/auth": (60, 60.0),
         "/me": (120, 60.0),
         "/me/suggestions": (6, 60.0),
+        "/example/portrait": (30, 60.0),
         "/staff": (60, 60.0),
     }
 
@@ -1878,6 +1879,24 @@ def create_app() -> FastAPI:
             _with_plan(payload, plan),
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.get("/example/portrait", include_in_schema=False)
+    def example_portrait() -> JSONResponse:
+        """Открыть пример портрета без входа: только аккаунт из HD_EXAMPLE_EMAIL."""
+        email = os.getenv("HD_EXAMPLE_EMAIL", "markazhusin@gmail.com").strip()
+        user = _store().find_user_by_email(email) if email else None
+        if user is None:
+            raise HTTPException(status_code=404, detail="Пример портрета не настроен.")
+        library = _library()
+        items = library.list(user.id)
+        if not items:
+            raise HTTPException(status_code=404, detail="В примере пока нет портрета.")
+        payload = library.get(user.id, items[0].id)
+        if payload is None:
+            raise HTTPException(status_code=404, detail="В примере пока нет портрета.")
+        # Содержимое то же, что видит владелец в кабинете; аккаунт зашит на
+        # сервере, поэтому этот маршрут не открывает чужие портреты.
+        return JSONResponse(payload, headers={"Cache-Control": "public, max-age=60"})
 
     @app.get("/me/portraits/{portrait_id}/pdf")
     def portrait_pdf(portrait_id: str, request: Request) -> Response:

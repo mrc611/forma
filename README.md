@@ -194,12 +194,18 @@ chart = calculate_chart(birth, ephemeris)
 `free_unlimited` без доступа к админке. Отдельный хост `staff.611.su` потребует DNS, vhost
 и TLS вне этого репозитория.
 
+Публичный пример — `GET /example/portrait` без сессии: отдаёт последний сохранённый портрет
+одного аккаунта из `HD_EXAMPLE_EMAIL` (по умолчанию `markazhusin@gmail.com`). SPA показывает его
+на `/example` только для чтения; ни email, ни идентификатор аккаунта не раскрываются, другие
+аккаунты этим маршрутом недоступны.
+
 | Переменная | Назначение |
 | --- | --- |
 | `HD_DATA_ENCRYPTION_KEY` | ключ Fernet для портретов и запасной секрет OAuth-state |
 | `HD_DATABASE_PATH` | файл библиотеки портретов (`./data/library.sqlite3`) |
 | `HD_AUTH_DB_PATH` | файл аккаунтов и сессий (`./data/auth.sqlite3`) |
 | `HD_SESSION_DAYS` | срок cookie-сессии, 1–90 дней |
+| `HD_EXAMPLE_EMAIL` | аккаунт, чей портрет открывается без входа на `/example` (`markazhusin@gmail.com`) |
 | `HD_PUBLIC_ORIGIN` | публичный origin фронтенда для OAuth-callback и ссылок-приглашений |
 | `HD_COOKIE_DOMAIN` | домен cookie-сессии, в production `.611.su`, чтобы вход был общим для лендинга и `app.611.su`; пусто — cookie только для своего хоста |
 | `HD_STAFF_IDENTIFIERS` | email/телефон суперпользователей с доступом к `/staff`; по умолчанию `markazhusin@gmail.com` |
