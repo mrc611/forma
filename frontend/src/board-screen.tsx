@@ -28,7 +28,6 @@ import {
   EVIDENCE,
   evidenceLabel,
   formatDay,
-  habitStreak,
   isoDay,
   KIND_GLYPHS,
   KIND_LABELS,
@@ -251,7 +250,6 @@ function HabitStrip({
     return date
   })
   const checked = new Set(item.checkins)
-  const streak = habitStreak(item.checkins)
 
   const toggle = (day: string) => {
     const next = checked.has(day)
@@ -284,7 +282,7 @@ function HabitStrip({
       </div>
       <span className="bw-habit-meta">
         {checked.has(today) ? 'Сегодня отмечено' : 'Сегодня не отмечено'}
-        {streak > 0 && ` · ${streak} ${pluralRu(streak, 'день', 'дня', 'дней')} подряд`}
+        {` · всего ${checked.size}`}
       </span>
     </div>
   )
@@ -1595,7 +1593,7 @@ export const BoardScreen = forwardRef<
                     {dynamics.activeHabits.map((habit) => (
                       <li key={habit.id}>
                         <span>{habit.title}</span>
-                        <strong>{habitStreak(habit.checkins)} дн.</strong>
+                        <strong>{habit.checkins.length} отм.</strong>
                       </li>
                     ))}
                   </ul>

@@ -1,11 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { ArrowRight, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { ApiError, register } from './api'
-import { QuoteRotator } from './quote-rotator'
 import { PLANS } from './plans'
 import type { PortraitPlan, SessionUser } from './types'
 import { isValidEmail, normalizeEmail } from './validation'
 import { ShutterHero } from './shutter-hero'
+import { ScrollListIndex } from './scroll-list-index'
+import { TighteningLines } from './tightening-lines'
+import { LineageRail } from './lineage-rail'
+import { InterpretationStatement } from './interpretation-statement'
+import { ScrollHighlight } from './scroll-highlight'
 
 const SYSTEMS = [
   {
@@ -36,26 +40,31 @@ const LINEAGE = [
     id: 'card',
     label: 'Карточка Explore',
     copy: 'Тема, которая откликнулась, сохраняется как наблюдение — вместе с источником: портретом, системой или прошлой карточкой.',
+    image: '/forma-media/lineage-1.webp',
   },
   {
     id: 'hypothesis',
     label: 'Гипотеза',
     copy: 'Предположение своими словами: «похоже, мне нужно…». Его не нужно принимать на веру — с ним можно пожить.',
+    image: '/forma-media/lineage-2.webp',
   },
   {
     id: 'experiment',
     label: 'Эксперимент',
     copy: 'Небольшая проверка на срок: что сделать, как заметить результат и когда вернуться к выводу.',
+    image: '/forma-media/lineage-3.webp',
   },
   {
     id: 'task',
     label: 'Задача',
     copy: 'Одно конкретное действие, которое следует из проверки, — с датой и понятным завершением.',
+    image: '/forma-media/lineage-4.webp',
   },
   {
     id: 'habit',
     label: 'Привычка',
     copy: 'То, что остаётся после эксперимента: регулярный ритуал, который поддерживает выбранный ритм.',
+    image: '/forma-media/lineage-5.webp',
   },
 ] as const
 
@@ -84,52 +93,6 @@ const BOARD_POINTS = [
 
 
 
-const QUOTES = [
-  {
-    id: 'projector',
-    rank: 1,
-    system: 'Индивидуальная механика',
-    section: 'Точка зрения',
-    text: 'Попробуйте заметить, где вам проще увидеть систему целиком. Что меняется, когда вы делитесь этим наблюдением?',
-  },
-  {
-    id: 'num-two',
-    rank: 2,
-    system: 'Числовой профиль',
-    section: 'Наблюдение',
-    text: 'Возможно, вам ближе договариваться, чем спорить. Проверьте это в обычной ситуации: что вы слышите первым?',
-  },
-  {
-    id: 'moon-capricorn',
-    rank: 3,
-    system: 'Карта рождения',
-    section: 'Тема для размышления',
-    text: 'Понятные дела и ответственность могут помогать эмоциям укладываться. Бывало ли у вас иначе?',
-  },
-  {
-    id: 'gate-44',
-    rank: 4,
-    system: 'Индивидуальная механика',
-    section: 'Повторяющееся',
-    text: 'Обратите внимание на ситуации, которые кажутся уже знакомыми. Что в них повторяется и что вы делаете первым?',
-  },
-  {
-    id: 'channel-3-60',
-    rank: 5,
-    system: 'Индивидуальная механика',
-    section: 'Изменения',
-    text: 'Перемены не всегда идут по прямой: сначала ограничение, потом новая форма. Где вы замечали такой ритм?',
-  },
-  {
-    id: 'num-five',
-    rank: 6,
-    system: 'Числовой профиль',
-    section: 'Эксперимент',
-    text: 'Свобода может быть нужна не от обязательств, а внутри них. Попробуйте одно сдержанное обещание вместо десяти новых идей.',
-  },
-]
-
-
 type StartErrors = {
   email?: string
   password?: string
@@ -150,6 +113,11 @@ function StartForm({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [age18, setAge18] = useState(false)
+  const [personalData, setPersonalData] = useState(false)
+  const [marketing, setMarketing] = useState(false)
+  const [subjectFor, setSubjectFor] = useState<'self' | 'other'>('self')
+  const [thirdParty, setThirdParty] = useState(false)
   const [errors, setErrors] = useState<StartErrors>({})
   const [busy, setBusy] = useState(false)
 
@@ -185,10 +153,20 @@ function StartForm({
       window.setTimeout(() => document.getElementById(firstInvalid)?.focus(), 0)
       return
     }
+    if (!age18 || !personalData || (subjectFor === 'other' && !thirdParty)) {
+      setErrors({ form: 'Нужно подтвердить 18+ и дать отдельное согласие на обработку данных.' })
+      return
+    }
     setBusy(true)
     setErrors({})
     try {
-      const session = await register(normalizeEmail(email), password)
+      const session = await register(normalizeEmail(email), password, {
+        age_18_confirmed: age18,
+        personal_data_consent: personalData,
+        marketing_consent: marketing,
+        subject_for: subjectFor,
+        third_party_consent: thirdParty,
+      })
       onStarted(session, plan)
     } catch (cause) {
       setErrors({
@@ -218,6 +196,11 @@ function StartForm({
       noValidate
       onSubmit={(event) => void submit(event)}
     >
+      <header className="hero-form-head">
+        <p className="eyebrow">Регистрация</p>
+        <h3>Начните с бесплатного портрета</h3>
+        <p>Понадобится только email. Формат можно сменить позже в кабинете.</p>
+      </header>
       <fieldset className="plan-field hero-plan-field">
         <legend>Выберите формат</legend>
         <div className="plan-choice hero-plan-choice">
@@ -322,6 +305,39 @@ function StartForm({
         </div>
       )}
 
+      {!user && (
+        <div className="consent-fields" style={{ display: 'grid', gap: '0.5rem', margin: '0.5rem 0' }}>
+          <label className="check-row">
+            <input type="checkbox" checked={age18} onChange={(e) => setAge18(e.target.checked)} required />
+            <span>Мне исполнилось 18 лет.</span>
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={personalData} onChange={(e) => setPersonalData(e.target.checked)} required />
+            <span>
+              Отдельное согласие на обработку персональных данных (не внутри оферты).{' '}
+              <a href="/privacy" target="_blank" rel="noreferrer">Политика данных</a>
+            </span>
+          </label>
+          <label className="check-row">
+            <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
+            <span>Отдельно согласен получать рассылки и напоминания (можно отключить).</span>
+          </label>
+          <label className="field-group">
+            <span className="field-label">Для кого портрет?</span>
+            <select value={subjectFor} onChange={(e) => setSubjectFor(e.target.value === 'other' ? 'other' : 'self')}>
+              <option value="self">Для себя</option>
+              <option value="other">Для другого человека</option>
+            </select>
+          </label>
+          {subjectFor === 'other' && (
+            <label className="check-row">
+              <input type="checkbox" checked={thirdParty} onChange={(e) => setThirdParty(e.target.checked)} required />
+              <span>У человека есть согласие; это совершеннолетний человек.</span>
+            </label>
+          )}
+        </div>
+      )}
+
       {errors.form && (
         <p className="inline-alert" role="alert">{errors.form}</p>
       )}
@@ -363,8 +379,10 @@ export function Landing({
     <main className="landing" ref={landingRef}>
       <ShutterHero />
 
+      <TighteningLines text="Самопознание не требует приговора. Здесь можно заметить повторяющееся, сформулировать гипотезу и проверить её небольшим действием. Дальше — только ваша собственная картина." />
+
       <section className="section section-inside" id="inside" aria-labelledby="inside-title">
-        <div className="section-head" data-reveal>
+        <div className="section-head">
           <p className="eyebrow">Что внутри</p>
           <h2 id="inside-title">Три языка об одном человеке</h2>
           <p>
@@ -373,7 +391,7 @@ export function Landing({
             и проверяете, что из этого откликается именно вам.
           </p>
         </div>
-        <div className="feature-grid feature-grid--three" data-reveal>
+        <div className="feature-grid feature-grid--three">
           {SYSTEMS.map((item, index) => (
             <article className="feature-card system-card" key={item.id}>
               <span className="method-index">0{index + 1} · {item.kicker}</span>
@@ -383,80 +401,36 @@ export function Landing({
             </article>
           ))}
         </div>
-        <p className="section-footnote" data-reveal>
+        <p className="section-footnote">
           Все три системы — символические точки зрения, а не диагноз и не прогноз.
         </p>
       </section>
 
-      <section className="section section-sample" aria-labelledby="sample-title">
-        <div className="section-head" data-reveal>
-          <h2 id="sample-title">Не «вы интроверт», а «вам нужен свой ритм»</h2>
-          <p>
-            Интерпретация — это гипотеза, а не ярлык. С ней можно пожить, понаблюдать
-            и проверить на своём опыте. Шесть фрагментов ниже — примеры таких гипотез
-            из разных систем.
-          </p>
-        </div>
-        <div className="sample-stage" data-reveal>
-          <QuoteRotator quotes={QUOTES} />
-        </div>
-      </section>
+      <InterpretationStatement />
 
-      <section className="section section-lineage" id="lineage" aria-labelledby="lineage-title">
-        <div className="section-head" data-reveal>
-          <p className="eyebrow">Как связаны карточки</p>
-          <h2 id="lineage-title">Каждый объект знает, откуда он появился</h2>
-          <p>
-            Портрет — не финальный документ, а начало пути. Наблюдение вырастает
-            в гипотезу, гипотеза — в эксперимент, а он — в задачу или привычку.
-            Связь сохраняется: у карточки всегда видно, из чего она выросла.
-          </p>
-        </div>
-        <ol className="lineage-flow" data-reveal>
-          {LINEAGE.map((step, index) => (
-            <li className="lineage-step" key={step.id}>
-              <span className="lineage-step__index">0{index + 1}</span>
-              <h3>{step.label}</h3>
-              <p>{step.copy}</p>
-            </li>
-          ))}
-        </ol>
-        <div className="lineage-example" data-reveal>
-          <p className="eyebrow">Пример цепочки</p>
-          <p className="lineage-example__path">
-            Портрет → «Вам нужен свой ритм» → эксперимент «3 дня без спешки» →
-            задача «Заблокировать утро» → привычка «10 минут тишины»
-          </p>
-          <p className="lineage-example__note">
-            Откройте любую карточку — увидите хлебные крошки и сможете вернуться
-            к источнику. Ничего не появляется «из воздуха».
-          </p>
-        </div>
-      </section>
+      <LineageRail items={LINEAGE} />
 
-      <section className="section section-board" id="board" aria-labelledby="board-title">
-        <div className="section-head" data-reveal>
-          <p className="eyebrow">Рабочее пространство</p>
-          <h2 id="board-title">Доска, которая замечает закономерности</h2>
-          <p>
-            Главный экран Forma — не отчёт о личности, а живая доска. Здесь
-            наблюдения, гипотезы, эксперименты, задачи и привычки лежат рядом
-            и постепенно складываются в картину.
-          </p>
+      <section className="board-block" id="board" aria-labelledby="board-title">
+        <div className="section board-head">
+          <div className="section-head">
+            <p className="eyebrow">Рабочее пространство</p>
+            <h2 id="board-title">Доска, которая замечает закономерности</h2>
+            <p>
+              Не отчёт и не оценка: доска держит ваши наблюдения рядом,
+              показывает повторяющееся и предлагает следующий шаг.
+            </p>
+          </div>
         </div>
-        <div className="feature-grid" data-reveal>
-          {BOARD_POINTS.map((item, index) => (
-            <article className="feature-card" key={item.id}>
-              <span className="method-index">0{index + 1}</span>
-              <h3>{item.title}</h3>
-              <p>{item.copy}</p>
-            </article>
-          ))}
-        </div>
+        <ScrollListIndex items={BOARD_POINTS.map((b, i) => ({
+          title: b.title,
+          note: b.copy,
+          image: `/forma-media/p${(i % 4) + 1}.jpg`,
+          alt: '',
+        }))} />
       </section>
 
       <section className="section section-next" id="connections" aria-labelledby="next-title">
-        <div className="section-head" data-reveal>
+        <div className="section-head">
           <p className="eyebrow">Что дальше</p>
           <h2 id="next-title">Следующие направления</h2>
           <p>
@@ -465,7 +439,7 @@ export function Landing({
             готово.
           </p>
         </div>
-        <div className="next-grid" data-reveal>
+        <div className="next-grid">
           <article className="next-card">
             <span className="section-tag">Forma Connections · скоро</span>
             <h3>Понимать себя — значит лучше понимать других</h3>
@@ -505,14 +479,14 @@ export function Landing({
       </aside>
 
       <section className="section section-plans" id="plans" aria-labelledby="plans-title">
-        <div className="section-head" data-reveal>
+        <div className="section-head">
           <h2 id="plans-title">Бесплатный старт — после регистрации.</h2>
           <p>
             Аккаунт — первое условие заказа. Базовый разбор и стартовая доска доступны бесплатно;
             полный формат и расширенный доступ выбираются в кабинете.
           </p>
         </div>
-        <div className="plans-grid" data-reveal>
+        <div className="plans-grid">
           {PLANS.map((plan) => (
             <article
               key={plan.id}
@@ -536,49 +510,15 @@ export function Landing({
           className="btn btn-primary btn-lg plans-cta"
           type="button"
           onClick={start}
-          data-reveal
+         
         >
           {user ? startLabel : 'Создать аккаунт и начать'} <ArrowRight size={18} aria-hidden="true" />
         </button>
       </section>
 
-      <section className="section section-method" id="method" aria-labelledby="method-title">
-        <div className="section-head" data-reveal>
-          <h2 id="method-title">Корректный расчёт. Честный язык.</h2>
-          <p>
-            Расчёты делаются по данным рождения, а интерпретации остаются символической точкой
-            зрения.
-          </p>
-        </div>
-        <div className="method-grid" data-reveal>
-          <div className="method-card">
-            <span className="method-index">01</span>
-            <h3>Расчёт по данным</h3>
-            <p>
-              Актуальные астрономические данные и проверенные правила расчёта — без устаревших
-              таблиц.
-            </p>
-          </div>
-          <div className="method-card">
-            <span className="method-index">02</span>
-            <h3>Точность координат</h3>
-            <p>
-              Планеты, асцендент и дома рассчитываются по времени и месту рождения с точностью до
-              0,05°.
-            </p>
-          </div>
-          <div className="method-card">
-            <span className="method-index">03</span>
-            <h3>Интерпретация как точка зрения</h3>
-            <p>
-              Символические выводы собраны по правилам: повторяющиеся темы, расхождения и одно
-              наблюдение для проверки на опыте.
-            </p>
-          </div>
-        </div>
-      </section>
+      <ScrollHighlight id="method" />
 
-      <section className="cta-band" aria-labelledby="cta-title" data-reveal>
+      <section className="cta-band" aria-labelledby="cta-title">
         <div>
           <h2 id="cta-title">Forma — пространство, которое меняется вместе с тобой</h2>
           <p>Forma futures. A space to explore, understand and evolve.</p>

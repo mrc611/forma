@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronDown, Compass, FileText, House, LogIn, LogOut, Sparkles, UserRound } from 'lucide-react'
-import { activateEmail, ApiError, exchangeOAuthCode, fetchExamplePortrait, fetchSession, logout, resendActivation, verifyEmailLogin } from './api'
+import { activateEmail, ApiError, exchangeOAuthCode, fetchExamplePortrait, fetchSession, logout, resendActivation, setPassword, verifyEmailLogin } from './api'
 import { AuthSheet } from './auth'
 import { FooterTitle } from './footer-title'
 import { FooterSpider } from './footer-spider'
 import { Kabinet } from './kabinet'
 import { Landing } from './landing'
+import { MarsDoor } from './mars-door'
+import { MarsGame } from './mars-game'
 import { LANDING_ORIGIN, crossHostEnabled, isAppHost, isLandingHost, redirectToApp, redirectToLanding } from './hosts'
 import { useSmoothScroll } from './smooth-scroll'
 import { Payment } from './payment'
@@ -13,6 +15,7 @@ import { PortraitView } from './portrait-screen'
 import { isStandalone } from './pwa'
 import { PwaBanner } from './pwa-ui'
 import { Staff } from './staff'
+import { PrivacyPage, TermsPage } from './legal'
 import { TarotTool } from './tarot-tool'
 import {
   clearPendingOrder,
@@ -31,7 +34,17 @@ const SAVED_KEY = 'forma.portrait.saved.v2'
 const DRAFT_KEY = 'forma.request.v2'
 const LEGACY_DRAFT_KEY = 'forma.request.v1'
 
-type BaseRoute = 'home' | 'portraits' | 'kabinet' | 'tarot' | 'payment' | 'staff' | 'example'
+type BaseRoute =
+  | 'home'
+  | 'portraits'
+  | 'kabinet'
+  | 'tarot'
+  | 'mars'
+  | 'payment'
+  | 'staff'
+  | 'example'
+  | 'privacy'
+  | 'terms'
 type AuthIntent = 'login' | 'register'
 
 type OAuthCallback =
@@ -195,10 +208,15 @@ export default function App() {
   const [activationNotice, setActivationNotice] = useState('')
   const [activationTone, setActivationTone] = useState<'success' | 'error'>('success')
   const [activationBusy, setActivationBusy] = useState(false)
+  const [mustChangePassword, setMustChangePassword] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [newPasswordBusy, setNewPasswordBusy] = useState(false)
+  const [newPasswordError, setNewPasswordError] = useState<string | null>(null)
   const authPending = oauthPending || Boolean(activationToken) || Boolean(emailLoginToken)
   const baseRoute = useRef<BaseRoute>('home')
   const authOpen = route.name === 'vhod'
   const viewRoute = authOpen ? baseRoute.current : route.name
+  const inCabinet = viewRoute === 'kabinet'
 
   useEffect(() => {
     setAccountOpen(false)
@@ -213,10 +231,12 @@ export default function App() {
       const headerHeight = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 66
       const marker = window.scrollY + headerHeight + 120
       let current = ''
-      for (const id of ['inside', 'plans', 'method']) {
+      for (const id of ['inside', 'create', 'plans', 'method']) {
         const element = document.getElementById(id)
         if (!element) continue
-        if (element.getBoundingClientRect().top + window.scrollY <= marker) current = id
+        if (element.getBoundingClientRect().top + window.scrollY <= marker) {
+          current = id === 'create' ? '' : id
+        }
       }
       setActiveSection(current)
     }
@@ -273,6 +293,9 @@ export default function App() {
         if (cancelled || session === undefined) return
         setUser(session)
         setSessionKnown(true)
+        if (session?.must_change_password) {
+          setMustChangePassword(true)
+        }
       })
       .finally(() => {
         if (!cancelled) setSessionChecked(true)
@@ -514,6 +537,11 @@ export default function App() {
       setSessionKnown(true)
       setRefreshKey((key) => key + 1)
       showActivationFallback(session)
+      if (session.must_change_password) {
+        setMustChangePassword(true)
+        setNewPassword('')
+        setNewPasswordError(null)
+      }
       const plan = readSelectedPlan()
       // С лендинга человек уходит в кабинет сразу после входа: тариф
       // передаём адресом, сессия уже общая для 611.su и app.611.su.
@@ -551,6 +579,9 @@ export default function App() {
       clearPendingOrder()
       clearSelectedPlan()
       setActivationNotice('')
+      setMustChangePassword(false)
+      setNewPassword('')
+      setNewPasswordError(null)
       navigate('', { replace: true })
     }
   }, [clearDraft, clearPortraitSession])
@@ -776,7 +807,16 @@ export default function App() {
   )
 
   let page
-  if (viewRoute === 'example') {
+  if (viewRoute === 'mars') {
+    page = (
+      <MarsGame
+        onExit={() => {
+          navigate('')
+          window.scrollTo({ top: 0, behavior: 'auto' })
+        }}
+      />
+    )
+  } else if (viewRoute === 'example') {
     page = example.result ? (
       <PortraitView
         result={example.result}
@@ -841,6 +881,10 @@ export default function App() {
         )}
       </main>
     )
+  } else if (viewRoute === 'privacy') {
+    page = <PrivacyPage />
+  } else if (viewRoute === 'terms') {
+    page = <TermsPage />
   } else if (viewRoute === 'kabinet') {
     page = kabinetPage
   } else if (viewRoute === 'payment') {
@@ -874,7 +918,7 @@ export default function App() {
     )
   }
 
-  const immersive = viewRoute === 'tarot'
+  const immersive = viewRoute === 'tarot' || viewRoute === 'mars'
   const focused =
     immersive || viewRoute === 'portraits' || viewRoute === 'payment' || viewRoute === 'example'
   const navActive = viewRoute === 'home' ? activeSection : cabinetSection
@@ -968,7 +1012,7 @@ export default function App() {
             <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
             <span className="brand-name">Forma</span>
           </button>
-          {!focused && !appShell && (
+          {!focused && !appShell && !inCabinet && (
             <nav className="topnav" aria-label="Основная навигация">
               <button
                 type="button"
@@ -1006,9 +1050,11 @@ export default function App() {
           )}
           <div className="topbar-actions">
             {accountControl}
-            {!focused && !appShell && (
+            {!focused && !appShell && !inCabinet && (
               <button className="topbar-cta" type="button" onClick={startNew}>
-                Собрать портрет <ArrowRight size={15} aria-hidden="true" />
+                <span className="topbar-cta-full">Собрать портрет</span>
+                <span className="topbar-cta-short">Собрать</span>
+                <ArrowRight size={15} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -1044,7 +1090,7 @@ export default function App() {
         {page}
       </div>
 
-      {!focused && !appShell ? (
+      {!focused && !appShell && !inCabinet ? (
         <footer className="footer">
           <FooterSpider />
           <div className="footer-inner">
@@ -1084,20 +1130,21 @@ export default function App() {
                   <button type="button" onClick={() => goSection('inside')}>Подходы</button>
                   <button type="button" onClick={() => goSection('connections')}>Connections</button>
                   <button type="button" onClick={goExplore}>Исследовать себя</button>
-                  <button type="button" onClick={() => goSection('plans')}>Форматы</button>
                 </div>
                 <div>
                   <span>Аккаунт</span>
                   <button type="button" onClick={() => (user ? navigate('kabinet') : openLogin())}>
                     {user ? 'Кабинет' : 'Войти'}
                   </button>
-                  <button type="button" onClick={scrollToTop}>Наверх</button>
                 </div>
               </nav>
             </div>
 
             <div className="footer-end">
-              <span>© 2026 Forma</span>
+              <span className="footer-legal">
+                <span>© 2026 Forma</span>
+                {viewRoute === 'home' && <MarsDoor onEnter={() => navigate('mars')} />}
+              </span>
               <span>Числовой профиль · Карта рождения · Индивидуальная механика</span>
               <button type="button" onClick={scrollToTop}>Наверх</button>
             </div>
@@ -1105,7 +1152,7 @@ export default function App() {
         </footer>
       ) : null}
 
-      {!focused && !appShell && viewRoute !== 'home' ? (
+      {!focused && !appShell && !inCabinet && viewRoute !== 'home' ? (
         <nav className="tabbar" aria-label="Разделы">
           <button
             type="button"
@@ -1147,6 +1194,64 @@ export default function App() {
         onAccount={goCabinet}
         draftSaved={false}
       />
+
+      {mustChangePassword && user && (
+        <div className="sheet-scrim is-open" role="dialog" aria-modal="true" aria-label="Смена пароля">
+          <div className="sheet" style={{ maxWidth: 480, margin: '10vh auto' }}>
+            <div className="sheet-body">
+              <p className="eyebrow">Безопасность</p>
+              <h2 className="sheet-title">Смените пароль</h2>
+              <p className="sheet-lead">
+                Вы вошли с временным паролем. Задайте новый пароль, чтобы продолжить.
+              </p>
+              <form
+                className="sheet-form"
+                onSubmit={async (event) => {
+                  event.preventDefault()
+                  if (newPasswordBusy) return
+                  if (newPassword.trim().length < 8) {
+                    setNewPasswordError('Пароль должен быть не короче 8 символов.')
+                    return
+                  }
+                  setNewPasswordBusy(true)
+                  setNewPasswordError(null)
+                  try {
+                    const updated = await setPassword(newPassword)
+                    setUser(updated)
+                    setMustChangePassword(false)
+                    setNewPassword('')
+                  } catch (cause) {
+                    setNewPasswordError(
+                      cause instanceof ApiError ? cause.detail : 'Не удалось сменить пароль.',
+                    )
+                  } finally {
+                    setNewPasswordBusy(false)
+                  }
+                }}
+              >
+                <label className="field-group">
+                  <span className="field-label">Новый пароль</span>
+                  <span className="input-wrap">
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      autoComplete="new-password"
+                      placeholder="Не короче 8 символов"
+                      minLength={8}
+                      required
+                    />
+                  </span>
+                </label>
+                {newPasswordError && <p className="inline-alert" role="alert">{newPasswordError}</p>}
+                <button className="btn btn-primary btn-block" type="submit" disabled={newPasswordBusy}>
+                  {newPasswordBusy ? 'Сохраняю…' : 'Сохранить новый пароль'}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

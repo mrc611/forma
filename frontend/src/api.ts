@@ -82,12 +82,32 @@ export async function login(identifier: string, password: string): Promise<Sessi
   return payload.user
 }
 
-export async function register(email: string, password: string): Promise<RegisterResult> {
+export interface RegisterConsents {
+  age_18_confirmed: boolean
+  personal_data_consent: boolean
+  marketing_consent?: boolean
+  subject_for?: 'self' | 'other'
+  third_party_consent?: boolean
+}
+
+export async function register(
+  email: string,
+  password: string,
+  consents?: RegisterConsents,
+): Promise<RegisterResult> {
   const response = await fetch('/api/auth/register', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      email,
+      password,
+      age_18_confirmed: consents?.age_18_confirmed ?? false,
+      personal_data_consent: consents?.personal_data_consent ?? false,
+      marketing_consent: consents?.marketing_consent ?? false,
+      subject_for: consents?.subject_for ?? 'self',
+      third_party_consent: consents?.third_party_consent ?? false,
+    }),
   })
   if (!response.ok) throw await readError(response)
   const payload = (await response.json()) as {

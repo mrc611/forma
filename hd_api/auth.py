@@ -41,7 +41,9 @@ ROLE_FREE_UNLIMITED = "free_unlimited"
 # Только bootstrap-идентификаторы; админку не выдаём через интерфейс.
 ROLE_STAFF = "staff"
 
-_USER_SELECT = "SELECT id, email, phone, created_at, role, email_verified FROM users"
+_USER_SELECT = (
+    "SELECT id, email, phone, created_at, role, email_verified, must_change_password FROM users"
+)
 
 _SCRYPT_N = 2**14
 _SCRYPT_R = 8
@@ -196,6 +198,8 @@ class User:
     entitlement: str | None = None
     # Existing/OAuth accounts stay verified; new email/password accounts get a link.
     email_verified: bool = True
+    # When true, the UI should prompt the user to set a new password.
+    must_change_password: bool = False
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -206,6 +210,7 @@ class User:
             "entitlement": user_entitlement(self),
             "role": self.role,
             "email_verified": self.email_verified,
+            "must_change_password": self.must_change_password,
         }
 
 
@@ -331,6 +336,17 @@ class AuthStore:
                         created_at TEXT NOT NULL,
                         expires_at TEXT NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS consents (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        kind TEXT NOT NULL,
+                        version TEXT NOT NULL,
+                        text_sha256 TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        withdrawn_at TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS consents_user ON consents(user_id);
+                    CREATE INDEX IF NOT EXISTS consents_kind ON consents(kind);
                     """
                 )
                 columns = {
@@ -345,6 +361,24 @@ class AuthStore:
                 if "email_verified" not in columns:
                     connection.execute(
                         "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1"
+                    )
+                if "age_18_confirmed" not in columns:
+                    connection.execute(
+                        "ALTER TABLE users ADD COLUMN age_18_confirmed INTEGER NOT NULL DEFAULT 0"
+                    )
+                if "subject_for" not in columns:
+                    connection.execute(
+                        "ALTER TABLE users ADD COLUMN subject_for TEXT NOT NULL DEFAULT 'self'"
+                    )
+                if "stage" not in columns:
+                    connection.execute(
+                        "ALTER TABLE users ADD COLUMN stage TEXT NOT NULL DEFAULT 'registered'"
+                    )
+                if "last_activity_at" not in columns:
+                    connection.execute("ALTER TABLE users ADD COLUMN last_activity_at TEXT")
+                if "must_change_password" not in columns:
+                    connection.execute(
+                        "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
                     )
                 connection.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS users_phone "
@@ -377,9 +411,7 @@ class AuthStore:
         except (OSError, sqlite3.Error) as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
-    def _entitlement_for(
-        self, email: str, phone: str | None, role: str = ROLE_USER
-    ) -> str | None:
+    def _entitlement_for(self, email: str, phone: str | None, role: str = ROLE_USER) -> str | None:
         if role in (ROLE_STAFF, ROLE_FREE_UNLIMITED):
             return "extended"
         # Always read the live table: access can be granted or revoked while a
@@ -402,6 +434,9 @@ class AuthStore:
         stored_role = row["role"] if "role" in columns else ROLE_USER
         role = _effective_role(row["email"], row["phone"], stored_role)
         verified = bool(row["email_verified"]) if "email_verified" in columns else True
+        must_change_password = (
+            bool(row["must_change_password"]) if "must_change_password" in columns else False
+        )
         return User(
             id=row["id"],
             email=row["email"],
@@ -410,6 +445,7 @@ class AuthStore:
             role=role,
             entitlement=self._entitlement_for(row["email"], row["phone"], role),
             email_verified=verified,
+            must_change_password=must_change_password,
         )
 
     def create_user(
@@ -419,6 +455,7 @@ class AuthStore:
         phone: str | None = None,
         *,
         email_verified: bool = True,
+        must_change_password: bool = False,
     ) -> User:
         normalized = normalize_email(email)
         normalized_phone = normalize_phone(phone) if phone else None
@@ -432,13 +469,14 @@ class AuthStore:
             role=role,
             entitlement=self._entitlement_for(normalized, normalized_phone, role),
             email_verified=email_verified,
+            must_change_password=must_change_password,
         )
         try:
             with self._lock, self._connect() as connection:
                 connection.execute(
                     "INSERT INTO users "
-                    "(id, email, phone, password_hash, created_at, role, email_verified) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "(id, email, phone, password_hash, created_at, role, email_verified, must_change_password) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         user.id,
                         user.email,
@@ -447,6 +485,7 @@ class AuthStore:
                         user.created_at,
                         user.role,
                         int(email_verified),
+                        int(must_change_password),
                     ),
                 )
         except sqlite3.IntegrityError as exc:
@@ -567,13 +606,180 @@ class AuthStore:
         except (sqlite3.Error, AuthError) as exc:
             raise AuthUnavailable("Не удалось войти через внешний сервис.") from exc
 
+    def record_consent(
+        self,
+        user_id: str,
+        kind: str,
+        version: str,
+        text_sha256: str = "",
+    ) -> None:
+        """Записать согласие (дата, версия текста, хэш текста)."""
+        from .consents import CONSENT_KINDS
+
+        if kind not in CONSENT_KINDS:
+            raise AuthError("Неизвестный вид согласия.")
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "INSERT INTO consents (user_id, kind, version, text_sha256, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (user_id, kind, version, text_sha256, _now().isoformat()),
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось записать согласие.") from exc
+
+    def list_consents(self, user_id: str) -> list[dict[str, object]]:
+        """Все записи согласий пользователя (включая отозванные)."""
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    "SELECT kind, version, text_sha256, created_at, withdrawn_at "
+                    "FROM consents WHERE user_id = ? ORDER BY id",
+                    (user_id,),
+                ).fetchall()
+                return [dict(row) for row in rows]
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def has_active_consent(self, user_id: str, kind: str) -> bool:
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT 1 FROM consents WHERE user_id = ? AND kind = ? "
+                    "AND withdrawn_at IS NULL LIMIT 1",
+                    (user_id, kind),
+                ).fetchone()
+                return row is not None
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def withdraw_consent(self, user_id: str, kind: str | None = None) -> int:
+        """Отозвать согласие(я). kind=None — отозвать все активные."""
+        try:
+            with self._lock, self._connect() as connection:
+                if kind is None:
+                    cursor = connection.execute(
+                        "UPDATE consents SET withdrawn_at = ? "
+                        "WHERE user_id = ? AND withdrawn_at IS NULL",
+                        (_now().isoformat(), user_id),
+                    )
+                else:
+                    cursor = connection.execute(
+                        "UPDATE consents SET withdrawn_at = ? "
+                        "WHERE user_id = ? AND kind = ? AND withdrawn_at IS NULL",
+                        (_now().isoformat(), user_id, kind),
+                    )
+                return cursor.rowcount
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Не удалось отозвать согласие.") from exc
+
+    def set_subject_for(self, user_id: str, subject_for: str) -> None:
+        if subject_for not in ("self", "other"):
+            raise AuthError("subject_for: ожидается 'self' или 'other'.")
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "UPDATE users SET subject_for = ? WHERE id = ?", (subject_for, user_id)
+                )
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def mark_age_18_confirmed(self, user_id: str) -> None:
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute("UPDATE users SET age_18_confirmed = 1 WHERE id = ?", (user_id,))
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def touch_activity(self, user_id: str) -> None:
+        """Обновить время последней активности (для стадии аккаунта)."""
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute(
+                    "UPDATE users SET last_activity_at = ? WHERE id = ?",
+                    (_now().isoformat(), user_id),
+                )
+        except sqlite3.Error:
+            pass  # активность не критична для запроса
+
+    def set_account_stage(self, user_id: str, stage: str) -> None:
+        allowed = {
+            "registered",
+            "activated",
+            "active",
+            "sparse",
+            "sleeping",
+            "archived",
+            "graduated",
+        }
+        if stage not in allowed:
+            raise AuthError("Неизвестная стадия аккаунта.")
+        try:
+            with self._lock, self._connect() as connection:
+                connection.execute("UPDATE users SET stage = ? WHERE id = ?", (stage, user_id))
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def account_stage(self, user_id: str, *, activated: bool = False) -> str:
+        """Вычисленная стадия аккаунта по правилам ТЗ (§6).
+
+        Хранимый override (`archived`/`graduated`) побеждает; `sleeping` и
+        `sparse` выводятся из времени последней активности.
+        """
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT stage, last_activity_at, created_at FROM users WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+        if row is None:
+            return "registered"
+        stored = row["stage"] if "stage" in row.keys() else "registered"
+        if stored in ("archived", "graduated"):
+            return stored
+        anchor_raw = row["last_activity_at"] or row["created_at"]
+        try:
+            anchor = datetime.fromisoformat(anchor_raw)
+        except (TypeError, ValueError):
+            anchor = _now()
+        if anchor.tzinfo is None:
+            anchor = anchor.replace(tzinfo=UTC)
+        days = (_now() - anchor).total_seconds() / 86400.0
+        if days >= 60:
+            return "sleeping"
+        if days >= 14:
+            return "sparse"
+        if stored == "activated" or activated:
+            return "active" if days < 14 else "activated"
+        return "registered"
+
     def delete_user(self, user_id: str) -> bool:
         """Удалить аккаунт вместе с сессиями и связанными входами."""
         try:
             with self._lock, self._connect() as connection:
+                # Полное каскадное удаление: сессии, входы, привязки, согласия.
                 connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
                 connection.execute("DELETE FROM identities WHERE user_id = ?", (user_id,))
+                connection.execute("DELETE FROM consents WHERE user_id = ?", (user_id,))
+                connection.execute("DELETE FROM email_activations WHERE user_id = ?", (user_id,))
+                connection.execute("DELETE FROM email_logins WHERE user_id = ?", (user_id,))
+                connection.execute("DELETE FROM passkey_credentials WHERE user_id = ?", (user_id,))
+                connection.execute("DELETE FROM passkey_challenges WHERE user_id = ?", (user_id,))
+                row = connection.execute(
+                    "SELECT email, phone FROM users WHERE id = ?", (user_id,)
+                ).fetchone()
                 cursor = connection.execute("DELETE FROM users WHERE id = ?", (user_id,))
+                # Удалённый аккаунт не должен восстанавливать привилегии при повторной регистрации.
+                if row is not None:
+                    identifiers = [row["email"]]
+                    if row["phone"]:
+                        identifiers.append(row["phone"])
+                    connection.executemany(
+                        "DELETE FROM unlimited_access WHERE identifier = ?",
+                        [(identifier,) for identifier in identifiers],
+                    )
                 return cursor.rowcount == 1
         except sqlite3.Error as exc:
             raise AuthUnavailable("Не удалось удалить аккаунт.") from exc
@@ -594,7 +800,68 @@ class AuthStore:
                     "UPDATE users SET password_hash = ? WHERE id = ?", (encoded, row["id"])
                 )
                 connection.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+                row = connection.execute(_USER_SELECT + " WHERE id = ?", (row["id"],)).fetchone()
                 return self._user(row)
+        except sqlite3.Error as exc:
+            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
+
+    def ensure_phone_user(
+        self,
+        phone: str,
+        password: str,
+        *,
+        must_change_password: bool = False,
+    ) -> User:
+        """Create or update a phone-first account (synthetic internal email)."""
+        normalized_phone = normalize_phone(phone)
+        _validate_password(password)
+        encoded = hash_password(password)
+        synthetic_email = f"phone{normalized_phone}@users.forma.local"
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    _USER_SELECT + " WHERE phone = ?",
+                    (normalized_phone,),
+                ).fetchone()
+                if row is not None:
+                    connection.execute(
+                        "UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?",
+                        (encoded, int(must_change_password), row["id"]),
+                    )
+                    connection.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+                    row = connection.execute(_USER_SELECT + " WHERE id = ?", (row["id"],)).fetchone()
+                    return self._user(row)
+                role = _effective_role(synthetic_email, normalized_phone)
+                user = User(
+                    id=secrets.token_urlsafe(12),
+                    email=synthetic_email,
+                    phone=normalized_phone,
+                    created_at=_now().isoformat(),
+                    role=role,
+                    entitlement=self._entitlement_for(synthetic_email, normalized_phone, role),
+                    email_verified=True,
+                    must_change_password=must_change_password,
+                )
+                connection.execute(
+                    "INSERT INTO users "
+                    "(id, email, phone, password_hash, created_at, role, email_verified, must_change_password) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        user.id,
+                        user.email,
+                        user.phone,
+                        encoded,
+                        user.created_at,
+                        user.role,
+                        1,
+                        int(must_change_password),
+                    ),
+                )
+                return user
+        except sqlite3.IntegrityError as exc:
+            if "users.email" in str(exc):
+                raise EmailAlreadyUsed("Аккаунт с таким email уже существует.") from exc
+            raise PhoneAlreadyUsed("Этот телефон уже привязан к другому аккаунту.") from exc
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
@@ -629,9 +896,7 @@ class AuthStore:
     def get_user_by_id(self, user_id: str) -> User | None:
         try:
             with self._connect() as connection:
-                row = connection.execute(
-                    _USER_SELECT + " WHERE id = ?", (user_id,)
-                ).fetchone()
+                row = connection.execute(_USER_SELECT + " WHERE id = ?", (user_id,)).fetchone()
                 if row is None:
                     return None
                 return self._user(row)
@@ -751,8 +1016,7 @@ class AuthStore:
         try:
             with self._lock, self._connect() as connection:
                 connection.execute(
-                    "UPDATE email_logins SET used_at = ? "
-                    "WHERE user_id = ? AND used_at IS NULL",
+                    "UPDATE email_logins SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
                     (now.isoformat(), user_id),
                 )
                 connection.execute(
@@ -821,25 +1085,23 @@ class AuthStore:
         """Set or replace a password for an already authenticated, verified account."""
         _validate_password(password)
         encoded = hash_password(password)
-        keep_hash = (
-            hashlib.sha256(keep_session.encode("utf-8")).hexdigest() if keep_session else ""
-        )
+        keep_hash = hashlib.sha256(keep_session.encode("utf-8")).hexdigest() if keep_session else ""
         try:
             with self._lock, self._connect() as connection:
-                row = connection.execute(
-                    _USER_SELECT + " WHERE id = ?", (user_id,)
-                ).fetchone()
+                row = connection.execute(_USER_SELECT + " WHERE id = ?", (user_id,)).fetchone()
                 if row is None:
                     raise AuthError("Аккаунт не найден.")
                 if not row["email_verified"]:
                     raise AuthError("Сначала подтвердите email.")
                 connection.execute(
-                    "UPDATE users SET password_hash = ? WHERE id = ?", (encoded, user_id)
+                    "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?",
+                    (encoded, user_id),
                 )
                 connection.execute(
                     "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
                     (user_id, keep_hash),
                 )
+                row = connection.execute(_USER_SELECT + " WHERE id = ?", (user_id,)).fetchone()
                 return self._user(row)
         except sqlite3.Error as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
@@ -968,9 +1230,7 @@ class AuthStore:
         normalized = normalize_email(email)
         try:
             with self._lock, self._connect() as connection:
-                row = connection.execute(
-                    _USER_SELECT + " WHERE id = ?", (user_id,)
-                ).fetchone()
+                row = connection.execute(_USER_SELECT + " WHERE id = ?", (user_id,)).fetchone()
                 if row is None:
                     raise AuthError("Аккаунт не найден.")
                 connection.execute(
@@ -1219,9 +1479,7 @@ class AuthStore:
                 ).fetchone()
                 if existing is not None and existing["user_id"] != user_id:
                     raise IdentityConflict("Этот вход уже привязан к другому аккаунту.")
-                row = connection.execute(
-                    _USER_SELECT + " WHERE id = ?", (user_id,)
-                ).fetchone()
+                row = connection.execute(_USER_SELECT + " WHERE id = ?", (user_id,)).fetchone()
                 if row is None:
                     raise AuthError("Пользователь не найден.")
                 if hint is not None and hint != row["email"]:
@@ -1245,41 +1503,6 @@ class AuthStore:
         except (sqlite3.Error, AuthError) as exc:
             raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
 
-    def ensure_phone_user(self, phone: str) -> User:
-        normalized = normalize_phone(phone)
-        try:
-            with self._lock, self._connect() as connection:
-                row = connection.execute(
-                    _USER_SELECT + " WHERE phone = ?", (normalized,)
-                ).fetchone()
-                if row is not None:
-                    return self._user(row)
-                placeholder_email = f"phone_{normalized.lstrip('+')}@users.forma.local"
-                role = _effective_role(placeholder_email, normalized)
-                user = User(
-                    id=secrets.token_urlsafe(12),
-                    email=placeholder_email,
-                    phone=normalized,
-                    created_at=_now().isoformat(),
-                    role=role,
-                    entitlement=self._entitlement_for(placeholder_email, normalized, role),
-                )
-                connection.execute(
-                    "INSERT INTO users (id, email, phone, password_hash, created_at, role) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (
-                        user.id,
-                        user.email,
-                        user.phone,
-                        hash_password(secrets.token_urlsafe(32)),
-                        user.created_at,
-                        role,
-                    ),
-                )
-                return user
-        except sqlite3.Error as exc:
-            raise AuthUnavailable("Хранилище аккаунтов недоступно.") from exc
-
     def authenticate(self, identifier: str, password: str) -> User | None:
         try:
             if "@" in identifier:
@@ -1291,7 +1514,7 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    f"SELECT id, email, phone, password_hash, created_at, role, email_verified "
+                    f"SELECT id, email, phone, password_hash, created_at, role, email_verified, must_change_password "
                     f"FROM users WHERE {column} = ?",
                     (normalized,),
                 ).fetchone()
@@ -1412,6 +1635,11 @@ def _main() -> None:
         help="attach a phone number for phone + password login",
     )
     parser.add_argument(
+        "--must-change-password",
+        action="store_true",
+        help="require the user to change password after next login",
+    )
+    parser.add_argument(
         "--add-unlimited",
         metavar="IDENTIFIER",
         help="add an email or phone to the unlimited-access list",
@@ -1444,15 +1672,31 @@ def _main() -> None:
         print(f"superuser role: {store.set_role(target.id, ROLE_STAFF).email}")
         return
     if not args.email or not args.password:
-        parser.error("укажите email и пароль или одну из команд администрирования")
-    user = (
-        store.set_password(args.email, args.password)
-        if args.reset_password
-        else store.ensure_user(args.email, args.password)
-    )
-    if args.phone:
-        user = store.set_phone(user.id, args.phone)
-    print(f"account ready: {user.email}")
+        parser.error("укажите email/телефон и пароль или одну из команд администрирования")
+    identifier = args.email.strip()
+    if "@" in identifier:
+        user = (
+            store.set_password(identifier, args.password)
+            if args.reset_password
+            else store.ensure_user(identifier, args.password)
+        )
+        if args.phone:
+            user = store.set_phone(user.id, args.phone)
+    else:
+        user = store.ensure_phone_user(
+            identifier,
+            args.password,
+            must_change_password=args.must_change_password,
+        )
+    if args.must_change_password and "@" in identifier and not args.reset_password:
+        # ensure flag for email users too
+        with store._lock, store._connect() as connection:
+            connection.execute(
+                "UPDATE users SET must_change_password = 1 WHERE id = ?",
+                (user.id,),
+            )
+        user = store.get_user_by_id(user.id) or user
+    print(f"account ready: {user.email} phone={user.phone} must_change_password={user.must_change_password}")
 
 
 if __name__ == "__main__":

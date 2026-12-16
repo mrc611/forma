@@ -322,20 +322,24 @@ class VkWidgetApiTests(unittest.TestCase):
             ) as client:
                 created = await client.post(
                     "/auth/register",
-                    json={"email": "owner@example.com", "password": "Tpmndf123"},
+                    json={
+                        "email": "owner@example.com",
+                        "password": "Tpmndf123",
+                        "age_18_confirmed": True,
+                        "personal_data_consent": True,
+                    },
                 )
                 user_id = created.json()["user"]["id"]
-                start = await client.get(
-                    "/auth/oauth/vk/start?link=1", follow_redirects=False
-                )
+                start = await client.get("/auth/oauth/vk/start?link=1", follow_redirects=False)
                 self.assertEqual(start.status_code, 302, start.text)
                 state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
 
-                with mock.patch(
-                    "hd_api.oauth.exchange_code", return_value="access-token"
-                ), mock.patch(
-                    "hd_api.oauth.fetch_identity",
-                    return_value=("42", "shared@example.com", "Марк"),
+                with (
+                    mock.patch("hd_api.oauth.exchange_code", return_value="access-token"),
+                    mock.patch(
+                        "hd_api.oauth.fetch_identity",
+                        return_value=("42", "shared@example.com", "Марк"),
+                    ),
                 ):
                     linked = await client.post(
                         "/auth/oauth/vk/exchange",
@@ -350,11 +354,12 @@ class VkWidgetApiTests(unittest.TestCase):
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=self.app), base_url="http://test"
             ) as client:
-                with mock.patch(
-                    "hd_api.oauth.exchange_code", return_value="access-token"
-                ), mock.patch(
-                    "hd_api.oauth.fetch_identity",
-                    return_value=("42", "other@example.com", "Марк"),
+                with (
+                    mock.patch("hd_api.oauth.exchange_code", return_value="access-token"),
+                    mock.patch(
+                        "hd_api.oauth.fetch_identity",
+                        return_value=("42", "other@example.com", "Марк"),
+                    ),
                 ):
                     signed_in = await client.post(
                         "/auth/oauth/vk/exchange",
@@ -377,18 +382,24 @@ class VkWidgetApiTests(unittest.TestCase):
             ) as client:
                 created = await client.post(
                     "/auth/register",
-                    json={"email": "shared@example.com", "password": "Tpmndf123"},
+                    json={
+                        "email": "shared@example.com",
+                        "password": "Tpmndf123",
+                        "age_18_confirmed": True,
+                        "personal_data_consent": True,
+                    },
                 )
                 user_id = created.json()["user"]["id"]
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=self.app), base_url="http://test"
             ) as client:
                 config = widget_config("vk", "https://611.su")
-                with mock.patch(
-                    "hd_api.oauth.exchange_code", return_value="access-token"
-                ), mock.patch(
-                    "hd_api.oauth.fetch_identity",
-                    return_value=("99", "shared@example.com", "Марк"),
+                with (
+                    mock.patch("hd_api.oauth.exchange_code", return_value="access-token"),
+                    mock.patch(
+                        "hd_api.oauth.fetch_identity",
+                        return_value=("99", "shared@example.com", "Марк"),
+                    ),
                 ):
                     response = await client.post(
                         "/auth/oauth/vk/exchange",
@@ -411,11 +422,14 @@ class VkWidgetApiTests(unittest.TestCase):
             ) as client:
                 await client.post(
                     "/auth/register",
-                    json={"email": "owner@example.com", "password": "Tpmndf123"},
+                    json={
+                        "email": "owner@example.com",
+                        "password": "Tpmndf123",
+                        "age_18_confirmed": True,
+                        "personal_data_consent": True,
+                    },
                 )
-                start = await client.get(
-                    "/auth/oauth/vk/start?link=1", follow_redirects=False
-                )
+                start = await client.get("/auth/oauth/vk/start?link=1", follow_redirects=False)
                 state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=self.app), base_url="http://test"

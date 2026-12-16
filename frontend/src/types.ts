@@ -7,6 +7,7 @@ export type SessionUser = {
   role?: string | null
   email_verified?: boolean
   linked_providers?: string[] | null
+  must_change_password?: boolean
 }
 
 export type Passkey = {

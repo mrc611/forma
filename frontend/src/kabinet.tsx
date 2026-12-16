@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowRight, ArrowUpRight, BookOpen, Check, Compass, Download, Fingerprint, KeyRound, LayoutGrid, LoaderCircle, ScrollText, Settings, ShieldCheck, Sun, Trash2, User } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, Check, Compass, Download, Fingerprint, KeyRound, LayoutGrid, LoaderCircle, MoreHorizontal, ScrollText, Settings, ShieldCheck, Sun, Trash2, User } from 'lucide-react'
 import { IMaskInput } from 'react-imask'
 import {
   createPortrait,
@@ -55,11 +55,17 @@ const SIDEBAR_ITEMS = [
   { id: 'picture', label: 'Моя картина', short: 'Картина', title: 'Моя картина', lede: 'Накопленные наблюдения, выводы и личные закономерности.', icon: BookOpen },
   { id: 'explore', label: 'Explore', short: 'Explore', title: 'Explore', lede: 'Портрет и дополнительные языки исследования — источник первых гипотез.', icon: Compass },
   { id: 'board', label: 'Board', short: 'Board', title: 'Все карточки', lede: 'Состояния, направления, фильтры и собственные исследования.', icon: LayoutGrid },
+] as const
+
+// Вторичные разделы не засоряют основную навигацию: 4 пункта + «Ещё».
+const SECONDARY_ITEMS = [
   { id: 'portrait', label: 'Портрет', short: 'Портрет', title: 'Ваш портрет', lede: 'Заполните данные, проверьте их и выберите формат.', icon: ScrollText },
   { id: 'profile', label: 'Личные данные', short: 'Данные', title: 'Личные данные', lede: 'Редактируйте имя, email и настройки профиля.', icon: User },
   { id: 'security', label: 'Безопасность', short: 'Ключи', title: 'Безопасность', lede: 'Пароль и ключи доступа: управляйте способами входа в аккаунт.', icon: KeyRound },
   { id: 'settings', label: 'Настройки', short: 'Настройки', title: 'Настройки', lede: 'Экспорт данных и управление аккаунтом.', icon: Settings },
 ] as const
+
+const ALL_ITEMS = [...SIDEBAR_ITEMS, ...SECONDARY_ITEMS]
 
 export function Kabinet({
   refreshKey,
@@ -1112,7 +1118,7 @@ export function Kabinet({
     </section>
   )
 
-  const activeItem = SIDEBAR_ITEMS.find(item => item.id === activeSidebar)!
+  const activeItem = ALL_ITEMS.find(item => item.id === activeSidebar)!
 
   const onSidebarKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const index = SIDEBAR_ITEMS.findIndex(item => item.id === activeSidebar)
@@ -1159,6 +1165,34 @@ export function Kabinet({
                 </button>
               )
             })}
+            <details className="kabinet-more">
+              <summary className="kabinet-sidebar-item" aria-label="Ещё разделы">
+                <MoreHorizontal className="kabinet-sidebar-icon" aria-hidden="true" size={22} />
+                <span className="kabinet-sidebar-label">Ещё</span>
+              </summary>
+              <div className="kabinet-more-list">
+                {SECONDARY_ITEMS.map((item) => {
+                  const Icon = item.icon
+                  const isActive = activeSidebar === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      id={`kabinet-tab-${item.id}`}
+                      data-sidebar-tab={item.id}
+                      aria-label={item.label}
+                      aria-selected={isActive}
+                      aria-controls={`kabinet-panel-${item.id}`}
+                      className={`kabinet-sidebar-item ${isActive ? 'is-active' : ''}`}
+                      onClick={() => setActiveSidebar(item.id as typeof activeSidebar)}
+                    >
+                      <Icon className="kabinet-sidebar-icon" aria-hidden="true" size={22} />
+                      <span className="kabinet-sidebar-label">{item.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </details>
           </div>
         </aside>
 

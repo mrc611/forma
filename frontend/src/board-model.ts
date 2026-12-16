@@ -888,18 +888,8 @@ export function buildPatterns(items: BoardItem[], now = new Date()): Pattern[] {
     }
   }
 
-  const streaks = habits
-    .map((habit) => ({ habit, streak: habitStreak(habit.checkins, now) }))
-    .filter((entry) => entry.streak >= 3)
-    .sort((left, right) => right.streak - left.streak)
-  if (streaks[0]) {
-    patterns.push({
-      id: 'streak',
-      tone: 'positive',
-      title: 'Привычка держится',
-      note: `«${streaks[0].habit.title}» — ${streaks[0].streak} ${pluralRu(streaks[0].streak, 'день', 'дня', 'дней')} подряд.`,
-    })
-  }
+  // Стрики/«дни подряд» намеренно не показываем (ТЗ §4: без серий и игровых механик).
+  // `habitStreak` оставлен экспортированным для совместимости, но не используется в наградах.
 
   const stale = items
     .filter(

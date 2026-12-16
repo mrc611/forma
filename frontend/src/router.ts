@@ -5,10 +5,13 @@ export type RouteName =
   | 'portraits'
   | 'kabinet'
   | 'tarot'
+  | 'mars'
   | 'vhod'
   | 'payment'
   | 'staff'
   | 'example'
+  | 'privacy'
+  | 'terms'
 
 export type Route = {
   name: RouteName
@@ -22,10 +25,13 @@ const ROUTES: Record<string, RouteName> = {
   result: 'portraits',
   kabinet: 'kabinet',
   tarot: 'tarot',
+  mars: 'mars',
   vhod: 'vhod',
   payment: 'payment',
   staff: 'staff',
   example: 'example',
+  privacy: 'privacy',
+  terms: 'terms',
 }
 
 function cleanPath(path: string): string {

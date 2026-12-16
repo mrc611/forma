@@ -410,6 +410,13 @@ class RegisterRequest(BaseModel):
 
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=8, max_length=128)
+    # Согласия (ТЗ §1, стадия 1): отдельные, не предустановленные, не внутри оферты.
+    age_18_confirmed: bool = False
+    personal_data_consent: bool = False
+    marketing_consent: bool = False
+    # «Для себя или для другого человека?»
+    subject_for: str = "self"
+    third_party_consent: bool = False
 
 
 class LoginRequest(BaseModel):
@@ -448,7 +455,6 @@ def _request_birth(body: ChartRequest) -> BirthData:
         )
     except (ChartInputError, ZoneInfoNotFoundError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-
 
 
 # In-memory SMS verification codes (dev/mock and prod). Keyed by normalized phone.
@@ -674,15 +680,76 @@ def create_app() -> FastAPI:
     def register(body: RegisterRequest, response: Response) -> dict[str, object]:
         """Create a local account, send an activation link and open its first session."""
         from .auth import AuthError, AuthUnavailable
+        from .consents import (
+            CONSENT_AGE_18,
+            CONSENT_MARKETING,
+            CONSENT_PERSONAL_DATA,
+            CONSENT_THIRD_PARTY,
+            consent_text_sha256,
+            consent_version,
+        )
         from .email import EmailUnavailable, activation_url, send_activation_email
 
+        # Критерий перехода стадии 1: данные введены, согласия записываются.
+        if not body.age_18_confirmed:
+            raise HTTPException(
+                status_code=400, detail="Нужно подтвердить, что вам исполнилось 18 лет."
+            )
+        if not body.personal_data_consent:
+            raise HTTPException(
+                status_code=400,
+                detail="Нужно отдельное согласие на обработку персональных данных.",
+            )
+        if body.subject_for not in ("self", "other"):
+            raise HTTPException(status_code=400, detail="subject_for: 'self' или 'other'.")
+        if body.subject_for == "other" and not body.third_party_consent:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Для другого человека нужно подтвердить, что его согласие есть "
+                    "и это совершеннолетний человек."
+                ),
+            )
+
+        store = _store()
         try:
-            user = _store().create_user(body.email, body.password, email_verified=False)
-            token = _store().create_session(user.id)
+            user = store.create_user(body.email, body.password, email_verified=False)
+            token = store.create_session(user.id)
         except AuthError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except AuthUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        # Записываем согласия: дата, версия текста, хэш текста. Рассылки — отдельно.
+        store.mark_age_18_confirmed(user.id)
+        store.set_subject_for(user.id, body.subject_for)
+        store.record_consent(
+            user.id,
+            CONSENT_AGE_18,
+            consent_version(CONSENT_AGE_18),
+            consent_text_sha256(CONSENT_AGE_18),
+        )
+        store.record_consent(
+            user.id,
+            CONSENT_PERSONAL_DATA,
+            consent_version(CONSENT_PERSONAL_DATA),
+            consent_text_sha256(CONSENT_PERSONAL_DATA),
+        )
+        if body.marketing_consent:
+            store.record_consent(
+                user.id,
+                CONSENT_MARKETING,
+                consent_version(CONSENT_MARKETING),
+                consent_text_sha256(CONSENT_MARKETING),
+            )
+        if body.subject_for == "other":
+            store.record_consent(
+                user.id,
+                CONSENT_THIRD_PARTY,
+                consent_version(CONSENT_THIRD_PARTY),
+                consent_text_sha256(CONSENT_THIRD_PARTY),
+            )
+        store.touch_activity(user.id)
         _set_session_cookie(response, token)
         response.headers["Cache-Control"] = "no-store"
         email_sent = True
@@ -1150,12 +1217,34 @@ def create_app() -> FastAPI:
             payload.pop(key, None)
         return payload
 
+    def _is_minor(birth_date: date | str | None) -> bool:
+        """Несовершеннолетних не принимаем (ТЗ §1/§8)."""
+        if birth_date is None:
+            return False
+        if isinstance(birth_date, str):
+            try:
+                birth_date = date.fromisoformat(birth_date[:10])
+            except ValueError:
+                return False
+        today = date.today()
+        age = (
+            today.year
+            - birth_date.year
+            - ((today.month, today.day) < (birth_date.month, birth_date.day))
+        )
+        return age < 18
+
     @app.post("/portraits")
     def create_portrait(body: PortraitRequest, request: Request) -> dict[str, object]:
         """Build the unified portrait of numerology, natal chart and Human Design."""
         if not body.consent:
             raise HTTPException(
                 status_code=400, detail="Для расчёта нужно согласие на обработку данных."
+            )
+        if _is_minor(body.birth_date):
+            raise HTTPException(
+                status_code=400,
+                detail="Несовершеннолетних не принимаем: нужно подтвердить 18+ и согласие.",
             )
 
         variants = {"full": NameVariant("full", body.name, "полное")}
@@ -1413,6 +1502,24 @@ def create_app() -> FastAPI:
         except LibraryUnavailable as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    def _is_activated(user_id: str) -> bool:
+        """Активация за 7 дней (ТЗ §3/§7): минимум одна отметка и один итог."""
+        from .board import BoardUnavailable, get_board_store
+
+        try:
+            items = get_board_store().list(user_id)
+        except (BoardUnavailable, HTTPException):
+            return False
+        has_checkin = False
+        has_result = False
+        for item in items:
+            data = item.as_dict()
+            if data.get("checkin_log") or data.get("checkins"):
+                has_checkin = True
+            if data.get("kind") == "result" or data.get("outcome"):
+                has_result = True
+        return has_checkin and has_result
+
     def _board():
         from .board import BoardUnavailable, get_board_store
 
@@ -1622,7 +1729,6 @@ def create_app() -> FastAPI:
         _set_session_cookie(response, token)
         return response
 
-
     @app.post("/auth/sms/send")
     def sms_send(body: dict[str, Any]) -> dict[str, object]:
         """Отправить 4-значный код подтверждения на номер телефона."""
@@ -1732,14 +1838,102 @@ def create_app() -> FastAPI:
             portraits = get_library().count(user.id)
         except LibraryUnavailable:
             storage_ready = False
+        store = _store()
+        store.touch_activity(user.id)
         payload = user.as_dict()
-        payload["linked_providers"] = _store().list_identities(user.id)
+        payload["linked_providers"] = store.list_identities(user.id)
+        payload["stage"] = store.account_stage(user.id, activated=_is_activated(user.id))
+        payload["consents"] = store.list_consents(user.id)
         return {
             "user": payload,
             "portraits": portraits,
             "storage_ready": storage_ready,
             "session_days": _session_days(),
+            "stage": payload["stage"],
         }
+
+    @app.get("/me/consents")
+    def list_consents_endpoint(request: Request) -> dict[str, object]:
+        """Список согласий пользователя."""
+        user = _current_user(request)
+        return {"consents": _store().list_consents(user.id)}
+
+    @app.post("/me/age-18")
+    def confirm_age_18(request: Request) -> dict[str, object]:
+        """Подтвердить 18+ (например, после входа через SMS/OAuth)."""
+        from .consents import CONSENT_AGE_18, consent_text_sha256, consent_version
+
+        user = _current_user(request)
+        store = _store()
+        store.mark_age_18_confirmed(user.id)
+        if not store.has_active_consent(user.id, CONSENT_AGE_18):
+            store.record_consent(
+                user.id,
+                CONSENT_AGE_18,
+                consent_version(CONSENT_AGE_18),
+                consent_text_sha256(CONSENT_AGE_18),
+            )
+        return {"age_18_confirmed": True}
+
+    @app.post("/me/consents/grant")
+    def grant_consent_endpoint(body: dict[str, Any], request: Request) -> dict[str, object]:
+        """Записать согласие вида kind (personal_data / marketing / third_party / age_18)."""
+        from .auth import AuthError, AuthUnavailable
+        from .consents import CONSENT_KINDS, consent_text_sha256, consent_version
+
+        user = _current_user(request)
+        kind = body.get("kind")
+        if kind not in CONSENT_KINDS:
+            raise HTTPException(status_code=400, detail="Неизвестный вид согласия.")
+        try:
+            _store().record_consent(user.id, kind, consent_version(kind), consent_text_sha256(kind))
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"consents": _store().list_consents(user.id)}
+
+    @app.post("/me/consents/withdraw")
+    def withdraw_consent_endpoint(body: dict[str, Any], request: Request) -> dict[str, object]:
+        """Отозвать согласие(я). kind — вид; пусто/None — все."""
+        from .auth import AuthUnavailable
+        from .consents import CONSENT_KINDS
+
+        user = _current_user(request)
+        kind = body.get("kind")
+        if kind is not None and kind not in CONSENT_KINDS:
+            raise HTTPException(status_code=400, detail="Неизвестный вид согласия.")
+
+        try:
+            withdrawn = _store().withdraw_consent(user.id, kind)
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"withdrawn": withdrawn, "consents": _store().list_consents(user.id)}
+
+    @app.post("/me/stage")
+    def set_stage(body: dict[str, Any], request: Request) -> dict[str, object]:
+        """Выбор человека: архив / выпуск / возврат в активный (ТЗ §6/§8).
+
+        Возврат в «активный» возможен из любого состояния одним действием.
+        """
+        from .auth import AuthError, AuthUnavailable
+
+        user = _current_user(request)
+        stage = body.get("stage")
+        # Человек управляет только выбором; авто-стадии (sparse/sleeping) не выставляются вручную.
+        if stage not in ("active", "archived", "graduated", "registered"):
+            raise HTTPException(
+                status_code=400, detail="stage: 'active' | 'archived' | 'graduated' | 'registered'."
+            )
+        mapped = "registered" if stage == "active" else stage
+        try:
+            _store().set_account_stage(user.id, mapped)
+            _store().touch_activity(user.id)
+        except AuthError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AuthUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return {"stage": _store().account_stage(user.id, activated=_is_activated(user.id))}
 
     @app.post("/me/phone")
     def update_phone(body: dict[str, Any], request: Request) -> dict[str, object]:
@@ -1818,6 +2012,13 @@ def create_app() -> FastAPI:
         if not body.consent:
             raise HTTPException(
                 status_code=400, detail="Для хранения портрета в кабинете нужно согласие."
+            )
+        subject = body.portrait.get("subject") if isinstance(body.portrait, dict) else None
+        subject_birth = subject.get("birth_date") if isinstance(subject, dict) else None
+        if _is_minor(subject_birth):
+            raise HTTPException(
+                status_code=400,
+                detail="Несовершеннолетних не принимаем: нужно подтвердить 18+ и согласие.",
             )
         plan = _effective_plan(request)
         library = _library()
@@ -1953,7 +2154,177 @@ def create_app() -> FastAPI:
         if summaries:
             portrait = library.get(user.id, summaries[0].id)
         items = [item.as_dict() for item in _board().list(user.id)]
-        return build_suggestions(body.text, portrait, items)
+        suggestions = build_suggestions(body.text, portrait, items)
+        # Research Core: честно помечаем источники; символическое не смешивается с наукой.
+        from .research_core import PRINCIPLES, RESEARCH_CORE_VERSION, SYMBOLIC
+
+        suggestions["research_core"] = {
+            "version": RESEARCH_CORE_VERSION,
+            "sources": [m.name for m in SYMBOLIC] + ["личные записи", "правила Forma"],
+            "not_a_label": True,
+            "principles": list(PRINCIPLES),
+            "note": (
+                "Предложения, не утверждения о личности. Класс B символичен; "
+                "психометрика класса A не подключена. Нет оснований → ничего не предлагается."
+            ),
+        }
+        return suggestions
+
+    @app.get("/me/assessments")
+    def list_assessments_endpoint(request: Request) -> dict[str, object]:
+        """Все 29 методик по порядку + оценки пользователя (честно, не валидированный счёт)."""
+        user = _current_user(request)
+        from .assessments import (
+            AssessmentUnavailable,
+            assessment_template,
+            get_assessment_store,
+            ordered_methods,
+        )
+
+        methods = ordered_methods()
+        try:
+            saved = get_assessment_store().list(user.id)
+        except AssessmentUnavailable:
+            saved = []
+        return {
+            "order": [m["id"] for m in methods],
+            "methods": [assessment_template(str(m["id"])) for m in methods],
+            "saved": saved,
+            "scoring_note": (
+                "Класс B символичен; класс A — сбор+самоотчёт+недиагностическая гипотеза; "
+                "НЕ валидированный подсчёт; instrument=None; license unverified."
+            ),
+        }
+
+    @app.post("/me/assessments/{method_id}")
+    def submit_assessment_endpoint(
+        method_id: str, body: dict[str, Any], request: Request
+    ) -> dict[str, object]:
+        """Сохранить ответы/самоотчёт по методике; вернуть недиагностическую гипотезу-каркас."""
+        user = _current_user(request)
+        from .assessments import AssessmentUnavailable, get_assessment_store
+
+        responses = body.get("responses", {})
+        if not isinstance(responses, dict):
+            raise HTTPException(status_code=400, detail="responses должен быть объектом.")
+        notes = body.get("notes", "")
+        if not isinstance(notes, str):
+            notes = ""
+        try:
+            store = get_assessment_store()
+            saved = store.record(user.id, method_id, responses, notes)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AssessmentUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return saved
+
+    @app.get("/me/assessments/{method_id}")
+    def get_assessment_endpoint(method_id: str, request: Request) -> dict[str, object]:
+        user = _current_user(request)
+        from .assessments import AssessmentUnavailable, get_assessment_store
+
+        try:
+            saved = get_assessment_store().get(user.id, method_id)
+        except AssessmentUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if saved is None:
+            raise HTTPException(status_code=404, detail="Нет оценки по этой методике.")
+        return saved
+
+    @app.delete("/me/assessments/{method_id}", status_code=204)
+    def delete_assessment_endpoint(method_id: str, request: Request) -> Response:
+        user = _current_user(request)
+        from .assessments import AssessmentUnavailable, get_assessment_store
+
+        try:
+            get_assessment_store().delete(user.id, method_id)
+        except AssessmentUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.get("/me/research-core")
+    def research_core_endpoint(request: Request) -> dict[str, object]:
+        """Forma Research Core: Knowledge Base + честные ограничения (Фаза 1)."""
+        _current_user(request)
+        from .research_core import research_core_info
+
+        return research_core_info()
+
+    @app.get("/me/context")
+    def forma_context_endpoint(request: Request) -> dict[str, object]:
+        """Forma Context: релевантные слои личного контекста (без бесконтрольного доступа)."""
+        user = _current_user(request)
+        store = _store()
+        try:
+            items = [item.as_dict() for item in _board().list(user.id)]
+        except Exception:  # noqa: BLE001 - контекст не ломает запрос
+            items = []
+        active = [i for i in items if i.get("status") != "done"]
+        archived = [
+            i for i in items if i.get("card_state") == "archive" or i.get("status") == "done"
+        ]
+        portrait = None
+        try:
+            summaries = _library().list(user.id)
+            if summaries:
+                portrait = _library().get(user.id, summaries[0].id)
+        except Exception:  # noqa: BLE001 - контекст не ломает запрос
+            portrait = None
+        subject = (portrait or {}).get("subject", {}) if isinstance(portrait, dict) else {}
+        systems = [
+            k
+            for k in ("numerology", "astrology", "design")
+            if isinstance(portrait, dict) and portrait.get(k)
+        ]
+        intentions = [
+            i.get("title")
+            for i in items
+            if i.get("direction") or i.get("kind") in ("goal", "plan")  # type: ignore[comparison-overlap]
+        ][:50]
+        experience = [
+            {
+                "kind": i.get("kind"),
+                "title": i.get("title"),
+                "outcome": i.get("outcome"),
+                "conclusion": i.get("note"),
+            }
+            for i in items
+            if i.get("kind") in ("thought", "result") or i.get("outcome")
+        ][:50]
+        return {
+            "context_layers": [
+                "identity",
+                "portrait",
+                "psychology",
+                "intentions",
+                "experience",
+                "lifecycle",
+            ],
+            "identity": {
+                "name": (subject or {}).get("name"),
+                "age_category": "18+",  # минимум 18+ (Фаза 0); не используется для диагнозов
+                "stage": store.account_stage(user.id, activated=_is_activated(user.id)),
+            },
+            "portrait": {"systems": systems, "subject": subject},
+            "psychology": {
+                "implemented": False,
+                "note": "Класс A не подключён; ничего не приписывается. Класс B символичен.",
+            },
+            "intentions": [x for x in intentions if x][:50],
+            "experience": experience,
+            "lifecycle": {
+                "active": len(active),
+                "archived": len(archived),
+                "total": len(items),
+                "activated": _is_activated(user.id),
+            },
+            "privacy": {
+                "connections_sharing": "none_by_default",
+                "personal_not_shared": True,
+                "symbolic_not_scientific": True,
+            },
+        }
 
     @app.get("/me/board")
     def list_board(request: Request) -> dict[str, object]:
@@ -2001,16 +2372,28 @@ def create_app() -> FastAPI:
         """Выгрузить все данные пользователя одним JSON."""
         user = _current_user(request)
         store = _library()
-        plan = _effective_plan(request)
+        auth = _store()
         items = []
         for summary in store.list(user.id):
             portrait = store.get(user.id, summary.id)
-            if portrait is not None:
-                portrait = _with_plan(portrait, plan)
+            # Экспорт своих данных — всегда полный и бесплатный (ТЗ §5/§9): без обрезки тарифом.
             items.append({"meta": summary.as_dict(), "portrait": portrait})
         board = [item.as_dict() for item in _board().list(user.id)]
+        payload = {
+            "format": "forma-data-v1",
+            "exported_at": datetime.now(UTC).isoformat(),
+            "user": user.as_dict(),
+            "consents": auth.list_consents(user.id),
+            "identities": auth.list_identities(user.id),
+            "passkeys": [
+                {k: v for k, v in pk.items() if k != "public_key"}
+                for pk in auth.list_passkeys(user.id)
+            ],
+            "portraits": items,
+            "board": board,
+        }
         return JSONResponse(
-            {"user": user.as_dict(), "portraits": items, "board": board},
+            payload,
             headers={
                 "Content-Disposition": 'attachment; filename="forma-data.json"',
                 "Cache-Control": "no-store",
@@ -2032,6 +2415,12 @@ def create_app() -> FastAPI:
         try:
             get_board_store().delete_all(user.id)
         except BoardUnavailable:
+            pass
+        from .assessments import AssessmentUnavailable, get_assessment_store
+
+        try:
+            get_assessment_store().delete_all(user.id)
+        except AssessmentUnavailable:
             pass
         _store().delete_user(user.id)
         response = Response(status_code=204)

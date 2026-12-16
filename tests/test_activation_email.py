@@ -60,7 +60,12 @@ class ActivationEmailTests(unittest.TestCase):
                 async with self.client() as client:
                     registered = await client.post(
                         "/auth/register",
-                        json={"email": "fresh@example.com", "password": "Tpmndf123"},
+                        json={
+                            "email": "fresh@example.com",
+                            "password": "Tpmndf123",
+                            "age_18_confirmed": True,
+                            "personal_data_consent": True,
+                        },
                     )
                     self.assertEqual(registered.status_code, 201, registered.text)
                     payload = registered.json()
@@ -79,7 +84,12 @@ class ActivationEmailTests(unittest.TestCase):
                 async with self.client() as registered_client:
                     await registered_client.post(
                         "/auth/register",
-                        json={"email": "second@example.com", "password": "Tpmndf123"},
+                        json={
+                            "email": "second@example.com",
+                            "password": "Tpmndf123",
+                            "age_18_confirmed": True,
+                            "personal_data_consent": True,
+                        },
                     )
                     resent = await registered_client.post("/auth/activation/resend")
                     self.assertEqual(resent.status_code, 200, resent.text)
@@ -95,7 +105,12 @@ class ActivationEmailTests(unittest.TestCase):
                 async with self.client() as client:
                     registered = await client.post(
                         "/auth/register",
-                        json={"email": "retry@example.com", "password": "Tpmndf123"},
+                        json={
+                            "email": "retry@example.com",
+                            "password": "Tpmndf123",
+                            "age_18_confirmed": True,
+                            "personal_data_consent": True,
+                        },
                     )
                     self.assertEqual(registered.status_code, 201, registered.text)
                     token = deliver.call_args.args[1]
@@ -122,7 +137,12 @@ class ActivationEmailTests(unittest.TestCase):
                 async with self.client() as client:
                     registered = await client.post(
                         "/auth/register",
-                        json={"email": "manual@example.com", "password": "Tpmndf123"},
+                        json={
+                            "email": "manual@example.com",
+                            "password": "Tpmndf123",
+                            "age_18_confirmed": True,
+                            "personal_data_consent": True,
+                        },
                     )
                     self.assertEqual(registered.status_code, 201, registered.text)
                     payload = registered.json()
@@ -174,9 +194,7 @@ class ActivationEmailTests(unittest.TestCase):
         from hd_api.email import send_staff_invite
 
         with (
-            mock.patch.dict(
-                os.environ, {"HD_SMTP_HOST": "611.su", "HD_SMTP_PORT": "587"}
-            ),
+            mock.patch.dict(os.environ, {"HD_SMTP_HOST": "611.su", "HD_SMTP_PORT": "587"}),
             mock.patch("hd_api.email.smtplib.SMTP") as smtp,
         ):
             client = smtp.return_value.__enter__.return_value
@@ -185,7 +203,6 @@ class ActivationEmailTests(unittest.TestCase):
             self.assertEqual(message["From"], "noreply@611.su")
             self.assertIn("https://611.su/staff?invite=code", message.get_content())
             client.starttls.assert_called_once()
-
 
     def test_outbound_mail_has_deliverability_headers(self) -> None:
         from hd_api.email import send_email_login

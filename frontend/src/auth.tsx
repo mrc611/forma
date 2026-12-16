@@ -9,9 +9,7 @@ import {
   passkeyAuthenticationOptions,
   register,
   requestEmailLogin,
-  sendSmsCode,
   verifyPasskey,
-  verifySmsCode,
 } from './api'
 import { getPasskey, supportsPasskeys } from './passkeys'
 import type { Providers, SessionUser } from './types'
@@ -76,10 +74,12 @@ export function AuthSheet({
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const [age18, setAge18] = useState(false)
+  const [personalData, setPersonalData] = useState(false)
+  const [marketing, setMarketing] = useState(false)
+  const [subjectFor, setSubjectFor] = useState<'self' | 'other'>('self')
+  const [thirdParty, setThirdParty] = useState(false)
   const [smsStage, setSmsStage] = useState<'phone' | 'code'>('phone')
-  const [smsCode, setSmsCode] = useState('')
-  const [smsDevCode, setSmsDevCode] = useState<string | null>(null)
-  const [smsCountdown, setSmsCountdown] = useState(0)
   const [emailMethod, setEmailMethod] = useState<'password' | 'link'>('password')
   const [emailLinkSent, setEmailLinkSent] = useState(false)
   const [passkeyPrompt, setPasskeyPrompt] = useState(false)
@@ -179,8 +179,6 @@ export function AuthSheet({
       setConfirm('')
       setMessage('')
       setSmsStage('phone')
-      setSmsCode('')
-      setSmsDevCode(null)
       setEmailMethod('password')
       setEmailLinkSent(false)
       setPasskeyPrompt(false)
@@ -189,69 +187,26 @@ export function AuthSheet({
 
   const isPhoneLogin = intent === 'login' && mode === 'phone'
 
-  const requestCode = async () => {
-    if (busy) return
-    setBusy(true)
-    setMessage('')
-    try {
-      const result = await sendSmsCode(identifier.trim())
-      setSmsDevCode(result.dev_code ?? null)
-      setSmsStage('code')
-      setSmsCode('')
-      setSmsCountdown(60)
-      setMessageTone('success')
-      setMessage(result.dev_code ? `Код (dev): ${result.dev_code}` : 'Код отправлен на номер.')
-    } catch (cause) {
-      setMessageTone('error')
-      setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось отправить код.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  useEffect(() => {
-    if (smsStage !== 'code' || smsCountdown <= 0) return
-    const timer = window.setInterval(() => {
-      setSmsCountdown((current) => (current > 0 ? current - 1 : 0))
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [smsStage, smsCountdown])
-
-  useEffect(() => {
-    if (isPhoneLogin && smsStage === 'code' && smsCode.length === 4 && !busy) {
-      void verifyCode()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [smsCode])
-
-  const verifyingRef = useRef(false)
-  const verifyCode = async () => {
-    if (busy || verifyingRef.current) return
-    verifyingRef.current = true
-    setBusy(true)
-    setMessage('')
-    try {
-      const session = await verifySmsCode(identifier.trim(), smsCode.trim())
-      onLogin(session)
-    } catch (cause) {
-      setMessageTone('error')
-      setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
-      setSmsCode('')
-    } finally {
-      verifyingRef.current = false
-      setBusy(false)
-    }
-  }
-
   const submitAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
-    if (isPhoneLogin) {
-      if (smsStage === 'phone') {
-        await requestCode()
+    if (intent === 'login' && mode === 'phone') {
+      if (!identifier.trim() || !password) {
+        setMessageTone('error')
+        setMessage('Введите телефон и пароль.')
         return
       }
-      await verifyCode()
+      setBusy(true)
+      setMessage('')
+      try {
+        const session = await login(identifier.trim(), password)
+        onLogin(session)
+      } catch (cause) {
+        setMessageTone('error')
+        setMessage(cause instanceof ApiError ? cause.detail : 'Не удалось войти. Попробуйте ещё раз.')
+      } finally {
+        setBusy(false)
+      }
       return
     }
     if (!isValidEmail(identifier)) {
@@ -290,7 +245,13 @@ export function AuthSheet({
     try {
       const session =
         intent === 'register'
-          ? await register(identifier.trim(), password)
+          ? await register(identifier.trim(), password, {
+              age_18_confirmed: age18,
+              personal_data_consent: personalData,
+              marketing_consent: marketing,
+              subject_for: subjectFor,
+              third_party_consent: thirdParty,
+            })
           : await login(identifier.trim(), password)
       onLogin(session)
     } catch (cause) {
@@ -337,8 +298,6 @@ export function AuthSheet({
     setEmailError('')
     setMessage('')
     setSmsStage('phone')
-    setSmsCode('')
-    setSmsDevCode(null)
     setEmailMethod('password')
     setEmailLinkSent(false)
     setPasskeyPrompt(false)
@@ -352,8 +311,6 @@ export function AuthSheet({
     setConfirm('')
     setMessage('')
     setSmsStage('phone')
-    setSmsCode('')
-    setSmsDevCode(null)
     setEmailMethod('password')
     setEmailLinkSent(false)
     setPasskeyPrompt(false)
@@ -554,70 +511,8 @@ export function AuthSheet({
               </label>
               )} 
 
-              {isPhoneLogin && smsStage === 'code' && (
-                <>
-                  {smsDevCode && import.meta.env.DEV && (
-                    <span className="field-hint">Dev-код: {smsDevCode}</span>
-                  )}
-                  <div className="sms-code-group" role="group" aria-label="Код из SMS">
-                    {[0, 1, 2, 3].map((index) => (
-                      <input
-                        key={index}
-                        id={`auth-sms-code-${index}`}
-                        className="sms-code-input"
-                        aria-label={`Цифра ${index + 1} из 4`}
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                        maxLength={1}
-                        value={smsCode[index] ?? ''}
-                        onChange={(event) => {
-                          const digit = event.target.value.replace(/\D/g, '').slice(-1)
-                          const next = smsCode.split('')
-                          if (digit) {
-                            next[index] = digit
-                            setSmsCode(next.join('').slice(0, 4))
-                            const nxt = document.getElementById(`auth-sms-code-${index + 1}`)
-                            nxt?.focus()
-                          } else {
-                            next[index] = ''
-                            setSmsCode(next.join(''))
-                          }
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Backspace' && !smsCode[index] && index > 0) {
-                            const prev = document.getElementById(`auth-sms-code-${index - 1}`)
-                            prev?.focus()
-                          }
-                          if (event.key === 'Enter' && smsCode.length === 4 && !busy) {
-                            event.preventDefault()
-                            void verifyCode()
-                          }
-                        }}
-                        onPaste={(event) => {
-                          const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 4)
-                          if (pasted) {
-                            event.preventDefault()
-                            setSmsCode(pasted)
-                            const target = document.getElementById(`auth-sms-code-${Math.min(pasted.length, 3)}`)
-                            target?.focus()
-                          }
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <div className="sms-resend">
-                    {smsCountdown > 0 ? (
-                      <span className="field-hint">Запросить новый код через {smsCountdown} с</span>
-                    ) : (
-                      <button type="button" className="link-button" onClick={() => void requestCode()}>
-                        Отправить код ещё раз
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-              {!(intent === 'login' && (mode === 'phone' || (mode === 'email' && emailMethod === 'link'))) && (
+              {false && isPhoneLogin && smsStage === 'code' && <></>}
+              {!(intent === 'login' && mode === 'email' && emailMethod === 'link') && (
                 <label className="field-group">
                   <span className="field-label">
                     {intent === 'register' ? 'Придумайте пароль' : 'Пароль'}
@@ -651,6 +546,38 @@ export function AuthSheet({
                   </span>
                 </label>
               )}
+              {intent === 'register' && (
+                <div className="consent-fields" style={{ display: 'grid', gap: '0.5rem', margin: '0.5rem 0' }}>
+                  <label className="check-row">
+                    <input type="checkbox" checked={age18} onChange={(e) => setAge18(e.target.checked)} required />
+                    <span>Мне исполнилось 18 лет.</span>
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={personalData} onChange={(e) => setPersonalData(e.target.checked)} required />
+                    <span>
+                      Отдельное согласие на обработку персональных данных (не внутри оферты).{' '}
+                      <a href="/privacy" target="_blank" rel="noreferrer">Политика данных</a>
+                    </span>
+                  </label>
+                  <label className="check-row">
+                    <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} />
+                    <span>Отдельно согласен получать рассылки и напоминания (можно отключить).</span>
+                  </label>
+                  <label className="field-group">
+                    <span className="field-label">Для кого портрет?</span>
+                    <select value={subjectFor} onChange={(e) => setSubjectFor(e.target.value === 'other' ? 'other' : 'self')}>
+                      <option value="self">Для себя</option>
+                      <option value="other">Для другого человека</option>
+                    </select>
+                  </label>
+                  {subjectFor === 'other' && (
+                    <label className="check-row">
+                      <input type="checkbox" checked={thirdParty} onChange={(e) => setThirdParty(e.target.checked)} required />
+                      <span>У человека есть согласие; это совершеннолетний человек.</span>
+                    </label>
+                  )}
+                </div>
+              )}
               {message && (
                 <p
                   className={`inline-alert${messageTone === 'success' ? ' is-success' : ''}`}
@@ -667,17 +594,13 @@ export function AuthSheet({
                 ) : (
                   <LockKeyhole size={17} aria-hidden="true" />
                 )}
-                {isPhoneLogin && smsStage === 'phone'
-                  ? 'Получить код'
-                  : isPhoneLogin && smsStage === 'code'
-                    ? 'Войти по коду'
-                    : intent === 'login' && mode === 'email' && emailMethod === 'link'
-                      ? emailLinkSent
-                        ? 'Отправить ссылку ещё раз'
-                        : 'Отправить ссылку на почту'
-                      : intent === 'login'
-                        ? 'Войти'
-                        : 'Создать аккаунт'}
+                {intent === 'login' && mode === 'email' && emailMethod === 'link'
+                  ? emailLinkSent
+                    ? 'Отправить ссылку ещё раз'
+                    : 'Отправить ссылку на почту'
+                  : intent === 'login'
+                    ? 'Войти'
+                    : 'Создать аккаунт'}
               </button>
               <button
                 className="auth-switch"

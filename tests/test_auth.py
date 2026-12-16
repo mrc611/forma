@@ -143,6 +143,7 @@ class AuthApiTests(unittest.TestCase):
 
     def test_session_cookie_can_span_the_app_subdomain(self) -> None:
         """Один cookie на 611.su и app.611.su, чтобы вход не терялся при переходе."""
+
         async def flow() -> None:
             with mock.patch.dict(os.environ, {"HD_COOKIE_DOMAIN": ".611.su"}):
                 async with httpx.AsyncClient(
@@ -167,7 +168,12 @@ class AuthApiTests(unittest.TestCase):
             ) as client:
                 created = await client.post(
                     "/auth/register",
-                    json={"email": "new@example.com", "password": "Tpmndf123"},
+                    json={
+                        "email": "new@example.com",
+                        "password": "Tpmndf123",
+                        "age_18_confirmed": True,
+                        "personal_data_consent": True,
+                    },
                 )
                 self.assertEqual(created.status_code, 201, created.text)
                 self.assertEqual(created.json()["user"]["email"], "new@example.com")
@@ -179,7 +185,12 @@ class AuthApiTests(unittest.TestCase):
 
                 duplicate = await client.post(
                     "/auth/register",
-                    json={"email": "NEW@example.com", "password": "Tpmndf123"},
+                    json={
+                        "email": "NEW@example.com",
+                        "password": "Tpmndf123",
+                        "age_18_confirmed": True,
+                        "personal_data_consent": True,
+                    },
                 )
                 self.assertEqual(duplicate.status_code, 400)
                 self.assertIn("уже существует", duplicate.json()["detail"])
@@ -243,7 +254,12 @@ class AuthApiTests(unittest.TestCase):
 
                 other = await client.post(
                     "/auth/register",
-                    json={"email": "other@example.com", "password": "Tpmndf123"},
+                    json={
+                        "email": "other@example.com",
+                        "password": "Tpmndf123",
+                        "age_18_confirmed": True,
+                        "personal_data_consent": True,
+                    },
                 )
                 other_token = other.cookies["forma_session"]
 
