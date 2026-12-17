@@ -34,6 +34,8 @@ EDITABLE_FIELDS = frozenset(
         "direction",
         "evidence",
         "outcome",
+        "axis",
+        "pole",
         "outcome_at",
         "due_on",
         "checkins",
@@ -157,9 +159,7 @@ class BoardStore:
                 created_at = str(row[0])
         except sqlite3.Error as exc:
             raise BoardUnavailable("Не удалось обновить карточку.") from exc
-        return BoardItem(
-            id=item_id, created_at=created_at, updated_at=now, payload=current
-        )
+        return BoardItem(id=item_id, created_at=created_at, updated_at=now, payload=current)
 
     def get(self, user_id: str, item_id: str) -> BoardItem | None:
         try:
@@ -235,9 +235,7 @@ class BoardStore:
     def delete_all(self, user_id: str) -> int:
         try:
             with self._connect() as connection:
-                cursor = connection.execute(
-                    "DELETE FROM board_items WHERE user_id = ?", (user_id,)
-                )
+                cursor = connection.execute("DELETE FROM board_items WHERE user_id = ?", (user_id,))
                 return cursor.rowcount
         except sqlite3.Error as exc:
             raise BoardUnavailable("Не удалось удалить доску.") from exc

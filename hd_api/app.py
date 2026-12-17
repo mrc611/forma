@@ -172,6 +172,8 @@ BoardDirection = Literal[
 ]
 BoardEvidence = Literal["explore", "experience", "practice", "connections"]
 BoardOutcome = Literal["", "confirmed", "partial", "rejected", "unknown"]
+BoardAxis = Literal["", "structure", "bonding", "initiative", "sensitivity", "curiosity"]
+BoardPole = Literal["", "a", "b"]
 
 
 def _normalize_counter_start(value: object) -> object:
@@ -298,6 +300,8 @@ class BoardItemRequest(BaseModel):
     direction: BoardDirection = ""
     evidence: BoardEvidence = "experience"
     outcome: BoardOutcome = ""
+    axis: BoardAxis = ""
+    pole: BoardPole = ""
     outcome_at: str = Field(default="", max_length=64)
     due_on: str = Field(default="", max_length=10)
     checkins: list[str] = Field(default_factory=list, max_length=400)
@@ -345,6 +349,8 @@ class BoardItemPatch(BaseModel):
     direction: BoardDirection | None = None
     evidence: BoardEvidence | None = None
     outcome: BoardOutcome | None = None
+    axis: BoardAxis | None = None
+    pole: BoardPole | None = None
     outcome_at: str | None = Field(default=None, max_length=64)
     due_on: str | None = Field(default=None, max_length=10)
     checkins: list[str] | None = Field(default=None, max_length=400)
@@ -2243,6 +2249,76 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return Response(status_code=204)
 
+    @app.get("/me/axes")
+    def axes_endpoint(request: Request) -> dict[str, object]:
+        """Forma v2: пять осей, три голоса раздельно, без общего показателя."""
+        user = _current_user(request)
+        from .axes import AxesUnavailable
+        from .axes import evaluate as evaluate_axes
+        from .board import BoardUnavailable
+        from .library import LibraryUnavailable
+
+        sources = {"test": "none", "portrait": "none", "experience": "ok"}
+
+        test_payload = None
+        try:
+            from .assessments import AssessmentUnavailable, get_assessment_store
+
+            saved = get_assessment_store().get(user.id, "big_five_ocean")
+        except AssessmentUnavailable:
+            sources["test"] = "unavailable"
+            saved = None
+        if saved:
+            responses = saved.get("responses")
+            answers: dict[str, int] = {}
+            if isinstance(responses, dict):
+                answers = {
+                    key: value
+                    for key, value in responses.items()
+                    if isinstance(key, str)
+                    and isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and 1 <= value <= 5
+                }
+            if answers:
+                test_payload = {"answers": answers}
+                sources["test"] = "ok"
+            else:
+                sources["test"] = "invalid"
+
+        portrait_payload = None
+        try:
+            summaries = _library().list(user.id)
+            if summaries:
+                portrait_payload = _library().get(user.id, summaries[0].id)
+                sources["portrait"] = "ok" if portrait_payload else "none"
+        except (HTTPException, LibraryUnavailable):
+            sources["portrait"] = "unavailable"
+
+        cards: list[dict[str, object]] = []
+        try:
+            items = [item.as_dict() for item in _board().list(user.id)]
+            cards = [
+                {
+                    "kind": item.get("kind"),
+                    "axis": item.get("axis"),
+                    "pole": item.get("pole"),
+                    "outcome": item.get("outcome"),
+                }
+                for item in items
+            ]
+        except (HTTPException, BoardUnavailable):
+            sources["experience"] = "unavailable"
+
+        try:
+            result = evaluate_axes(
+                {"test": test_payload, "portrait": portrait_payload, "cards": cards}
+            )
+        except AxesUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        result["sources"] = sources
+        return result
+
     @app.get("/me/research-core")
     def research_core_endpoint(request: Request) -> dict[str, object]:
         """Forma Research Core: Knowledge Base + честные ограничения (Фаза 1)."""
@@ -2308,8 +2384,11 @@ def create_app() -> FastAPI:
             },
             "portrait": {"systems": systems, "subject": subject},
             "psychology": {
-                "implemented": False,
-                "note": "Класс A не подключён; ничего не приписывается. Класс B символичен.",
+                "implemented": True,
+                "note": (
+                    "Оси v2: тест, символика и опыт показываются раздельно; "
+                    "общего показателя нет. Символика — не измерение."
+                ),
             },
             "intentions": [x for x in intentions if x][:50],
             "experience": experience,

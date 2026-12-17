@@ -164,7 +164,7 @@ class ResearchCoreApiTests(unittest.TestCase):
                 data = resp.json()
                 self.assertEqual(len(data["context_layers"]), 6)
                 self.assertEqual(data["identity"]["age_category"], "18+")
-                self.assertFalse(data["psychology"]["implemented"])
+                self.assertTrue(data["psychology"]["implemented"])
                 self.assertEqual(data["privacy"]["connections_sharing"], "none_by_default")
                 self.assertTrue(data["privacy"]["symbolic_not_scientific"])
                 self.assertIn("lifecycle", data)

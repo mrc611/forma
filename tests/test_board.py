@@ -102,9 +102,7 @@ class BoardStoreTests(unittest.TestCase):
 
     def test_deleting_parent_returns_children_to_the_surface(self) -> None:
         parent = self.store.create("user-a", ITEM)
-        child = self.store.create(
-            "user-a", {**ITEM, "title": "Шаг", "parent_id": parent.id}
-        )
+        child = self.store.create("user-a", {**ITEM, "title": "Шаг", "parent_id": parent.id})
         self.assertEqual(child.payload["parent_id"], parent.id)
 
         self.assertTrue(self.store.delete("user-a", parent.id))
@@ -176,9 +174,7 @@ class BoardApiTests(unittest.TestCase):
                 )
                 self.assertEqual(nested.status_code, 201, nested.text)
                 self.assertEqual(nested.json()["item"]["parent_id"], item_id)
-                self_loop = await client.patch(
-                    f"/me/board/{item_id}", json={"parent_id": item_id}
-                )
+                self_loop = await client.patch(f"/me/board/{item_id}", json={"parent_id": item_id})
                 self.assertEqual(self_loop.status_code, 400)
                 await client.delete(f"/me/board/{nested.json()['item']['id']}")
 
@@ -215,9 +211,7 @@ class BoardApiTests(unittest.TestCase):
     def test_invalid_payload_is_rejected(self) -> None:
         async def flow() -> None:
             async with self.client(self.alice) as client:
-                too_long = await client.post(
-                    "/me/board", json={**ITEM, "title": "x" * 200}
-                )
+                too_long = await client.post("/me/board", json={**ITEM, "title": "x" * 200})
                 self.assertEqual(too_long.status_code, 422)
                 unknown_user = await client.post(
                     "/me/board", json={**ITEM, "user_id": "someone-else"}
@@ -285,12 +279,47 @@ class BoardApiTests(unittest.TestCase):
                     {"direction": "money"},
                     {"evidence": "rumour"},
                     {"outcome": "maybe"},
+                    {"axis": "money"},
+                    {"pole": "c"},
                     {"due_on": "5 декабря"},
                     {"checkins": ["2026-11-29", "29.11.2026"]},
                     {"checkins": ["2026-11-29"] * 401},
                 ):
                     response = await client.post("/me/board", json={**ITEM, **invalid})
                     self.assertEqual(response.status_code, 422, (invalid, response.text))
+
+        asyncio.run(flow())
+
+    def test_axis_card_fields_round_trip(self) -> None:
+        async def flow() -> None:
+            async with self.client(self.alice) as client:
+                created = await client.post(
+                    "/me/board",
+                    json={
+                        **ITEM,
+                        "kind": "hypothesis",
+                        "title": "Проверить структуру",
+                        "axis": "structure",
+                        "pole": "a",
+                        "outcome": "confirmed",
+                    },
+                )
+                self.assertEqual(created.status_code, 201, created.text)
+                item = created.json()["item"]
+                self.assertEqual(item["axis"], "structure")
+                self.assertEqual(item["pole"], "a")
+
+                patched = await client.patch(
+                    f"/me/board/{item['id']}", json={"axis": "bonding", "pole": "b"}
+                )
+                self.assertEqual(patched.status_code, 200, patched.text)
+                self.assertEqual(patched.json()["item"]["axis"], "bonding")
+                self.assertEqual(patched.json()["item"]["pole"], "b")
+
+                listed = await client.get("/me/board")
+                self.assertEqual(listed.json()["items"][0]["axis"], "bonding")
+                export = await client.get("/me/export")
+                self.assertEqual(export.json()["board"][0]["pole"], "b")
 
         asyncio.run(flow())
 

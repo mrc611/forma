@@ -107,8 +107,13 @@ def test_mini_ipip_real_scoring_open_public_domain() -> None:
     out = mini_ipip.score(answers)
     assert out["scoring_status"] == "open_source_validated"
     assert out["scores"]["extraversion"]["score"] == 18  # type: ignore[index]
+    assert out["scores"]["extraversion"]["max"] == 20  # type: ignore[index]
     assert out["not_a_diagnosis"] is True
     assert out["ru_validation"] == "not_verified"
+
+    partial = mini_ipip.score({"ext_1": 5, "ext_2": 4})
+    assert partial["scores"]["extraversion"]["score"] == 9  # type: ignore[index]
+    assert partial["scores"]["extraversion"]["max"] == 10  # type: ignore[index]
 
 
 def test_orvis_real_scoring_open_public_domain_not_riasec6() -> None:

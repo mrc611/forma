@@ -429,6 +429,8 @@ export type BoardDirection =
   | 'emotions'
 export type BoardEvidence = 'explore' | 'experience' | 'practice' | 'connections'
 export type BoardOutcome = '' | 'confirmed' | 'partial' | 'rejected' | 'unknown'
+export type AxisID = 'structure' | 'bonding' | 'initiative' | 'sensitivity' | 'curiosity'
+export type AxisPole = '' | 'a' | 'b'
 export type BoardCheckinReaction = 'similar' | 'different' | 'unknown'
 export type BoardCheckin = {
   date: string
@@ -455,6 +457,8 @@ export type BoardItemInput = {
   direction: BoardDirection
   evidence: BoardEvidence
   outcome: BoardOutcome
+  axis?: AxisID | ''
+  pole?: AxisPole
   outcome_at: string
   due_on: string
   checkins: string[]

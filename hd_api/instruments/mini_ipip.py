@@ -202,8 +202,8 @@ def _keyed_value(item: dict[str, object], raw: int) -> int:
 def score(answers: dict[str, object]) -> dict[str, object]:
     """Подсчитать Big Five.
 
-answers: {item_id: 1..5}. Неизвестные id игнорируются; полнота не требуется.
-"""
+    answers: {item_id: 1..5}. Неизвестные id игнорируются; полнота не требуется.
+    """
     per_factor: dict[str, list[int]] = {f: [] for f in FACTORS}
     answered = 0
     for item in ITEMS:
@@ -220,7 +220,7 @@ answers: {item_id: 1..5}. Неизвестные id игнорируются; п
         scores[factor] = {
             "score": sum(values),
             "answered": len(values),
-            "max": 4 * len(values),
+            "max": 5 * len(values),
             "label": FACTOR_LABELS[factor],
         }
     return {
