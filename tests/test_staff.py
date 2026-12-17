@@ -137,15 +137,11 @@ class StaffAndPortraitLimitTests(unittest.TestCase):
                 )
                 self.assertEqual(removed.status_code, 200, removed.text)
                 self.assertNotIn("client@example.com", removed.json()["items"])
-                invited = await client.post(
-                    "/staff/invites", json={"target": "new@example.com"}
-                )
+                invited = await client.post("/staff/invites", json={"target": "new@example.com"})
                 self.assertEqual(invited.status_code, 200, invited.text)
                 invite_url = invited.json()["url"]
                 self.assertTrue(invite_url.startswith("https://611.su/staff?invite="))
-                sent = await client.post(
-                    "/staff/invites/send", json={"email": "new@example.com"}
-                )
+                sent = await client.post("/staff/invites/send", json={"email": "new@example.com"})
                 self.assertEqual(sent.status_code, 200, sent.text)
                 self.assertFalse(sent.json()["sent"])
             async with self.client(self.user_session) as client:
@@ -158,6 +154,7 @@ class StaffAndPortraitLimitTests(unittest.TestCase):
 
     def test_redeem_endpoint_grants_access_without_admin(self) -> None:
         code, _ = self.store.create_invite("client@example.com", self.boss.id)
+
         async def flow() -> None:
             async with self.client(self.user_session) as client:
                 result = await client.post("/staff/invites/redeem", json={"code": code})
@@ -172,9 +169,7 @@ class StaffAndPortraitLimitTests(unittest.TestCase):
     def test_existing_admin_roles_and_invites_are_migrated(self) -> None:
         old = self.store.ensure_user("old@example.com", "Tpmndf123")
         with self.store._connect() as connection:
-            connection.execute(
-                "UPDATE users SET role = ? WHERE id = ?", (ROLE_STAFF, old.id)
-            )
+            connection.execute("UPDATE users SET role = ? WHERE id = ?", (ROLE_STAFF, old.id))
             connection.execute(
                 "INSERT INTO staff_invites "
                 "(code_hash, target, role, created_by, created_at, expires_at) "

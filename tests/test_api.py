@@ -272,9 +272,7 @@ class ChartApiTests(unittest.TestCase):
         # а платные интерпретации и общий вывод остаются на сервере.
         self.assertEqual(body["order"]["plan"], "free")
         section_ids = [section["id"] for section in body["portrait"]["sections"]]
-        self.assertEqual(
-            section_ids, ["essence", "strengths", "growth", "week"]
-        )
+        self.assertEqual(section_ids, ["essence", "strengths", "growth", "week"])
         self.assertTrue(all(claim["system"] for claim in body["portrait"]["sections"][0]["claims"]))
         self.assertTrue(
             all(claim["explanation"] for claim in body["portrait"]["sections"][0]["claims"])

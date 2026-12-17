@@ -51,8 +51,18 @@ SYSTEM_LABELS = {
 }
 SOURCE_ORDER = ("numerology", "astrology", "design")
 MONTHS = (
-    "января", "февраля", "марта", "апреля", "мая", "июня",
-    "июля", "августа", "сентября", "октября", "ноября", "декабря",
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря",
 )
 
 CENTER_LABELS = {
@@ -147,23 +157,35 @@ def _styles() -> dict[str, ParagraphStyle]:
         )
 
     return {
-        "kicker": style(
-            "kicker", font=bold, size=9, leading=13, color=SIGNAL_INK, spaceAfter=4
-        ),
+        "kicker": style("kicker", font=bold, size=9, leading=13, color=SIGNAL_INK, spaceAfter=4),
         "title": style("title", font=bold, size=25, leading=30, spaceAfter=6),
-        "subtitle": style(
-            "subtitle", size=10.5, leading=16, color=INK_SOFT, spaceAfter=14
-        ),
+        "subtitle": style("subtitle", size=10.5, leading=16, color=INK_SOFT, spaceAfter=14),
         "chapter": style(
-            "chapter", font=bold, size=17, leading=22, spaceBefore=20, spaceAfter=8,
+            "chapter",
+            font=bold,
+            size=17,
+            leading=22,
+            spaceBefore=20,
+            spaceAfter=8,
             keepWithNext=True,
         ),
         "subchapter": style(
-            "subchapter", font=bold, size=13, leading=18, color=SIGNAL_INK,
-            spaceBefore=14, spaceAfter=6, keepWithNext=True,
+            "subchapter",
+            font=bold,
+            size=13,
+            leading=18,
+            color=SIGNAL_INK,
+            spaceBefore=14,
+            spaceAfter=6,
+            keepWithNext=True,
         ),
         "entry": style(
-            "entry", font=bold, size=11, leading=15.5, spaceBefore=9, spaceAfter=3,
+            "entry",
+            font=bold,
+            size=11,
+            leading=15.5,
+            spaceBefore=9,
+            spaceAfter=3,
             keepWithNext=True,
         ),
         "body": style("body", size=10.5, leading=17, spaceAfter=7),
@@ -171,24 +193,38 @@ def _styles() -> dict[str, ParagraphStyle]:
         "small": style("small", size=9.2, leading=14.5, color=INK_SOFT, spaceAfter=5),
         "tag": style("tag", size=8.6, leading=12, color=SIGNAL_INK, spaceAfter=4),
         "bullet": style(
-            "bullet", size=10.5, leading=17, leftIndent=11, firstLineIndent=-9,
+            "bullet",
+            size=10.5,
+            leading=17,
+            leftIndent=11,
+            firstLineIndent=-9,
             spaceAfter=5,
         ),
         "personal": style(
             "personal", size=10, leading=16, color=INK_SOFT, leftIndent=8, spaceAfter=5
         ),
         "practice": style(
-            "practice", size=9.8, leading=15.5, backColor=PAPER_RAISED,
-            borderWidth=0.6, borderColor=LINE, borderPadding=7,
-            spaceBefore=4, spaceAfter=9,
+            "practice",
+            size=9.8,
+            leading=15.5,
+            backColor=PAPER_RAISED,
+            borderWidth=0.6,
+            borderColor=LINE,
+            borderPadding=7,
+            spaceBefore=4,
+            spaceAfter=9,
         ),
         "note": style(
-            "note", size=9.4, leading=15, color=SIGNAL_INK, backColor=PAPER_RAISED,
-            borderPadding=6, spaceBefore=5, spaceAfter=9,
+            "note",
+            size=9.4,
+            leading=15,
+            color=SIGNAL_INK,
+            backColor=PAPER_RAISED,
+            borderPadding=6,
+            spaceBefore=5,
+            spaceAfter=9,
         ),
-        "fact_label": style(
-            "fact_label", font=bold, size=9.2, leading=14, color=INK_SOFT
-        ),
+        "fact_label": style("fact_label", font=bold, size=9.2, leading=14, color=INK_SOFT),
         "fact_value": style("fact_value", size=10, leading=15.5),
     }
 
@@ -299,7 +335,7 @@ def _number_table(rows: list[tuple[str, Any, bool]], styles: dict[str, Paragraph
     data: list[list[Any]] = []
     for index in range(0, len(rows), 2):
         line: list[Any] = []
-        for label, value, master in rows[index:index + 2]:
+        for label, value, master in rows[index : index + 2]:
             title = f"{_text(label)}"
             if master:
                 title += ' <font color="#B93F0C">· мастер-число</font>'
@@ -464,8 +500,10 @@ def build_portrait_story(
             continue
         if planet.get("body") in ("sun", "moon", "mercury", "venus", "mars"):
             passport.append(
-                (BODY_LABELS.get(str(planet["body"]), str(planet["body"])),
-                 str(planet.get("sign_name") or planet.get("sign") or "—"))
+                (
+                    BODY_LABELS.get(str(planet["body"]), str(planet["body"])),
+                    str(planet.get("sign_name") or planet.get("sign") or "—"),
+                )
             )
     ascendant = _field(astrology, "angles", "ascendant", "formatted") or _field(
         astrology, "angles", "ascendant", "sign_name"
@@ -480,9 +518,7 @@ def build_portrait_story(
         passport.append(("Тип", "Нужно время рождения"))
     authority = design.get("authority_label_ru") or design.get("authority")
     if authority:
-        passport.append(
-            ("Авторитет", AUTHORITY_LABELS.get(str(authority), str(authority)))
-        )
+        passport.append(("Авторитет", AUTHORITY_LABELS.get(str(authority), str(authority))))
     elif "authority" in _list(_field(payload, "range", "unstable")):
         passport.append(("Авторитет", "Нужно время рождения"))
     if design.get("profile"):
@@ -567,9 +603,7 @@ def build_portrait_story(
                 _add_claims(story, _list(theme.get("blocks")), styles)
                 if theme.get("connection"):
                     story.append(
-                        Paragraph(
-                            f"<b>Связь.</b> {_text(theme['connection'])}", styles["personal"]
-                        )
+                        Paragraph(f"<b>Связь.</b> {_text(theme['connection'])}", styles["personal"])
                     )
 
         story.append(CondPageBreak(80 * mm))
@@ -586,18 +620,36 @@ def build_portrait_story(
         story.append(Paragraph("Нумерология", styles["subchapter"]))
         primary_name = _dict(_dict(numerology.get("names")).get(numerology.get("primary_name")))
         numbers = [
-            ("Жизненный путь", _field(numerology, "life_path", "value"),
-             bool(_field(numerology, "life_path", "is_master"))),
-            ("День рождения", _field(numerology, "birthday_number", "value"),
-             bool(_field(numerology, "birthday_number", "is_master"))),
-            ("Личный год", _field(numerology, "personal_year", "value"),
-             bool(_field(numerology, "personal_year", "is_master"))),
-            ("Выражение", _field(primary_name, "expression", "value"),
-             bool(_field(primary_name, "expression", "is_master"))),
-            ("Стремление души", _field(primary_name, "soul_urge", "value"),
-             bool(_field(primary_name, "soul_urge", "is_master"))),
-            ("Личность", _field(primary_name, "personality", "value"),
-             bool(_field(primary_name, "personality", "is_master"))),
+            (
+                "Жизненный путь",
+                _field(numerology, "life_path", "value"),
+                bool(_field(numerology, "life_path", "is_master")),
+            ),
+            (
+                "День рождения",
+                _field(numerology, "birthday_number", "value"),
+                bool(_field(numerology, "birthday_number", "is_master")),
+            ),
+            (
+                "Личный год",
+                _field(numerology, "personal_year", "value"),
+                bool(_field(numerology, "personal_year", "is_master")),
+            ),
+            (
+                "Выражение",
+                _field(primary_name, "expression", "value"),
+                bool(_field(primary_name, "expression", "is_master")),
+            ),
+            (
+                "Стремление души",
+                _field(primary_name, "soul_urge", "value"),
+                bool(_field(primary_name, "soul_urge", "is_master")),
+            ),
+            (
+                "Личность",
+                _field(primary_name, "personality", "value"),
+                bool(_field(primary_name, "personality", "is_master")),
+            ),
         ]
         story.append(_number_table(numbers, styles))
         if numerology.get("primary_writing"):
@@ -649,8 +701,7 @@ def build_portrait_story(
             ]
             for code, label in (("sun_sign", "Солнце"), ("moon_sign", "Луна")):
                 if code in unstable and not any(
-                    isinstance(item, dict) and item.get("body") == label.lower()
-                    for item in planets
+                    isinstance(item, dict) and item.get("body") == label.lower() for item in planets
                 ):
                     planet_rows.append((label, "Нужно время рождения"))
             if planet_rows:
@@ -661,16 +712,12 @@ def build_portrait_story(
             ]
             house_system = _field(astrology, "houses", "system")
             if house_system:
-                angles.append(
-                    ("Дома", "Плацидус" if house_system == "placidus" else "Целые знаки")
-                )
+                angles.append(("Дома", "Плацидус" if house_system == "placidus" else "Целые знаки"))
             angles = [(label, str(value)) for label, value in angles if value]
             if angles:
                 story.append(_kv_table(angles, styles))
             elif accuracy != "exact":
-                story.append(
-                    Paragraph("Асцендент и дома: нужно время рождения.", styles["note"])
-                )
+                story.append(Paragraph("Асцендент и дома: нужно время рождения.", styles["note"]))
             aspect_names = [
                 str(item.get("aspect_name"))
                 for item in _list(astrology.get("aspects"))[:8]

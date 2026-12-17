@@ -12,7 +12,7 @@ from cryptography.fernet import Fernet
 
 from hd_api import ai as ai_module
 from hd_api.app import create_app
-from hd_api.auth import AuthStore, ROLE_FREE_UNLIMITED, reset_auth_store_for_tests
+from hd_api.auth import ROLE_FREE_UNLIMITED, AuthStore, reset_auth_store_for_tests
 from hd_api.library import LibraryUnavailable, PortraitLibrary, PortraitLimitError
 from hd_api.pdf import build_portrait_pdf
 
@@ -283,9 +283,7 @@ class AccountLibraryApiTests(unittest.TestCase):
                 )
                 self.assertEqual(free.status_code, 201, free.text)
                 free_id = free.json()["portrait"]["id"]
-                blocked = await client.post(
-                    "/portraits/ai-summary", json={"portrait_id": free_id}
-                )
+                blocked = await client.post("/portraits/ai-summary", json={"portrait_id": free_id})
                 self.assertEqual(blocked.status_code, 403)
 
             async with self.client(session) as client:
@@ -451,11 +449,12 @@ class AccountLibraryApiTests(unittest.TestCase):
                 )
                 self.assertEqual(saved.status_code, 201, saved.text)
                 portrait_id = saved.json()["portrait"]["id"]
-                with mock.patch.object(
-                    ai_module, "cached_ai_summary", return_value=summary
-                ) as cached, mock.patch(
-                    "hd_api.pdf.build_portrait_pdf", return_value=b"%PDF"
-                ) as render:
+                with (
+                    mock.patch.object(
+                        ai_module, "cached_ai_summary", return_value=summary
+                    ) as cached,
+                    mock.patch("hd_api.pdf.build_portrait_pdf", return_value=b"%PDF") as render,
+                ):
                     response = await client.get(f"/me/portraits/{portrait_id}/pdf")
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertEqual(cached.call_count, 1)

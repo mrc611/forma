@@ -335,7 +335,11 @@ class OpenMeteoClient:
                     lon=lon,
                     tz_id=tz_id,
                     place_id=f"openmeteo-{item.get('id', key)}",
-                    kind=settlement_kind(item.get("feature_code"), item.get("population"), str(item.get("name") or "")),
+                    kind=settlement_kind(
+                        item.get("feature_code"),
+                        item.get("population"),
+                        str(item.get("name") or ""),
+                    ),
                 )
             )
             if len(results) >= 6:

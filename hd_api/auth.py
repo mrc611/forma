@@ -378,7 +378,8 @@ class AuthStore:
                     connection.execute("ALTER TABLE users ADD COLUMN last_activity_at TEXT")
                 if "must_change_password" not in columns:
                     connection.execute(
-                        "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
+                        "ALTER TABLE users ADD COLUMN must_change_password "
+                        "INTEGER NOT NULL DEFAULT 0"
                     )
                 connection.execute(
                     "CREATE UNIQUE INDEX IF NOT EXISTS users_phone "
@@ -475,7 +476,8 @@ class AuthStore:
             with self._lock, self._connect() as connection:
                 connection.execute(
                     "INSERT INTO users "
-                    "(id, email, phone, password_hash, created_at, role, email_verified, must_change_password) "
+                    "(id, email, phone, password_hash, created_at, role, "
+                    "email_verified, must_change_password) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         user.id,
@@ -829,7 +831,9 @@ class AuthStore:
                         (encoded, int(must_change_password), row["id"]),
                     )
                     connection.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
-                    row = connection.execute(_USER_SELECT + " WHERE id = ?", (row["id"],)).fetchone()
+                    row = connection.execute(
+                        _USER_SELECT + " WHERE id = ?", (row["id"],)
+                    ).fetchone()
                     return self._user(row)
                 role = _effective_role(synthetic_email, normalized_phone)
                 user = User(
@@ -844,7 +848,8 @@ class AuthStore:
                 )
                 connection.execute(
                     "INSERT INTO users "
-                    "(id, email, phone, password_hash, created_at, role, email_verified, must_change_password) "
+                    "(id, email, phone, password_hash, created_at, role, "
+                    "email_verified, must_change_password) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         user.id,
@@ -1514,7 +1519,8 @@ class AuthStore:
         try:
             with self._connect() as connection:
                 row = connection.execute(
-                    f"SELECT id, email, phone, password_hash, created_at, role, email_verified, must_change_password "
+                    "SELECT id, email, phone, password_hash, created_at, role, "
+                    "email_verified, must_change_password "
                     f"FROM users WHERE {column} = ?",
                     (normalized,),
                 ).fetchone()
@@ -1696,7 +1702,10 @@ def _main() -> None:
                 (user.id,),
             )
         user = store.get_user_by_id(user.id) or user
-    print(f"account ready: {user.email} phone={user.phone} must_change_password={user.must_change_password}")
+    print(
+        f"account ready: {user.email} phone={user.phone} "
+        f"must_change_password={user.must_change_password}"
+    )
 
 
 if __name__ == "__main__":
