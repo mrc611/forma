@@ -177,3 +177,32 @@ def test_summary_key_tracks_content_not_provider(monkeypatch):
         ],
     }
     assert ai.summary_key(changed) != key
+
+
+def test_gateway_is_local_and_never_uses_an_external_proxy(monkeypatch):
+    from unittest.mock import patch
+
+    monkeypatch.setenv("FORMA_FREELLMAPI_KEY", "gateway-key")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "remote-key")
+    monkeypatch.setenv("FORMA_AI_PROXY", "http://wrong.invalid")
+    monkeypatch.setenv("HD_AI_MODEL", "custom:forma")
+    with patch.object(ai.httpx, "Client") as factory:
+        post = factory.return_value.__enter__.return_value.post
+        post.return_value.json.return_value = {"choices": [{"message": {"content": "{}"}}]}
+        assert ai.call_provider_json("system", "answer", max_tokens=50, temperature=0.1) == {}
+        assert factory.call_args.kwargs["trust_env"] is False
+        assert factory.call_args.kwargs["proxy"] is None
+        assert post.call_args.args == ("http://127.0.0.1:3001/v1/chat/completions",)
+        assert post.call_args.kwargs["headers"]["Authorization"] == "Bearer gateway-key"
+        assert post.call_args.kwargs["json"]["model"] == "custom:forma"
+        assert post.call_args.kwargs["json"]["reasoning_effort"] == "none"
+        assert post.call_args.kwargs["headers"]["X-FreeLLM-Cache"] == "off"
+
+
+def test_incomplete_gateway_does_not_send_requests_directly(monkeypatch):
+    import pytest
+
+    monkeypatch.setenv("FORMA_FREELLMAPI_KEY", "")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "remote-key")
+    with pytest.raises(RuntimeError, match="FreeLLMAPI"):
+        ai.provider_config()

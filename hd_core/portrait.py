@@ -427,6 +427,9 @@ def build_portrait(
 
     essence = [_claim(_summary(block, sources), block, "summary") for block in selected["identity"]]
 
+    for claim, block in zip(essence, selected["identity"], strict=True):
+        claim["practice"] = block.experiment
+
     ordered = sorted(
         theme_blocks,
         key=lambda block: (
@@ -602,3 +605,28 @@ def build_portrait(
             },
         },
     }
+
+
+def restore_practices(portrait: dict[str, Any]) -> None:
+    """Enrich an in-memory copy of an earlier portrait from matching editorial content."""
+    if portrait.get("content_version") != CONTENT_VERSION:
+        return
+    preview = portrait.get("free_preview")
+    groups = [preview.get("essence")] if isinstance(preview, dict) else []
+    sections = portrait.get("sections")
+    if isinstance(sections, list):
+        groups.extend(
+            s.get("claims") for s in sections if isinstance(s, dict) and s.get("id") == "essence"
+        )
+    for claims in groups:
+        if not isinstance(claims, list):
+            continue
+        for claim in claims:
+            if not isinstance(claim, dict) or claim.get("practice"):
+                continue
+            key = claim.get("key")
+            if not isinstance(key, str) or not key.startswith(("num.", "sun.", "profile.")):
+                continue
+            block = get_block(key)
+            if block and block.summary == claim.get("explanation"):
+                claim["practice"] = block.experiment

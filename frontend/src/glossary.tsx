@@ -59,6 +59,14 @@ export function TermHint({ term, children }: { term: TermKey; children: ReactNod
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLSpanElement>(null)
   const id = useId().replace(/:/g, '')
+  function showHint() {
+    const root = rootRef.current
+    if (root && window.matchMedia('(max-width: 640px)').matches) {
+      const room = document.documentElement.clientWidth - root.getBoundingClientRect().left - 16
+      root.style.setProperty('--hint-room', room + 'px')
+    }
+    setOpen(true)
+  }
   const label = typeof children === 'string' ? children : 'термину'
 
   useEffect(() => {
@@ -91,8 +99,8 @@ export function TermHint({ term, children }: { term: TermKey; children: ReactNod
         aria-label={`Пояснение: ${label}`}
         aria-expanded={open}
         aria-describedby={id}
-        onFocus={() => setOpen(true)}
-        onClick={() => setOpen(true)}
+        onFocus={showHint}
+        onClick={showHint}
       >
         {children}
         <CircleHelp size={12} aria-hidden="true" />

@@ -93,21 +93,20 @@ export function ShutterHero() {
   )
 
   return (
-    <section className="shutter-hero" aria-label="Forma hero">
+    <section className="shutter-hero" aria-label="Forma">
       <div className="shutter" ref={shutterRef} data-shutter data-shutter-slats="8">
 
         <div className="shutter__art shutter__art--front" data-shutter-front>
           <p className="art-eyebrow">
             <span>FORMA</span>
-            <span>Портрет · три системы</span>
+            <span>Портрет и дневник наблюдений</span>
           </p>
           <h1 className="art-title">FORMA</h1>
           <p className="art-lead">
-            Исследуй свои особенности, замечай закономерности, формулируй мысли и
-            превращай понимание в действия.
+            Что помогает вам принимать решения? Соберите портрет и проверьте его идеи на своём опыте.
           </p>
           <p className="art-foot">
-            <span>Understand. Explore. Evolve.</span>
+            <span>Базовый портрет бесплатно</span>
           </p>
         </div>
 
@@ -119,16 +118,16 @@ export function ShutterHero() {
         >
           <p className="art-eyebrow">
             <span>FORMA</span>
-            <span>Обратная сторона</span>
+            <span>Личный дневник</span>
           </p>
           <p className="art-title">
             FORMA
             <br />
-            FUTURES
+            ДНЕВНИК
           </p>
           <p className="art-foot">
-            <span>Понимание → действие</span>
-            <span>Личный профиль</span>
+            <span>Мысль → проверка → вывод</span>
+            <span>Моя картина</span>
           </p>
         </div>
       </div>

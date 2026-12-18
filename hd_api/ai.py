@@ -2,8 +2,8 @@
 
 Only this module is allowed to reach the LLM provider. It uses a dedicated
 proxy (FORMA_AI_PROXY) when configured, so the rest of the application keeps
-its normal network route. The model never receives personal data: the caller
-passes an already sanitized portrait context.
+its normal network route. Portrait summaries use sanitized data. Reflection
+turns may contain personal text supplied with explicit consent.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ import httpx
 
 PROMPT_VERSION = "ai-summary-v1"
 TAROT_PROMPT_VERSION = "tarot-reading-v2"
+FREELLMAPI_ENDPOINT = "http://127.0.0.1:3001/v1/chat/completions"
 MISTRAL_ENDPOINT = "https://api.mistral.ai/v1/chat/completions"
 OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_MISTRAL_MODEL = "mistral-small-latest"
@@ -82,6 +83,14 @@ TAROT_CARD_NAMES = frozenset(
 
 def provider_config() -> tuple[str, str, str, str, dict[str, str]]:
     """Return provider, endpoint, model, API key and extra headers for one call."""
+    # When selected, the gateway owns all outbound routing. A broken gateway
+    # must never cause a retry over a public provider's direct connection.
+    gateway_key = os.getenv("FORMA_FREELLMAPI_KEY")
+    if gateway_key is not None:
+        model = os.getenv("HD_AI_MODEL", "").strip()
+        if not gateway_key.strip() or not model:
+            raise RuntimeError("FreeLLMAPI requires a local gateway key and a model")
+        return "freellmapi", FREELLMAPI_ENDPOINT, model, gateway_key.strip(), {}
     openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     if openrouter_key:
         default_model = DEFAULT_OPENROUTER_MODEL
@@ -175,7 +184,7 @@ MAX_THEMES = 8
 def _scrub_contacts(value: str) -> str:
     """Remove direct contacts without damaging ordinary capitalised words."""
     value = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "", value)
-    value = re.sub(r"(?:\+7|8)[\d\s()\-]{9,}", "", value)
+    value = re.sub(r"(?<!\d)(?:\+?7|8)(?:[\s()\-]*\d){10}(?!\d)", "", value)
     value = re.sub(r"https?://\S+", "", value)
     return " ".join(value.split())[:MAX_CLAIM_CHARS]
 
@@ -347,6 +356,7 @@ def _call_provider(
     *,
     max_tokens: int,
     temperature: float,
+    timeout: float = 60.0,
 ) -> Any:
     """Make one provider request and return its parsed JSON body."""
     _provider, endpoint, model, api_key, extra_headers = config
@@ -365,8 +375,18 @@ def _call_provider(
             {"role": "user", "content": user_prompt},
         ],
     }
-    proxy = os.getenv("FORMA_AI_PROXY") or None
-    with httpx.Client(proxy=proxy, timeout=httpx.Timeout(60.0, connect=15.0)) as client:
+    gateway = _provider == "freellmapi"
+    if gateway:
+        # Keep the output budget for the JSON consumed by the application.
+        body["reasoning_effort"] = "none"
+        body["max_tokens"] = max(1200, max_tokens)
+        headers["X-FreeLLM-Cache"] = "off"
+    proxy = None if gateway else os.getenv("FORMA_AI_PROXY") or None
+    with httpx.Client(
+        proxy=proxy,
+        trust_env=not gateway,
+        timeout=httpx.Timeout(timeout, connect=min(15.0, timeout)),
+    ) as client:
         response = client.post(endpoint, headers=headers, json=body)
         response.raise_for_status()
         payload = response.json()
@@ -458,6 +478,7 @@ def call_provider_json(
     *,
     max_tokens: int,
     temperature: float,
+    timeout: float = 60.0,
 ) -> Any:
     """One provider request that returns parsed JSON; raises when unconfigured."""
     return _call_provider(
@@ -466,6 +487,7 @@ def call_provider_json(
         user_prompt,
         max_tokens=max_tokens,
         temperature=temperature,
+        timeout=timeout,
     )
 
 
@@ -529,7 +551,7 @@ QUESTION_WORDS = {
 
 def _scrub_personal(value: str) -> str:
     value = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "", value)
-    value = re.sub(r"(?:\+7|8)[\d\s()\-]{9,}", "", value)
+    value = re.sub(r"(?<!\d)(?:\+?7|8)(?:[\s()\-]*\d){10}(?!\d)", "", value)
     value = re.sub(r"https?://\S+", "", value)
     value = re.sub(
         r"\b[А-ЯЁ][а-яё]{1,}\b",

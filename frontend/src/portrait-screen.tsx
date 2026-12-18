@@ -1,3 +1,4 @@
+import { Session } from './session'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -257,7 +258,7 @@ function SourceLine({ systems }: { systems: string[] }) {
   )
 }
 
-function ClaimList({ claims }: { claims: PortraitClaim[] }) {
+function ClaimList({ claims, allowAI }: { claims: PortraitClaim[]; allowAI: boolean }) {
   if (!claims.length) return null
   return (
     <>
@@ -266,7 +267,11 @@ function ClaimList({ claims }: { claims: PortraitClaim[] }) {
         {claims.map((claim, index) => (
           <li key={(claim.key ?? claim.text.slice(0, 24)) + '-' + index}>
             <p>{claim.text}</p>
-            {claim.explanation && <p className="claim-explanation">{claim.explanation}</p>}
+            {claim.explanation && !claim.text.includes(claim.explanation.replace(/\.$/, '')) && (
+              <p className="claim-explanation">{claim.explanation}</p>
+            )}
+            {claim.practice && <p className="reading-practice"><strong>Попробуйте.</strong> {claim.practice}</p>}
+            <Session topic={claim.text} allowAI={allowAI} />
           </li>
         ))}
       </ul>
@@ -413,7 +418,10 @@ function IndexLink({ id, children }: { id: string; children: ReactNode }) {
       href={`#${id}`}
       onClick={(event) => {
         event.preventDefault()
-        document.getElementById(id)?.scrollIntoView({
+        const target = document.getElementById(id)
+        if (target instanceof HTMLDetailsElement) target.open = true
+        event.currentTarget.closest('details')?.removeAttribute('open')
+        target?.scrollIntoView({
           behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
             ? 'auto'
             : 'smooth',
@@ -715,6 +723,14 @@ function DesignSystem({
                       <dt><TermHint term={term}>{detail.title}</TermHint></dt>
                       <dd>
                         {detail.summary}
+                        {(detail.strength || detail.growth || detail.experiment) && (
+                          <details className="portrait-deeper">
+                            <summary>Как это проявляется</summary>
+                            {detail.strength && <p><strong>Сильная сторона.</strong> {detail.strength}</p>}
+                            {detail.growth && <p><strong>Зона роста.</strong> {detail.growth}</p>}
+                            {detail.experiment && <p><strong>Практика.</strong> {detail.experiment}</p>}
+                          </details>
+                        )}
                         {detail.side_note && <span className="activation-note">{detail.side_note}</span>}
                       </dd>
                     </div>
@@ -734,6 +750,7 @@ export function PortraitDocument({
   result,
   portraitId = null,
   embedded = false,
+  allowAI = false,
   summaryOnly = false,
   onUpgrade,
   onChangePrimary,
@@ -741,6 +758,7 @@ export function PortraitDocument({
   result: PortraitResult
   portraitId?: string | null
   embedded?: boolean
+  allowAI?: boolean
   summaryOnly?: boolean
   onUpgrade?: () => void
   onChangePrimary?: (primary: string) => void
@@ -926,6 +944,8 @@ export function PortraitDocument({
           {city && <div><dt>Город</dt><dd>{city}</dd></div>}
         </dl>
         {passport.length > 0 && (
+          <details className="portrait-deeper" open={summaryOnly}>
+            <summary>Данные расчёта · {passport.length}</summary>
           <dl className="passport-compact" aria-label="Паспорт портрета">
             {passport.map((row) => (
               <div className="passport-compact-row" key={row.label}>
@@ -938,6 +958,7 @@ export function PortraitDocument({
               </div>
             ))}
           </dl>
+          </details>
         )}
         {accuracy === 'unknown' && (
           <div className="portrait-unknown" role="note">
@@ -964,13 +985,17 @@ export function PortraitDocument({
           <nav className="portrait-index" aria-label="Навигация по портрету">
             <span className="portrait-index-label">Разделы</span>
             <ul className="portrait-index-links">
-              <li><IndexLink id="portrait-summary">Один портрет</IndexLink></li>
+              {isFree ? sections.map(section => (
+                <li key={section.id}><IndexLink id={`portrait-block-${section.id}`}>
+                  {section.id === 'week' ? 'Практика' : section.title}
+                </IndexLink></li>
+              )) : <li><IndexLink id="portrait-summary">Обзор</IndexLink></li>}
               {!isFree && <li><IndexLink id="portrait-ai">Общий вывод</IndexLink></li>}
-              <li><IndexLink id="portrait-spheres">Сферы жизни</IndexLink></li>
-              <li><IndexLink id="portrait-systems">По системам</IndexLink></li>
+              {!isFree && <li><IndexLink id="portrait-spheres">Сферы жизни</IndexLink></li>}
+              {!isFree && <li><IndexLink id="portrait-systems">По системам</IndexLink></li>}
               <li><IndexLink id="portrait-method">Как посчитано</IndexLink></li>
             </ul>
-            {(sections.length > 0 || portrait.themes.length > 0) && (
+            {!isFree && (sections.length > 0 || portrait.themes.length > 0) && (
               <details className="portrait-index-topics">
                 <summary>Темы разбора</summary>
                 <ul>
@@ -991,12 +1016,12 @@ export function PortraitDocument({
           </nav>
 
           <section className="portrait-synthesis" id="portrait-summary" aria-labelledby="synthesis-title">
-            <ChapterTag id="synthesis-title">Один портрет</ChapterTag>
-            <p className="portrait-intro">{portrait.intro}</p>
+            <ChapterTag id="synthesis-title">Ваш разбор</ChapterTag>
+            <p className="portrait-intro">Выберите мысль, которая вас зацепила. Сравните её с недавним событием или обсудите в коротком сеансе.</p>
             {sections.map((section) => (
               <section className="reading-block" id={`portrait-block-${section.id}`} key={section.id}>
                 <SubTag>{section.title}</SubTag>
-                <ClaimList claims={section.claims} />
+                <ClaimList claims={section.claims} allowAI={allowAI} />
                 {(section as { connection?: string }).connection && (
                   <p className="claim-connection">{(section as { connection?: string }).connection}</p>
                 )}
@@ -1072,14 +1097,12 @@ export function PortraitDocument({
             </section>
           )}
 
+          {!isFree && <>
           <section className="portrait-spheres" id="portrait-spheres" aria-labelledby="spheres-title">
             <ChapterTag id="spheres-title">Сферы жизни</ChapterTag>
             <p className="portrait-section-lead">
               Те же темы, но в конкретных ситуациях: как вы действуете, решаете и общаетесь.
             </p>
-            {isFree ? (
-              <p className="portrait-note">Сферы жизни откроются в полном портрете.</p>
-            ) : (
               <div className="sphere-list">
                 {portrait.themes.map((theme, index) => (
                   <Sphere
@@ -1090,7 +1113,6 @@ export function PortraitDocument({
                   />
                 ))}
               </div>
-            )}
           </section>
 
           <section className="portrait-systems" id="portrait-systems" aria-labelledby="systems-title">
@@ -1099,19 +1121,6 @@ export function PortraitDocument({
               Откуда взялись выводы. Переключайтесь между системами — вкладки остаются под рукой
               при прокрутке.
             </p>
-            {isFree ? (
-              <div className="portrait-systems-locked">
-                <p>
-                  Подробные блоки по нумерологии, натальной карте и Human Design открываются
-                  в полном и расширенном портрете.
-                </p>
-                {onUpgrade && (
-                  <button className="btn btn-outline" type="button" onClick={onUpgrade}>
-                    Посмотреть форматы <ArrowUpRight size={16} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-            ) : (
               <>
                 <div className="portrait-segmented" role="tablist" aria-label="Системы портрета">
                   {systems.map((item) => (
@@ -1143,13 +1152,14 @@ export function PortraitDocument({
                   </div>
                 ))}
               </>
-            )}
           </section>
+          </>}
         </div>
       </div>
 
       <section className="portrait-method" id="portrait-method" aria-labelledby="method-title">
         <Fold id="method-title" title="Как посчитано" kicker="Метод и точность" defaultOpen={false}>
+          {portrait.intro && <p className="method-text">{portrait.intro}</p>}
           <p className="method-text">{portrait.method.text}</p>
           <dl className="method-facts">
             <div><dt>Версия расчёта</dt><dd>{portrait.method.calc_version ?? portrait.calc_version}</dd></div>
@@ -1281,6 +1291,7 @@ export function PortraitView({
       <PortraitDocument
         result={result}
         portraitId={savedId}
+        allowAI={Boolean(user)}
         onUpgrade={onUpgrade}
         onChangePrimary={onChangePrimary}
       />

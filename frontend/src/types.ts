@@ -170,6 +170,7 @@ export type Design = {
 }
 
 export type PortraitClaim = {
+  practice?: string
   text: string
   explanation?: string
   system?: string

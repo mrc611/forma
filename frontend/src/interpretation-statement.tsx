@@ -1,4 +1,4 @@
-// «Интерпретация — не приговор»: большая фраза, в которую встроены картинки.
+// «Как проверить идею из портрета»: большая фраза, в которую встроены картинки.
 // Референс 115, но в логике Forma: слева, крупно, без отдельной колонки
 // изображений и без дубля текста над 3D-роллом.
 //
@@ -19,12 +19,12 @@ type StatementLine = {
 }
 
 const LINES: StatementLine[] = [
-  { before: 'Интерпретация', after: '— не приговор.', image: '/tarot/major-09.webp' },
-  { before: 'Гипотеза', after: '— не ярлык.', image: '/tarot/major-01.webp' },
-  { before: 'Сначала', after: '— заметить.', image: '/tarot/major-00.webp' },
-  { before: 'Потом', after: '— сформулировать.', image: '/tarot/major-07.webp' },
-  { before: 'Затем', after: '— проверить действием.', image: '/tarot/major-19.webp' },
-  { before: 'И собрать свою', after: 'картину.', image: '/tarot/major-21.webp' },
+  { before: 'Выберите', after: 'одну мысль.', image: '/tarot/major-09.webp' },
+  { before: 'Вспомните', after: 'случай из жизни.', image: '/tarot/major-01.webp' },
+  { before: 'Что тогда', after: 'произошло?', image: '/tarot/major-00.webp' },
+  { before: 'А когда', after: 'было иначе?', image: '/tarot/major-07.webp' },
+  { before: 'Попробуйте', after: 'другой подход.', image: '/tarot/major-19.webp' },
+  { before: 'Запишите', after: 'свой вывод.', image: '/tarot/major-21.webp' },
 ]
 
 export function InterpretationStatement() {
@@ -164,7 +164,7 @@ export function InterpretationStatement() {
           <span className="st-count">01 / 06</span>
         </header>
 
-        <h2 className="sr-only" id="interpretation-title">Интерпретация — не приговор</h2>
+        <h2 className="sr-only" id="interpretation-title">Как проверить идею из портрета</h2>
 
         <div className="st-viewport">
           <div className="st-column">
@@ -185,7 +185,7 @@ export function InterpretationStatement() {
         </div>
 
         <footer className="st-foot" aria-hidden="true">
-          <span>Не диагноз. Не прогноз. Рабочая гипотеза.</span>
+          <span>Вы решаете, что взять из портрета.</span>
           <span className="st-rule" />
         </footer>
       </div>

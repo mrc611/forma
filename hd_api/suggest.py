@@ -342,16 +342,21 @@ SYSTEM_PROMPT = """Ты помогаешь человеку превратить
 Формат ответа — только JSON:
 {"suggestions": [{"type": "hypothesis|experiment|observation|link",
   "title": "до 70 знаков",
-  "hypothesis": "Когда <условие>, возможно, <наблюдаемое поведение>.",
-  "experiment": "одно конкретное действие на неделю",
+  "hypothesis": "Когда <условие>, возможно, <наблюдаемое поведение>. Обязательно для hypothesis.",
+  "experiment": "одно конкретное действие на неделю. Обязательно для type=experiment.",
   "basis": "на что опирается предложение",
   "direction": "self|energy|relationships|career|creativity|habits|emotions|",
   "card_id": "только для type=link, id из списка карточек"}]}
 
 Правила:
 - 2 или 3 предложения, без приветствий, без обращения к человеку, без диалога.
-- Гипотеза описывает связь условия и поведения: «Когда …, возможно, …».
-  Нельзя писать «вы склонны», «вам нужно прокачать», «вы такой».
+- У каждого предложения один тип:
+  • hypothesis — проверяемое предположение, обязательно содержит формулу
+    «Когда …, возможно, …». Нельзя писать «вы склонны», «вам нужно прокачать», «вы такой»;
+  • experiment — конкретное действие для проверки, поле experiment обязательно;
+    hypothesis можно не заполнять;
+  • observation — короткое наблюдение без вывода о личности;
+  • link — ссылка на уже существующую карточку из списка, укажите её card_id.
 - Основание (basis) должно ссылаться на реальный контекст: слова человека,
   конкретную фразу портрета с названием системы или конкретную карточку.
   Нельзя выдумывать факты о человеке и его историю.
@@ -368,7 +373,7 @@ def clean_thought(text: object) -> str:
     if not isinstance(text, str):
         return ""
     value = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", " ", text)
-    value = re.sub(r"(?:\+7|8)[\d\s()\-]{9,}", " ", value)
+    value = re.sub(r"(?<!\d)(?:\+?7|8)(?:[\s()\-]*\d){10}(?!\d)", " ", value)
     value = re.sub(r"https?://\S+", " ", value)
     value = " ".join(value.split())
     return value[:MAX_THOUGHT]
@@ -628,7 +633,7 @@ def _history_context(items: list[dict[str, Any]]) -> dict[str, Any]:
             str(item.get("status") or ""), "в истории"
         )
         cards.append(
-            f"- id={item.get('id')} «{str(item.get('title') or '')[:70]}» · "
+            f"- id={item.get('id')} «{clean_thought(item.get('title'))[:70]}» · "
             f"{str(item.get('kind') or '')} · {state} · "
             f"направление: {item.get('direction') or '—'} · "
             f"отметок: {len(item.get('checkins') or [])}"
@@ -683,13 +688,13 @@ def _normalize(raw: Any, items: list[dict[str, Any]], direction: str) -> list[di
         card_id = _clean_text(entry.get("card_id"), 128)
         if kind not in SUGGESTION_TYPES or not title:
             continue
-        if kind in ("hypothesis", "experiment") and not hypothesis:
-            continue
         if kind == "hypothesis":
             # Формула обязательна: условие → предполагаемая связь, без ярлыков.
             lowered = hypothesis.lower()
             if "когда" not in lowered or "возможно" not in lowered:
                 continue
+        if kind == "experiment" and not experiment:
+            continue
         if kind == "link" and card_id not in known_ids:
             continue
         chosen = _clean_text(entry.get("direction"), 20)

@@ -691,3 +691,25 @@ export async function exchangeOAuthCode(
   const payload = (await response.json()) as { user: SessionUser }
   return payload.user
 }
+
+export type SessionTurn = { question: string; answer: string }
+export type SessionPrompt = { message: string; choices: string[] }
+
+export async function reflect(topic: string, turns: SessionTurn[], signal: AbortSignal) {
+  const response = await fetch('/api/me/reflection', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ topic, turns: turns.slice(-6), consent: true }),
+    signal,
+  })
+  if (!response.ok) throw await readError(response)
+  const data = await response.json()
+  if (!data || data.unavailable || typeof data.message !== 'string' || !data.message.trim()
+    || data.message.length > 400 || !Array.isArray(data.choices)
+    || ![0, 2, 3].includes(data.choices.length)
+    || data.choices.some((choice: unknown) => typeof choice !== 'string' || !choice.trim())) {
+    return null
+  }
+  return { message: data.message, choices: data.choices } as SessionPrompt
+}

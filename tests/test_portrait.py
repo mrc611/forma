@@ -266,6 +266,7 @@ def test_natal_reading_covers_sun_moon_and_ascendant() -> None:
 def test_free_preview_keeps_only_the_free_part() -> None:
     portrait = build_portrait(numerology=_numerology(), natal=_natal(), chart=_chart())
     preview = portrait["free_preview"]
+    assert preview["essence"] and all(item["practice"] for item in preview["essence"])
     assert len(preview["strengths"]) == 2
     assert len(preview["growth"]) == 1
     assert len(preview["week"]) == 1
@@ -281,3 +282,19 @@ def test_portrait_degrades_to_a_single_system() -> None:
     portrait = build_portrait(numerology=_numerology())
     assert {claim["system"] for claim in portrait["sections"][0]["claims"]} == {"numerology"}
     assert portrait["method"]["sources"] == ["numerology"]
+
+
+def test_restore_legacy_practices_only_from_matching_content() -> None:
+    import json
+
+    from hd_core.portrait import restore_practices
+
+    saved = json.loads(json.dumps(build_portrait(numerology=_numerology())))
+    claim = saved["free_preview"]["essence"][0]
+    practice = claim.pop("practice")
+    full = saved["sections"][0]["claims"][0]
+    full.pop("practice")
+    full["explanation"] = "Изменённый текст"
+    restore_practices(saved)
+    assert claim["practice"] == practice
+    assert "practice" not in full

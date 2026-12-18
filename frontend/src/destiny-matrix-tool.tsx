@@ -88,14 +88,10 @@ export function DestinyMatrixTool({ initialDate = '' }: { initialDate?: string }
           </button>
         </div>
         <p className="destiny-hint">
-          Только дата. Без имени, почты и регистрации — ничего не сохраняется и никуда не отправляется.
+          {!touched && date
+            ? 'Дата из профиля — можно изменить. Расчёт локальный, ничего не отправляется.'
+            : 'Только дата. Расчёт локальный, ничего не отправляется.'}
         </p>
-        {!touched && date && (
-          <p className="destiny-hint destiny-hint-profile">
-            Дата подставлена из данных вашего профиля. При желании измените её — расчёт остаётся
-            локальным.
-          </p>
-        )}
         {error && (
           <p id={errorId} className="field-error" role="alert">
             {error}

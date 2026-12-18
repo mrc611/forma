@@ -1096,7 +1096,7 @@ export default function App() {
           <div className="footer-inner">
             <div className="footer-top">
               <p className="footer-eyebrow">
-                Пространство для понимания себя и осознанного развития.
+                Соберите портрет или начните с одной записи о сегодняшнем дне.
               </p>
               <FooterTitle />
               <div className="footer-actions">
@@ -1114,7 +1114,7 @@ export default function App() {
                 <img className="brand-mark" src="/logo.png" alt="" aria-hidden="true" />
                 <div>
                   <strong>Forma</strong>
-                  <p>Портрет, в котором три системы говорят об одном человеке.</p>
+                  <p>Портрет, дневник наблюдений и ваши выводы.</p>
                 </div>
               </div>
               <nav className="footer-nav" aria-label="Ссылки в подвале">
@@ -1128,7 +1128,7 @@ export default function App() {
                 <div>
                   <span>Разделы</span>
                   <button type="button" onClick={() => goSection('inside')}>Подходы</button>
-                  <button type="button" onClick={() => goSection('connections')}>Connections</button>
+                  <button type="button" onClick={() => goSection('board')}>Карточки</button>
                   <button type="button" onClick={goExplore}>Исследовать себя</button>
                 </div>
                 <div>
@@ -1145,7 +1145,7 @@ export default function App() {
                 <span>© 2026 Forma</span>
                 {viewRoute === 'home' && <MarsDoor onEnter={() => navigate('mars')} />}
               </span>
-              <span>Числовой профиль · Карта рождения · Индивидуальная механика</span>
+              <span>Нумерология · Натальная карта · Human Design</span>
               <button type="button" onClick={scrollToTop}>Наверх</button>
             </div>
           </div>

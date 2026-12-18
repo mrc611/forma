@@ -1,10 +1,9 @@
+import { Session } from './session'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
   BookOpen,
-  CalendarDays,
   CircleDot,
-  CornerDownLeft,
   LoaderCircle,
   Plus,
   Sparkles,
@@ -13,10 +12,10 @@ import {
 import { createBoardItem, listBoardItems, suggestLifecycleSteps, updateBoardItem } from './api'
 import {
   buildChildIndex,
-  buildWeeklyReview,
   cardStateLabel,
   conclusionPatch,
   formatDay,
+  KIND_LABELS,
   normalizeItems,
   openLifecycleCard,
   OUTCOMES,
@@ -46,10 +45,6 @@ const SUGGESTION_LABELS: Record<LifecycleSuggestion['type'], string> = {
   link: 'Связь с историей',
 }
 
-function padNumber(value: number): string {
-  return String(value).padStart(3, '0')
-}
-
 function addDays(iso: string, days: number): string {
   const date = new Date(`${iso}T12:00:00`)
   date.setDate(date.getDate() + days)
@@ -63,7 +58,6 @@ export function TodayScreen({
   onOpenBoard,
   onOpenPicture,
   onOpenPortrait,
-  onCreateHypothesis,
 }: {
   active: boolean
   refreshKey?: number
@@ -71,9 +65,7 @@ export function TodayScreen({
   onOpenBoard: (id?: string) => void
   onOpenPicture: () => void
   onOpenPortrait: () => void
-  onCreateHypothesis: () => void
-}) {
-  const [items, setItems] = useState<BoardItem[]>([])
+}) {  const [items, setItems] = useState<BoardItem[]>([])
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -85,6 +77,7 @@ export function TodayScreen({
   const [thought, setThought] = useState('')
   const [suggesting, setSuggesting] = useState(false)
   const [suggestions, setSuggestions] = useState<LifecycleSuggestion[]>([])
+  const [engine, setEngine] = useState<'ai' | 'rules' | null>(null)
   const [suggestNote, setSuggestNote] = useState('')
   const [createdCard, setCreatedCard] = useState<{ id: string; title: string } | null>(null)
 
@@ -110,7 +103,6 @@ export function TodayScreen({
   }, [active, refreshKey, load])
 
   const childIndex = useMemo(() => buildChildIndex(items), [items])
-  const review = useMemo(() => buildWeeklyReview(items), [items])
   const today = todayISO()
   const card = useMemo(() => openLifecycleCard(items), [items])
   const experiments = card
@@ -137,9 +129,10 @@ export function TodayScreen({
   }, [card?.id, today])
 
   const cardNumber = useMemo(() => {
-    if (!card) return '001'
+    if (!card) return ''
     const ordered = [...items].sort((left, right) => left.created_at.localeCompare(right.created_at))
-    return padNumber(ordered.findIndex((item) => item.id === card.id) + 1)
+    const index = ordered.findIndex((item) => item.id === card.id)
+    return index >= 0 ? String(index + 1).padStart(3, '0') : ''
   }, [items, card])
 
   const patchCards = useCallback(
@@ -271,8 +264,11 @@ export function TodayScreen({
     try {
       const result = await suggestLifecycleSteps(text)
       setSuggestions(result.suggestions)
+      setEngine(result.engine)
       if (result.suggestions.length === 0) {
         setSuggestNote('Пока не за что зацепиться — добавьте чуть больше контекста.')
+      } else if (result.engine === 'rules') {
+        setSuggestNote('ИИ сейчас недоступен — показаны базовые варианты.')
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось собрать шаги.')
@@ -308,7 +304,9 @@ export function TodayScreen({
       setItems((current) => [...current, created])
       setThought('')
       setSuggestions([])
-      setSuggestNote('Запись сохранена в истории.')
+      setEngine(null)
+      setCreatedCard(null)
+      setSuggestNote('Запись сохранена в «Моей картине».')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось сохранить запись.')
     } finally {
@@ -345,7 +343,7 @@ export function TodayScreen({
       setItems((current) => [...current, created])
       setCreatedCard({ id: created.id, title: created.title })
       setSuggestions((current) => current.filter((entry) => entry.id !== suggestion.id))
-      setSuggestNote('Карточка создана — она уже в «Сегодня» и на Board.')
+      setSuggestNote('Карточка создана — она уже в «Сегодня».')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось создать карточку.')
     } finally {
@@ -368,19 +366,17 @@ export function TodayScreen({
       hidden={!active}
     >
       <div className="today-head">
-        <p className="eyebrow">Одна карточка за раз</p>
         <h1>Сегодня</h1>
         <p className="today-date">{dateLabel}</p>
       </div>
 
       <section className="today-capture" aria-labelledby="today-capture-title">
-        <form onSubmit={askForma}>
+        <form id="today-capture-form" onSubmit={askForma}>
           <label className="today-capture-label" id="today-capture-title" htmlFor="today-thought">
             Что сейчас у вас на уме?
           </label>
           <p className="today-capture-hint">
-            Мысль, наблюдение, цель или ситуация. Forma не ведёт диалог — предложит 2–3 шага
-            с опорой на ваш портрет и историю. Предложения, не выводы о вас.
+            Запишите мысль. Forma предложит 2–3 варианта проверки или сохранит наблюдение.
           </p>
           <textarea
             id="today-thought"
@@ -388,8 +384,14 @@ export function TodayScreen({
             value={thought}
             rows={2}
             maxLength={2000}
-            placeholder="Например: понимаю, что берусь за несколько проектов и ни один не довожу до конца."
-            onChange={(event) => setThought(event.target.value)}
+            placeholder="Например: после утренней переписки мне трудно сосредоточиться на работе"
+            onChange={(event) => {
+              setThought(event.target.value)
+              if (suggestions.length > 0) {
+                setSuggestions([])
+                setEngine(null)
+              }
+            }}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
                 event.preventDefault()
@@ -397,40 +399,70 @@ export function TodayScreen({
               }
             }}
           />
-          <div className="today-capture-actions">
-            <button
-              className="btn btn-primary"
-              type="submit"
-              disabled={suggesting || busy || thought.trim().length < 3}
-            >
-              {suggesting ? (
-                <LoaderCircle className="spin" size={16} aria-hidden="true" />
-              ) : (
-                <Sparkles size={16} aria-hidden="true" />
-              )}
-              {suggesting ? 'Собираем шаги…' : 'Предложить шаги'}
-            </button>
-            <button
-              className="btn btn-quiet"
-              type="button"
-              disabled={busy || thought.trim().length < 3}
-              onClick={() => void saveThought()}
-            >
-              Сохранить наблюдением
-            </button>
-            {suggestNote && <span className="today-capture-note">{suggestNote}</span>}
-          </div>
         </form>
+        <div className="today-capture-actions">
+          <button
+            className="btn btn-primary"
+            type="submit"
+            form="today-capture-form"
+            disabled={suggesting || busy || thought.trim().length < 3}
+          >
+            {suggesting ? (
+              <LoaderCircle className="spin" size={16} aria-hidden="true" />
+            ) : (
+              <Sparkles size={16} aria-hidden="true" />
+            )}
+            {suggesting ? 'Собираем шаги…' : 'Предложить шаги'}
+          </button>
+          <button
+            className="btn btn-quiet"
+            type="button"
+            disabled={busy || thought.trim().length < 3}
+            onClick={() => void saveThought()}
+          >
+            Сохранить наблюдение
+          </button>
+          {active && (
+            <Session
+              allowAI
+              onDraft={(text) => {
+                const combined = [thought, text].filter(Boolean).join('\n')
+                if (combined.length > 2000) return false
+                setThought(combined)
+                setSuggestions([])
+                setEngine(null)
+                setSuggestNote('Проверьте запись и сохраните её, когда будете готовы.')
+                requestAnimationFrame(() => document.getElementById('today-thought')?.focus())
+                return true
+              }}
+            />
+          )}
+        </div>
+        {suggestNote && (
+          <p className="today-capture-note" role="status">
+            {suggestNote}
+          </p>
+        )}
 
         {suggestions.length > 0 && (
           <div className="today-suggestions" aria-live="polite">
             <div className="today-suggestions-head">
-              <p className="eyebrow">Варианты для проверки</p>
+              <div className="today-suggestions-title">
+                <p className="eyebrow">Варианты для проверки</p>
+                {engine && (
+                  <span className={`today-engine ${engine === 'ai' ? 'is-ai' : ''}`}>
+                    {engine === 'ai' ? 'ИИ' : 'Правила'}
+                  </span>
+                )}
+              </div>
               <button
                 className="today-suggestions-close"
                 type="button"
                 aria-label="Убрать варианты"
-                onClick={() => setSuggestions([])}
+                onClick={() => {
+                  setSuggestions([])
+                  setEngine(null)
+                }}
               >
                 <X size={15} aria-hidden="true" />
               </button>
@@ -488,10 +520,7 @@ export function TodayScreen({
               ))}
             </ul>
             <p className="today-suggestions-foot">
-              <CornerDownLeft size={13} aria-hidden="true" />
-              {createdCard
-                ? 'Карточка создана: откройте Board, чтобы дополнить её.'
-                : 'Варианты — это предложения, а не выводы о вас.'}
+              Это предложения для проверки, а не выводы о вас.
             </p>
           </div>
         )}
@@ -515,43 +544,27 @@ export function TodayScreen({
       )}
       {loading && !loaded && <p className="bw-muted">Загружаем карточку…</p>}
 
-      {loaded && !card && items.length > 0 && (
-        <div className="today-empty">
-          <Sparkles size={20} aria-hidden="true" />
-          <h2>На сегодня активных карточек нет</h2>
+      {loaded && !card && (
+        <div className="today-empty today-empty--compact">
           <p>
-            Завершённые выводы сохранены в «Моей картине». Новую карточку можно
-            создать на Board или взять тему в Explore — но только когда вам это
-            действительно интересно.
+            {items.length > 0
+              ? 'Активной карточки нет. Итоги прошлых проверок — в «Моей картине», все записи — в Board.'
+              : 'Здесь появится одна карточка, с которой можно работать. Сохраните запись выше или откройте Board.'}
           </p>
           <div className="today-empty-actions">
-            <button className="btn btn-primary" type="button" onClick={() => onOpenBoard()}>
-              Открыть Board <ArrowRight size={16} aria-hidden="true" />
+            <button className="btn btn-quiet" type="button" onClick={() => onOpenBoard()}>
+              Открыть Board <ArrowRight size={15} aria-hidden="true" />
             </button>
-            <button className="btn btn-outline" type="button" onClick={onOpenPicture}>
-              <BookOpen size={16} aria-hidden="true" /> Моя картина
-            </button>
-          </div>
-        </div>
-      )}
-
-      {loaded && !card && items.length === 0 && (
-        <div className="today-empty">
-          <Sparkles size={20} aria-hidden="true" />
-          <h2>Начните первый цикл</h2>
-          <p>
-            В Forma всё держится на одной карточке: гипотеза из портрета или ваше
-            собственное наблюдение, небольшой эксперимент и честный вывод.
-            {portraitLabel ? ` Портрет «${portraitLabel}» уже готов — возьмите из него одну тему.` : ''}
-          </p>
-          <div className="today-empty-actions">
-            <button className="btn btn-primary" type="button" onClick={onCreateHypothesis}>
-              Создать гипотезу <ArrowRight size={16} aria-hidden="true" />
-            </button>
-            {!portraitLabel && (
-              <button className="btn btn-outline" type="button" onClick={onOpenPortrait}>
-                Собрать портрет
+            {items.length > 0 ? (
+              <button className="btn btn-quiet" type="button" onClick={onOpenPicture}>
+                Моя картина
               </button>
+            ) : (
+              !portraitLabel && (
+                <button className="btn btn-quiet" type="button" onClick={onOpenPortrait}>
+                  Собрать портрет
+                </button>
+              )
             )}
           </div>
         </div>
@@ -561,31 +574,26 @@ export function TodayScreen({
         <>
           <article className="today-card" aria-labelledby="today-card-title">
             <header className="today-card-head">
-              <div>
-                <p className="today-card-number">Карточка №{cardNumber}</p>
+              <div className="today-card-meta">
                 <span className="today-state">{cardStateLabel(card)}</span>
+                <span className="today-kind">{KIND_LABELS[card.kind]}</span>
+                {cardNumber && <span className="today-card-number">№{cardNumber}</span>}
               </div>
               <p className="today-source">
-                Источник: {card.evidence === 'explore' ? 'Explore' : card.evidence === 'connections' ? 'Connections' : card.evidence === 'practice' ? 'Практика' : 'Мой опыт'}
-                {card.source_section ? ` · ${card.source_section}` : ''}
-                <br />
-                Создана {formatDay(card.created_at)}
+                {card.evidence === 'explore'
+                  ? 'Explore'
+                  : card.evidence === 'connections'
+                    ? 'Connections'
+                    : card.evidence === 'practice'
+                      ? 'Практика'
+                      : 'Мой опыт'}
+                {card.source_section ? ` · ${card.source_section}` : ''} · создана{' '}
+                {formatDay(card.created_at)}
               </p>
             </header>
 
             <h2 id="today-card-title">{card.title}</h2>
             {card.note && <p className="today-note">{card.note}</p>}
-
-            <section className="today-block" aria-labelledby="today-hypothesis">
-              <h3 id="today-hypothesis">Гипотеза</h3>
-              <p>
-                {card.kind === 'hypothesis'
-                  ? 'Возможное наблюдение, которое можно подтвердить или опровергнуть собственным опытом.'
-                  : card.kind === 'experiment' || card.kind === 'habit'
-                    ? 'Практическая проверка: что вы делаете и что замечаете по ходу.'
-                    : 'Наблюдение, с которого начинается проверка. При желании переформулируйте его в гипотезу на Board.'}
-              </p>
-            </section>
 
             <section className="today-block" aria-labelledby="today-experiment">
               <h3 id="today-experiment">Эксперимент</h3>
@@ -748,32 +756,6 @@ export function TodayScreen({
               </button>
             </footer>
           </article>
-
-          <aside className="today-side">
-            <div className="today-week">
-              <p className="eyebrow">Ваша неделя · {review.range}</p>
-              <p>{review.observation}</p>
-            </div>
-            <p className="eyebrow">Как устроен день</p>
-            <ol>
-              <li>
-                <span>01</span>
-                <p>Посмотрите на одну гипотезу — без списка из двадцати задач.</p>
-              </li>
-              <li>
-                <span>02</span>
-                <p>Отметьте, что заметили: «похоже», «не похоже» или «не знаю».</p>
-              </li>
-              <li>
-                <span>03</span>
-                <p>В конце недели сформулируйте собственный вывод.</p>
-              </li>
-            </ol>
-            <p className="today-side-note">
-              <CalendarDays size={14} aria-hidden="true" />
-              Следующая карточка появится, когда эта будет завершена.
-            </p>
-          </aside>
         </>
       )}
     </section>

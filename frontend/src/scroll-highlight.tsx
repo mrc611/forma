@@ -12,8 +12,8 @@ import { SplitText } from 'gsap/SplitText'
 gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText)
 
 const STATEMENT =
-  'Forma — не прогноз и не диагноз. Это пространство, где вы замечаете повторяющееся, '
-  + 'проверяете предположение небольшим действием и постепенно собираете собственную картину себя.'
+  'У каждой идеи из портрета есть источник. У каждой проверки есть итог. '
+  + 'Если описание расходится с тем, что произошло в жизни, запишите, в чём именно. Так вы сохраните важные для вас детали.'
 
 const EDGE = 0.16
 const FLASH = 0.28
@@ -137,7 +137,7 @@ export function ScrollHighlight({ id = 'method' }: { id?: string }) {
           <p className="eyebrow">Метод Forma</p>
           <span className="sh-cue" aria-hidden="true">Читайте, прокручивая</span>
         </header>
-        <h2 className="sh-title" id="sh-title">Что Forma делает, а чего нет</h2>
+        <h2 className="sh-title" id="sh-title">Как читать результат</h2>
         <p className="sh-block">{STATEMENT}</p>
         <footer className="sh-coord" aria-hidden="true">
           <span>Линия чтения</span>

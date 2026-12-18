@@ -1,0 +1,45 @@
+.reflection {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  border: var(--border);
+}
+.reflection > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  width: 100%;
+  padding: 0 12px;
+  background: var(--pine);
+  color: var(--paper);
+  border: 0;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.reflection > button:focus-visible { outline: 3px solid var(--signal); outline-offset: -4px; }
+.reflection svg { width: min(100%, 300px); height: auto; }
+.reflection strong { display: block; font-size: 24px; font-weight: 500; margin-bottom: 6px; }
+.reflection > button > span { padding: 16px 0 22px; min-width: min(100%, 230px); }
+.reflection strong + span { font-size: 15px; text-decoration: underline; text-underline-offset: 4px; }
+.reflection > div { padding: 20px; overflow-wrap: anywhere; }
+.reflection p { font-size: 18px; line-height: 1.4; margin: 8px 0 16px; white-space: pre-wrap; }
+.reflection small { color: var(--pine-72); }
+.reflection-shell, .reflection-core {
+  transition: transform 280ms var(--ease-drawer), opacity var(--motion) var(--ease-out);
+}
+.reflection-core { opacity: .25; transform: scale(.9) rotate(-24deg); }
+.reflection [aria-expanded=true] .reflection-core { opacity: 1; transform: none; }
+.reflection [aria-expanded=true] .reflection-shell {
+  transform: translate(-52px, -6px) rotate(-14deg);
+  opacity: 0;
+  transition-delay: 0ms, 70ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .reflection > button:hover strong + span { text-decoration-color: var(--signal); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reflection .reflection-shell, .reflection .reflection-core { transform: none !important; transition: none; }
+}
+.reflection button:focus-visible g { transition: none; }

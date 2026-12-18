@@ -50,8 +50,10 @@ from hd_core import (
 from hd_core.interpretation import build_interpretation
 from hd_core.natal import SIGN_NAMES_RU, natal_chart
 from hd_core.numerology import NameSet, NameVariant, NumerologyError, full_numerology
-from hd_core.portrait import build_portrait
+from hd_core.portrait import build_portrait, restore_practices
 from hd_core.range import range_analysis
+
+from .reflection import ReflectionRequest, respond
 
 logger = logging.getLogger(__name__)
 
@@ -538,6 +540,7 @@ def create_app() -> FastAPI:
         "/auth/email/login": (5, 60.0),
         "/auth": (60, 60.0),
         "/me": (120, 60.0),
+        "/me/reflection": (12, 60.0),
         "/me/suggestions": (6, 60.0),
         "/example/portrait": (30, 60.0),
         "/staff": (60, 60.0),
@@ -2082,8 +2085,11 @@ def create_app() -> FastAPI:
                 summary = cached_summary_for(portrait)
                 if summary is not None:
                     payload = {**payload, "ai_summary": summary}
+        payload = _with_plan(payload, plan)
+        if isinstance(payload.get("portrait"), dict):
+            restore_practices(payload["portrait"])
         return JSONResponse(
-            _with_plan(payload, plan),
+            payload,
             headers={"Cache-Control": "no-store"},
         )
 
@@ -2145,6 +2151,14 @@ def create_app() -> FastAPI:
         if not _library().delete(user.id, portrait_id):
             raise HTTPException(status_code=404, detail="Портрет не найден.")
         return Response(status_code=204)
+
+    @app.post("/me/reflection")
+    def reflection(
+        body: ReflectionRequest, request: Request, response: Response
+    ) -> dict[str, object]:
+        _current_user(request)
+        response.headers["Cache-Control"] = "no-store"
+        return respond(body)
 
     @app.post("/me/suggestions")
     def suggest_steps(body: ThoughtRequest, request: Request) -> dict[str, object]:

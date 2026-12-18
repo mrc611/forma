@@ -64,14 +64,6 @@ const VIEWS = [
 
 type ViewId = (typeof VIEWS)[number]['id']
 
-const LOOP = [
-  { step: '01', label: 'Explore', note: 'портрет и первые гипотезы' },
-  { step: '02', label: 'Сегодня', note: 'одна карточка' },
-  { step: '03', label: 'Карточка', note: 'эксперимент и отметки' },
-  { step: '04', label: 'Вывод', note: 'собственное заключение' },
-  { step: '05', label: 'Моя картина', note: 'накопленный опыт' },
-]
-
 const DEFAULT_TITLES: Record<BoardKind, string> = {
   thought: 'Новое наблюдение',
   task: 'Новое дело',
@@ -353,9 +345,8 @@ function SkillMap({
           <h3 id="bw-skills-title">Семь направлений · одна система</h3>
         </div>
         <p className="bw-skills-note">
-          Размер узла — сколько у вас реальных записей в направлении. Оранжевая обводка —
-          гипотезы, проверенные практикой, пунктир — там пока пусто. Это ваши данные, а не
-          оценка.
+          Размер узла — сколько у вас записей в направлении. Оранжевая обводка — проверенные
+          практикой гипотезы.
         </p>
       </header>
 
@@ -1198,23 +1189,6 @@ export const BoardScreen = forwardRef<
       aria-labelledby="kabinet-tab-board"
       hidden={!active}
     >
-      <div className="bw-head">
-        <p className="bw-intro">
-          Board — рабочая доска жизненного цикла. Одна карточка проходит путь от гипотезы
-          до вывода: меняется её состояние, но не создаются четыре разных объекта. Источник,
-          отметки и собственное заключение всегда остаются рядом.
-        </p>
-        <ol className="bw-loop" aria-label="Цикл Forma">
-          {LOOP.map((entry) => (
-            <li key={entry.step}>
-              <span className="bw-loop-step">{entry.step}</span>
-              <span className="bw-loop-label">{entry.label}</span>
-              <span className="bw-loop-note">{entry.note}</span>
-            </li>
-          ))}
-        </ol>
-      </div>
-
       <div className="bw-tabs-row">
         <div
           className="bw-tabs"
@@ -1290,31 +1264,29 @@ export const BoardScreen = forwardRef<
       >
         {view === 'all' && (
           <>
-            <p className="bw-section-note">
-              Одна карточка проходит весь цикл: гипотеза → эксперимент → отметки → вывод.
-              Состояние меняется, карточка остаётся одна.
-            </p>
-            <div className="bw-state-filter" role="group" aria-label="Фильтр по состоянию">
-              <button
-                type="button"
-                className={stateFilter === '' ? 'is-active' : ''}
-                aria-pressed={stateFilter === ''}
-                onClick={() => setStateFilter('')}
-              >
-                Все <span>{items.length}</span>
-              </button>
-              {stateCounts.map((state) => (
+            {items.length > 0 && (
+              <div className="bw-state-filter" role="group" aria-label="Фильтр по состоянию">
                 <button
-                  key={state.id}
                   type="button"
-                  className={stateFilter === state.id ? 'is-active' : ''}
-                  aria-pressed={stateFilter === state.id}
-                  onClick={() => setStateFilter(state.id)}
+                  className={stateFilter === '' ? 'is-active' : ''}
+                  aria-pressed={stateFilter === ''}
+                  onClick={() => setStateFilter('')}
                 >
-                  {state.label} <span>{state.count}</span>
+                  Все <span>{items.length}</span>
                 </button>
-              ))}
-            </div>
+                {stateCounts.map((state) => (
+                  <button
+                    key={state.id}
+                    type="button"
+                    className={stateFilter === state.id ? 'is-active' : ''}
+                    aria-pressed={stateFilter === state.id}
+                    onClick={() => setStateFilter(state.id)}
+                  >
+                    {state.label} <span>{state.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="bw-list">
               {stateItems.map((item) => renderItem(item))}
             </div>
@@ -1341,9 +1313,6 @@ export const BoardScreen = forwardRef<
           <>
             {!activeDirection ? (
               <>
-                <p className="bw-section-note">
-                  Семь направлений вместо категорий задач. У каждого — своя мини-доска.
-                </p>
                 <SkillMap
                   nodes={skillMap.nodes}
                   onOpen={(id) => setActiveDirection(id)}
@@ -1407,10 +1376,6 @@ export const BoardScreen = forwardRef<
 
         {view === 'hypotheses' && (
           <>
-            <p className="bw-section-note">
-              Гипотеза связывает Explore с реальной жизнью: эксперимент, наблюдения и честный итог.
-              Вы можете не согласиться с любой формулировкой и переписать её.
-            </p>
             <div className="bw-list">
               {items
                 .filter((item) => item.kind === 'hypothesis')
@@ -1471,10 +1436,6 @@ export const BoardScreen = forwardRef<
                 ))}
               </div>
             </div>
-            <p className="bw-section-note">
-              Дела рождаются из гипотез: разбейте проверку на конкретные шаги, поставьте срок и
-              отметьте результат.
-            </p>
             <div className="bw-list">
               {dealItems.map((item) => renderItem(item))}
             </div>
@@ -1605,10 +1566,6 @@ export const BoardScreen = forwardRef<
 
             <section className="bw-section" aria-labelledby="bw-cycles-title">
               <h3 id="bw-cycles-title">Долгие циклы</h3>
-              <p className="bw-section-note">
-                Что уже накопилось за период. Проценты не выдумываются: только ваши записи
-                и даты.
-              </p>
               <div className="bw-cycles">
                 {dynamics.horizons.map((horizon) => (
                   <article

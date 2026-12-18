@@ -1,5 +1,6 @@
+import { Reflection } from './reflection'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ArrowUpRight, BookOpen, Compass, LineChart } from 'lucide-react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { listBoardItems } from './api'
 import {
   buildDynamics,
@@ -16,6 +17,7 @@ export function PictureScreen({
   active,
   refreshKey = 0,
   portraitLabel,
+  onWrite,
   onOpenBoard,
   onOpenPortrait,
   onOpenExplore,
@@ -23,6 +25,7 @@ export function PictureScreen({
   active: boolean
   refreshKey?: number
   portraitLabel?: string
+  onWrite: () => void
   onOpenBoard: () => void
   onOpenPortrait: () => void
   onOpenExplore: () => void
@@ -81,12 +84,8 @@ export function PictureScreen({
       hidden={!active}
     >
       <div className="picture-head">
-        <p className="eyebrow">Накопленный результат</p>
         <h1>Моя картина</h1>
-        <p>
-          Здесь остаётся то, что вы проверили сами: выводы, наблюдения и повторяющиеся
-          темы. Интерпретации не смешиваются с личным опытом — у каждой записи виден источник.
-        </p>
+        <p>Наблюдения, итоги проверок и темы, к которым вы возвращаетесь.</p>
       </div>
 
       {error && (
@@ -96,24 +95,28 @@ export function PictureScreen({
       )}
       {loading && !loaded && <p className="bw-muted">Собираем картину…</p>}
 
-      <div className="picture-stats">
-        <div>
-          <strong>{conclusions.length}</strong>
-          <span>выводов по карточкам</span>
+      {active && loaded && !error && <Reflection items={items} onWrite={onWrite} />}
+
+      {items.length > 0 && (
+        <div className="picture-stats">
+          <div>
+            <strong>{conclusions.length}</strong>
+            <span>выводов по карточкам</span>
+          </div>
+          <div>
+            <strong>{observations}</strong>
+            <span>личных наблюдений</span>
+          </div>
+          <div>
+            <strong>{checkinTotal}</strong>
+            <span>отметок практики</span>
+          </div>
+          <div>
+            <strong>{dynamics.totals.horizonDays}</strong>
+            <span>дней истории</span>
+          </div>
         </div>
-        <div>
-          <strong>{observations}</strong>
-          <span>личных наблюдений</span>
-        </div>
-        <div>
-          <strong>{checkinTotal}</strong>
-          <span>отметок практики</span>
-        </div>
-        <div>
-          <strong>{dynamics.totals.horizonDays}</strong>
-          <span>дней истории</span>
-        </div>
-      </div>
+      )}
 
       <section className="picture-portrait">
         <div>
@@ -121,8 +124,8 @@ export function PictureScreen({
           <h2>{portraitLabel ? `Портрет «${portraitLabel}»` : 'Портрет ещё не собран'}</h2>
           <p>
             {portraitLabel
-              ? 'Портрет задаёт первые темы. Дальше его авторитет не растёт, а уменьшается: главным источником становится ваш опыт.'
-              : 'Портрет — старт, а не финал. Его можно собрать позже: карточки и наблюдения работают и без него.'}
+              ? 'Портрет задаёт первые темы. Дальше главный источник — ваш опыт.'
+              : 'Необязателен: карточки и наблюдения работают и без него.'}
           </p>
         </div>
         <button className="btn btn-quiet" type="button" onClick={onOpenPortrait}>
@@ -135,7 +138,7 @@ export function PictureScreen({
         <section className="picture-section" aria-labelledby="picture-conclusions">
           <h2 id="picture-conclusions">Собственные выводы</h2>
           <p className="bw-section-note">
-            Это не оценка и не диагноз. Это то, что вы проверили и сформулировали сами.
+            То, что вы проверили и сформулировали сами. Не оценка и не диагноз.
           </p>
           <ul className="picture-conclusions">
             {conclusions.map((item) => (
@@ -166,19 +169,17 @@ export function PictureScreen({
           </ul>
         </section>
       ) : (
-        <div className="picture-empty">
-          <BookOpen size={20} aria-hidden="true" />
-          <h2>Картина начнёт складываться с первого вывода</h2>
+        <div className="picture-empty picture-empty--compact">
           <p>
-            Отметьте наблюдение в карточке и завершите проверку. Выводы, а не количество
-            открытых экранов, делают картину содержательной.
+            Здесь появятся собственные выводы. Отметьте на карточке, что подтвердилось, а что
+            нет — или выберите «Пока не могу определить».
           </p>
           <div className="picture-empty-actions">
-            <button className="btn btn-primary" type="button" onClick={onOpenBoard}>
-              Открыть карточки <ArrowRight size={16} aria-hidden="true" />
+            <button className="btn btn-quiet" type="button" onClick={onOpenBoard}>
+              Открыть Board <ArrowRight size={15} aria-hidden="true" />
             </button>
-            <button className="btn btn-outline" type="button" onClick={onOpenExplore}>
-              <Compass size={16} aria-hidden="true" /> Найти тему
+            <button className="btn btn-quiet" type="button" onClick={onOpenExplore}>
+              Найти тему в Explore
             </button>
           </div>
         </div>
@@ -188,8 +189,7 @@ export function PictureScreen({
         <section className="picture-section" aria-labelledby="picture-patterns">
           <h2 id="picture-patterns">Личные закономерности</h2>
           <p className="bw-section-note">
-            Повторения в ваших записях. Это наблюдения, которые можно перепроверить,
-            а не доказательство психологической закономерности.
+            Повторения в ваших записях — повод присмотреться, а не доказательство.
           </p>
           <ul className="picture-patterns">
             {patterns.map((pattern) => (
@@ -218,21 +218,18 @@ export function PictureScreen({
         </section>
       )}
 
-      <section className="picture-section" aria-labelledby="picture-cycles">
-        <h2 id="picture-cycles">Долгие циклы</h2>
-        <p className="bw-section-note">
-          Период открывается, только когда он действительно накоплен. До этого — честный
-          счётчик оставшихся дней.
-        </p>
-        <div className="picture-cycles">
-          {dynamics.horizons.map((horizon) => (
-            <article key={horizon.days} className={horizon.ready ? 'is-ready' : 'is-locked'}>
-              <header>
-                <strong>{horizon.label}</strong>
-                <small>{horizon.ready ? 'период набран' : `ещё ${horizon.daysLeft} дн.`}</small>
-              </header>
-              {horizon.ready ? (
-                <>
+      {dynamics.horizons.some((horizon) => horizon.ready) && (
+        <section className="picture-section" aria-labelledby="picture-cycles">
+          <h2 id="picture-cycles">Долгие циклы</h2>
+          <div className="picture-cycles">
+            {dynamics.horizons
+              .filter((horizon) => horizon.ready)
+              .map((horizon) => (
+                <article key={horizon.days} className="is-ready">
+                  <header>
+                    <strong>{horizon.label}</strong>
+                    <small>период набран</small>
+                  </header>
                   <p>{horizon.summary}</p>
                   <dl>
                     <div>
@@ -248,23 +245,11 @@ export function PictureScreen({
                       <dd>{horizon.checkins}</dd>
                     </div>
                   </dl>
-                </>
-              ) : (
-                <p className="picture-locked">
-                  <LineChart size={14} aria-hidden="true" /> Откроется через {horizon.daysLeft}{' '}
-                  {horizon.daysLeft === 1 ? 'день' : horizon.daysLeft < 5 ? 'дня' : 'дней'}.
-                </p>
-              )}
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <div className="picture-foot">
-        <button className="btn btn-quiet" type="button" onClick={onOpenBoard}>
-          Все карточки <ArrowRight size={15} aria-hidden="true" />
-        </button>
-      </div>
+                </article>
+              ))}
+          </div>
+        </section>
+      )}
     </section>
   )
 }

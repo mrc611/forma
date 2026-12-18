@@ -47,6 +47,15 @@ PORTRAIT = {
 
 
 class SuggestRulesTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Правила проверяем без внешнего провайдера, даже если ключи есть в окружении.
+        self.env = mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "", "MISTRAL_API_KEY": ""})
+        self.env.start()
+        os.environ.pop("FORMA_FREELLMAPI_KEY", None)
+
+    def tearDown(self) -> None:
+        self.env.stop()
+
     def test_thought_becomes_testable_hypothesis(self) -> None:
         result = build_suggestions(
             "Кажется, я постоянно откладываю большие проекты на работе", PORTRAIT, []
@@ -135,6 +144,39 @@ class SuggestRulesTests(unittest.TestCase):
         self.assertEqual(result["engine"], "ai")
         self.assertEqual(len(result["suggestions"]), 1)
         self.assertEqual(result["suggestions"][0]["type"], "hypothesis")
+
+    def test_ai_experiment_without_hypothesis_is_accepted(self) -> None:
+        raw = {
+            "suggestions": [
+                {
+                    "type": "experiment",
+                    "title": "Утро без переписки",
+                    "hypothesis": "",
+                    "experiment": "Три утра подряд поработайте 30 минут до открытия чатов.",
+                    "basis": "Слова из записи",
+                    "direction": "habits",
+                    "card_id": "",
+                },
+                {
+                    "type": "experiment",
+                    "title": "Пустое действие",
+                    "hypothesis": "",
+                    "experiment": "",
+                    "basis": "Слова из записи",
+                    "direction": "habits",
+                    "card_id": "",
+                },
+            ]
+        }
+        with mock.patch.object(suggest, "provider_config", return_value=()):
+            with mock.patch.object(suggest, "call_provider_json", return_value=raw):
+                result = build_suggestions(
+                    "После утренней переписки трудно сосредоточиться на работе", PORTRAIT, []
+                )
+        self.assertEqual(result["engine"], "ai")
+        self.assertEqual(len(result["suggestions"]), 1)
+        self.assertEqual(result["suggestions"][0]["type"], "experiment")
+        self.assertIn("до открытия чатов", result["suggestions"][0]["experiment"])
 
     def test_provider_failure_keeps_rules_working(self) -> None:
         with mock.patch.object(suggest, "provider_config", return_value=()):
@@ -246,5 +288,32 @@ class SuggestApiTests(unittest.TestCase):
                     response = await client.get(f"/me/portraits/{portrait_id}")
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.json()["ai_summary"], summary)
+
+        asyncio.run(flow())
+
+    def test_reflection_privacy_and_fallback(self) -> None:
+        async def flow() -> None:
+            data = {
+                "turns": [{"question": "Что важно?", "answer": "Покой alice@example.com"}],
+                "consent": True,
+            }
+            async with self.client() as guest:
+                denied = await guest.post("/me/reflection", json=data)
+                self.assertEqual(denied.status_code, 401)
+            async with self.client(self.session) as client:
+                url = "/me/reflection"
+                invalid = await client.post(url, json={**data, "consent": False})
+                self.assertEqual(invalid.status_code, 422)
+                fallback = await client.post(url, json=data)
+                self.assertTrue(fallback.json()["unavailable"])
+                reply = {"message": "Что даёт покой?", "choices": ["Тишина", "Люди"]}
+                with mock.patch.object(ai_module, "call_provider_json", return_value=reply) as call:
+                    response = await client.post(url, json=data)
+                    self.assertEqual(response.json(), reply)
+                    self.assertEqual(response.headers["cache-control"], "no-store")
+                    self.assertNotIn("alice@", call.call_args.args[1])
+                    self.assertIn("Покой", call.call_args.args[1])
+                    call.return_value = {"message": []}
+                    self.assertTrue((await client.post(url, json=data)).json()["unavailable"])
 
         asyncio.run(flow())

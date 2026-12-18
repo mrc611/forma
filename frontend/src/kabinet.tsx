@@ -53,8 +53,8 @@ function saveBlob(blob: Blob, filename: string) {
 const SIDEBAR_ITEMS = [
   { id: 'today', label: 'Сегодня', short: 'Сегодня', title: 'Сегодня', lede: 'Одна актуальная карточка и ближайшее действие.', icon: Sun },
   { id: 'picture', label: 'Моя картина', short: 'Картина', title: 'Моя картина', lede: 'Накопленные наблюдения, выводы и личные закономерности.', icon: BookOpen },
-  { id: 'explore', label: 'Explore', short: 'Explore', title: 'Explore', lede: 'Портрет и дополнительные языки исследования — источник первых гипотез.', icon: Compass },
-  { id: 'board', label: 'Board', short: 'Board', title: 'Все карточки', lede: 'Состояния, направления, фильтры и собственные исследования.', icon: LayoutGrid },
+  { id: 'explore', label: 'Explore', short: 'Explore', title: 'Explore', lede: 'Дополнительные языки для новых тем.', icon: Compass },
+  { id: 'board', label: 'Board', short: 'Board', title: 'Board', lede: 'Все записи, состояния и направления.', icon: LayoutGrid },
 ] as const
 
 // Вторичные разделы не засоряют основную навигацию: 4 пункта + «Ещё».
@@ -441,15 +441,15 @@ export function Kabinet({
       }}
       onOpenPicture={() => setActiveSidebar('picture')}
       onOpenPortrait={() => setActiveSidebar('portrait')}
-      onCreateHypothesis={() => {
-        setActiveSidebar('board')
-        window.setTimeout(() => boardRef.current?.startNew('hypothesis'), 80)
-      }}
     />
   )
 
   const renderPictureSection = () => (
     <PictureScreen
+      onWrite={() => {
+        setActiveSidebar('today')
+        requestAnimationFrame(() => document.getElementById('today-thought')?.focus())
+      }}
       active={activeSidebar === 'picture'}
       refreshKey={refreshKey}
       portraitLabel={latest?.subject?.name || latest?.numerology?.primary_writing || ''}
@@ -481,9 +481,8 @@ export function Kabinet({
             onCheckout={checkout}
           />
         ) : (
-          <div className="single-portrait-panel">
-            <p className="eyebrow">Один портрет на аккаунт</p>
-            <h2>Создать ещё портрет</h2>
+          <details className="portrait-deeper">
+            <summary>Обновить данные портрета</summary>
             <p>
               В аккаунте уже сохранён один портрет. Пересчёт обновит его, а не создаст второй.
             </p>
@@ -495,7 +494,7 @@ export function Kabinet({
             >
               Пересчитать портрет <ArrowRight size={16} aria-hidden="true" />
             </button>
-          </div>
+          </details>
         )}
       </div>
 
@@ -554,10 +553,11 @@ export function Kabinet({
               )}
             </div>
           </div>
-                      <PortraitDocument
+          <PortraitDocument
             result={latest}
             portraitId={latestId}
             embedded
+            allowAI
             onUpgrade={startUpgrade}
             onChangePrimary={(primary) => void changePrimary(latest, primary)}
           />
@@ -612,13 +612,8 @@ export function Kabinet({
     <section className="kabinet-section kabinet-explore" id="kabinet-panel-explore" role="tabpanel" aria-labelledby="kabinet-tab-explore" hidden={activeSidebar !== 'explore'}>
       <div className="explore-source">
         <div>
-          <p className="eyebrow">Источник гипотез</p>
-          <h2>{latest ? `Портрет «${latest.subject?.name || latest.numerology.primary_writing}»` : 'Сначала — первичная картина'}</h2>
-          <p>
-            Explore не передаёт в Board отдельный результат: он создаёт карточку сразу
-            в общем формате. Выделите фрагмент портрета, чтобы сохранить наблюдение,
-            или возьмите одну тему и сформулируйте гипотезу.
-          </p>
+          <p className="eyebrow">Портрет</p>
+          <h2>{latest ? latest.subject?.name || latest.numerology.primary_writing : 'Ещё не собран'}</h2>
         </div>
         <div className="explore-source-actions">
           <button
@@ -639,13 +634,6 @@ export function Kabinet({
             {latest ? 'Открыть портрет' : 'Собрать портрет'} <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
-      </div>
-      <div className="section-head">
-        <p>
-          Матрица судьбы читает дату как жизненные темы. Таро работает с вопросом и выпавшими
-          картами. Это два отдельных языка: они не участвуют в трёх системах Forma и не меняют
-          основной портрет.
-        </p>
       </div>
       <div className="explore-switch" role="tablist" aria-label="Инструменты исследования" aria-orientation="horizontal" onKeyDown={onExploreKeyDown}>
         <button
@@ -688,11 +676,8 @@ export function Kabinet({
         hidden={exploreTool !== 'tarot'}
       >
         <div className="tarot-launch">
-          <h3>Таро в полном экране</h3>
-          <p>
-            Колода из 22 старших арканов, перемешивание и расклад теперь живут на отдельном
-            экране: карты движутся по дуге, а центр остаётся прямо перед вами.
-          </p>
+          <h3>Расклад Таро</h3>
+          <p>22 старших аркана и вопрос на отдельном экране.</p>
           <button className="btn btn-primary" type="button" onClick={onOpenTarot}>
             Открыть Таро <ArrowUpRight size={16} aria-hidden="true" />
           </button>
@@ -1165,7 +1150,20 @@ export function Kabinet({
                 </button>
               )
             })}
-            <details className="kabinet-more">
+            <details
+              className="kabinet-more"
+              onBlur={event => {
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+                  event.currentTarget.open = false
+                }
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  event.currentTarget.open = false
+                  event.currentTarget.querySelector('summary')?.focus()
+                }
+              }}
+            >
               <summary className="kabinet-sidebar-item" aria-label="Ещё разделы">
                 <MoreHorizontal className="kabinet-sidebar-icon" aria-hidden="true" size={22} />
                 <span className="kabinet-sidebar-label">Ещё</span>
@@ -1184,7 +1182,14 @@ export function Kabinet({
                       aria-selected={isActive}
                       aria-controls={`kabinet-panel-${item.id}`}
                       className={`kabinet-sidebar-item ${isActive ? 'is-active' : ''}`}
-                      onClick={() => setActiveSidebar(item.id as typeof activeSidebar)}
+                      onClick={event => {
+                        const menu = event.currentTarget.closest('details')
+                        if (menu) {
+                          menu.open = false
+                          menu.querySelector('summary')?.focus()
+                        }
+                        setActiveSidebar(item.id)
+                      }}
                     >
                       <Icon className="kabinet-sidebar-icon" aria-hidden="true" size={22} />
                       <span className="kabinet-sidebar-label">{item.label}</span>
